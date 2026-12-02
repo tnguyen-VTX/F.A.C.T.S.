@@ -184,10 +184,10 @@ export function allocateReceiving(deficit, T, benefits = {}) {
 // kind 'T' takes only from other function series (OBMS rejects a Transfer within a series, "Same Func Xfer"); 'M' only from the same series.
 // Returns the negative lines and the shortfall (dollars the donors could not cover; 0 if none).
 const seriesOk = (kind, a, b) => (kind === 'T' ? a[0] !== b[0] : kind === 'M' ? a[0] === b[0] : true);
-export function allocateDonors(asr, { fund, excludeFunc, need, mode = 'rank', priority = [], kind, benefits = {} }) {
+export function allocateDonors(asr, { fund, excludeFunc, exclude = [], need, mode = 'rank', priority = [], kind, benefits = {} }) {
   const f = asr.funds.get(fund);
   const fns = f
-    ? fundFunctions(f).filter((x) => x.code !== excludeFunc && seriesOk(kind, x.code, excludeFunc))
+    ? fundFunctions(f).filter((x) => x.code !== excludeFunc && !exclude.includes(x.code) && seriesOk(kind, x.code, excludeFunc))
     : [];
   const rank = (code) => {
     const i = priority.indexOf(code);
@@ -243,13 +243,14 @@ export function allocateDonors(asr, { fund, excludeFunc, need, mode = 'rank', pr
 export function buildTransfer(
   asr,
   deficit,
-  { amount, cushion = 0, mode = 'rank', priority = [], kind, benefits = {} } = {},
+  { amount, cushion = 0, mode = 'rank', priority = [], kind, benefits = {}, exclude = [] } = {},
 ) {
   const T = amount != null ? Math.round(amount) : up(deficit.deficit + cushion);
   const receiving = allocateReceiving(deficit, T, benefits);
   const donors = allocateDonors(asr, {
     fund: deficit.fund,
     excludeFunc: deficit.func,
+    exclude,
     kind,
     need: sumBy(receiving, (l) => l.amount),
     mode,
@@ -267,4 +268,51 @@ export function buildTransfer(
     shortfall: donors.shortfall,
     net: sumBy(lines, (l) => l.amount),
   };
+}
+
+// ---- One BAR for several deficit functions ---------------------------------------------------
+// The Account Summary as it would stand after a BAR's lines: each line's budget and Available move by its amount (and its
+// function's subtotal with it), so the next transfer built on it cannot take room an earlier one already used.
+export function applyBarLines(asr, fundCode, lines) {
+  const fund = asr.funds.get(fundCode);
+  if (!fund || !lines.length) return asr;
+  const by = new Map();
+  for (const l of lines) by.set(l.code, r2((by.get(l.code) || 0) + l.amount));
+  const funcs = fundFunctions(fund).map((fn) => {
+    const ls = fn.lines.map((l) => (by.has(l.code) ? { ...l, budget: r2(l.budget + by.get(l.code)), avail: r2(l.avail + by.get(l.code)) } : l));
+    const moved = r2(sumBy(fn.lines, (l) => by.get(l.code) || 0));
+    return { ...fn, lines: ls, tot: { ...fn.tot, budget: r2(fn.tot.budget + moved), avail: r2(fn.tot.avail + moved) } };
+  });
+  return { ...asr, funds: new Map(asr.funds).set(fundCode, { ...fund, funcs, lines: funcs.flatMap((f) => f.lines) }) };
+}
+
+// The same account line twice becomes one line (amounts added); a line that nets to zero is dropped.
+export function mergeLines(lines) {
+  const out = new Map();
+  for (const l of lines) {
+    const cur = out.get(l.code);
+    if (cur) cur.amount = r2(cur.amount + l.amount);
+    else out.set(l.code, { ...l });
+  }
+  return [...out.values()].filter((l) => r2(l.amount) !== 0);
+}
+
+// Add the transfer for each of `funcs` (deficit functions of one fund) to `lines` (a BAR's lines so far, ASR-shaped with
+// amounts), one after the other. Every step works on the Account Summary as changed by the lines so far, and functions
+// that already receive money never give any. Returns { lines, shortfall, added } (added = the functions covered).
+export function buildCombined(asr, fundCode, funcs, existing = [], opts = {}) {
+  let lines = existing,
+    shortfall = 0;
+  const added = [];
+  for (const func of funcs) {
+    const adj = applyBarLines(asr, fundCode, lines);
+    const d = findDeficits(adj, [fundCode]).find((x) => x.func === func);
+    if (!d) continue;
+    const receiving = [...new Set([...lines.filter((l) => l.amount > 0).map((l) => l.func), func])];
+    const t = buildTransfer(adj, d, { ...opts, exclude: receiving.filter((f) => f !== func) });
+    shortfall += t.shortfall;
+    lines = mergeLines([...lines, ...t.lines]);
+    added.push(func);
+  }
+  return { lines, shortfall, added };
 }
