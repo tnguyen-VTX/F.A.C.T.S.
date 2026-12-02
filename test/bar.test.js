@@ -580,3 +580,16 @@ describe('an approved OBMS Transfer (Gilbert, FY2025-26, document 001-707-2526-0
     expect(barTotals(b).net).toBe(0);
   });
 });
+
+describe('contact names', () => {
+  it('warns when the contact first or last name is blank, not the middle one', () => {
+    const b = newBar('T', '11000');
+    const w = validateBar(b, { profile: school() }).filter((c) => c.level === 'warn').map((c) => c.msg);
+    expect(w.some((m) => m.includes('contact first name is blank'))).toBe(true);
+    expect(w.some((m) => m.includes('contact last name is blank'))).toBe(true);
+    expect(w.some((m) => m.includes('middle'))).toBe(false);
+    b.contact = { first: 'Ann', middle: '', last: 'Lee' };
+    const w2 = validateBar(b, { profile: school() }).map((c) => c.msg);
+    expect(w2.some((m) => m.includes('contact first name is blank') || m.includes('contact last name is blank'))).toBe(false);
+  });
+});

@@ -80,6 +80,32 @@ describe('BAR Builder screen', () => {
     expect(d.lines.find((l) => l.amount < 0).fte).toBe(-0.06);
     expect($('#bbdraft').textContent).toContain('taken as 1.0 FTE');
   });
+  it('does not outline a salary line red when its FTE is a suggested negative number, and does not ask on download', () => {
+    const d = st.UI.bb.draft;
+    expect(d.lines.some((l) => l.fte < 0)).toBe(true);
+    expect($('#bbdraft input.fte.bad')).toBeNull();
+    let asked = false;
+    window.confirm = () => ((asked = true), true);
+    click($('[data-act="bbDownload"]'));
+    expect(asked).toBe(false);
+  });
+  it('outlines a blank contact first and last name, and a blank justification, in red until they are filled in', () => {
+    const first = () => $('input[data-k="contact.first"]');
+    const mid = () => $('input[data-k="contact.middle"]');
+    const last = () => $('input[data-k="contact.last"]');
+    const just = () => $('textarea[data-k="justification"]');
+    expect(first().classList.contains('bad')).toBe(true);
+    expect(last().classList.contains('bad')).toBe(true);
+    expect(mid().classList.contains('bad')).toBe(false); // optional
+    input(first(), 'Ann');
+    expect(first().classList.contains('bad')).toBe(false);
+    input(last(), 'Lee');
+    expect(last().classList.contains('bad')).toBe(false);
+    input(just(), '');
+    expect(just().classList.contains('bad')).toBe(true);
+    input(just(), 'Words.');
+    expect(just().classList.contains('bad')).toBe(false);
+  });
   it('works out the FTE adj of a salary line from the Line FTE typed on it', () => {
     const d = st.UI.bb.draft,
       i = d.lines.findIndex((l) => l.amount < 0);
