@@ -197,7 +197,7 @@ const stepOpts = () => ({
 });
 const shortNote = (short) =>
   short
-    ? `The functions of other series in this fund can cover everything except $${short.toLocaleString()}: that part is short. Add lines, lower the cushion, or the BAR will not balance.`
+    ? `The functions in series that do not receive in this BAR can cover everything except $${short.toLocaleString()}: that part is short. Add lines, lower the cushion, or the BAR will not balance.`
     : '';
 // Put the combined lines on the working BAR: lines it already has keep their FTE boxes, new ones are made from their codes.
 function setTransferLines(bar, lines) {
@@ -229,6 +229,20 @@ export function bbBuildAll(fund) {
 export function bbAddTransfer(fund, func) {
   const b = bb();
   if (!transferOpen(fund) || transferHas(fund, func)) return;
+  const donorSeries = new Set(b.draft.lines.filter((l) => l.amount < 0).map((l) => l.func[0]));
+  if (donorSeries.has(func[0])) {
+    // A donor already in this BAR is in the new function's series: OBMS would reject the BAR. Plan every receiving function again.
+    const want = new Set([...b.draft.lines.filter((l) => l.amount > 0).map((l) => l.func), func]);
+    const funcs = findDeficits(D.asr, [fund])
+      .filter((d) => want.has(d.func))
+      .sort((x, y) => y.deficit - x.deficit)
+      .map((d) => d.func);
+    const r = buildCombined(D.asr, fund, funcs, [], stepOpts());
+    setTransferLines(b.draft, r.lines);
+    b.note = `Added function ${func}. A donor already in this transfer was in its series (OBMS rejects that), so all ${r.added.length} functions were planned again. ${shortNote(r.shortfall)}`.trim();
+    keep();
+    return;
+  }
   const r = buildCombined(D.asr, fund, [func], b.draft.lines, stepOpts());
   if (!r.added.length) return;
   setTransferLines(b.draft, r.lines);

@@ -184,10 +184,10 @@ export function allocateReceiving(deficit, T, benefits = {}) {
 // kind 'T' takes only from other function series (OBMS rejects a Transfer within a series, "Same Func Xfer"); 'M' only from the same series.
 // Returns the negative lines and the shortfall (dollars the donors could not cover; 0 if none).
 const seriesOk = (kind, a, b) => (kind === 'T' ? a[0] !== b[0] : kind === 'M' ? a[0] === b[0] : true);
-export function allocateDonors(asr, { fund, excludeFunc, exclude = [], need, mode = 'rank', priority = [], kind, benefits = {} }) {
+export function allocateDonors(asr, { fund, excludeFunc, exclude = [], excludeSeries = [], need, mode = 'rank', priority = [], kind, benefits = {} }) {
   const f = asr.funds.get(fund);
   const fns = f
-    ? fundFunctions(f).filter((x) => x.code !== excludeFunc && !exclude.includes(x.code) && seriesOk(kind, x.code, excludeFunc))
+    ? fundFunctions(f).filter((x) => x.code !== excludeFunc && !exclude.includes(x.code) && !excludeSeries.includes(x.code[0]) && seriesOk(kind, x.code, excludeFunc))
     : [];
   const rank = (code) => {
     const i = priority.indexOf(code);
@@ -243,7 +243,7 @@ export function allocateDonors(asr, { fund, excludeFunc, exclude = [], need, mod
 export function buildTransfer(
   asr,
   deficit,
-  { amount, cushion = 0, mode = 'rank', priority = [], kind, benefits = {}, exclude = [] } = {},
+  { amount, cushion = 0, mode = 'rank', priority = [], kind, benefits = {}, exclude = [], excludeSeries = [] } = {},
 ) {
   const T = amount != null ? Math.round(amount) : up(deficit.deficit + cushion);
   const receiving = allocateReceiving(deficit, T, benefits);
@@ -251,6 +251,7 @@ export function buildTransfer(
     fund: deficit.fund,
     excludeFunc: deficit.func,
     exclude,
+    excludeSeries,
     kind,
     need: sumBy(receiving, (l) => l.amount),
     mode,
@@ -304,12 +305,17 @@ export function buildCombined(asr, fundCode, funcs, existing = [], opts = {}) {
   let lines = existing,
     shortfall = 0;
   const added = [];
+  // OBMS rejects a Transfer when a function that gives and a function that receives share a series (first digit), and a
+  // BAR with several receiving functions is checked as a whole. So no donor may sit in the series of ANY function that
+  // receives in this BAR, now or later in the loop (Transfers only; a Maintenance BAR is the opposite).
+  const series =
+    opts.kind === 'M' ? [] : [...new Set([...existing.filter((l) => l.amount > 0).map((l) => l.func), ...funcs].map((f) => f[0]))];
   for (const func of funcs) {
     const adj = applyBarLines(asr, fundCode, lines);
     const d = findDeficits(adj, [fundCode]).find((x) => x.func === func);
     if (!d) continue;
     const receiving = [...new Set([...lines.filter((l) => l.amount > 0).map((l) => l.func), func])];
-    const t = buildTransfer(adj, d, { ...opts, exclude: receiving.filter((f) => f !== func) });
+    const t = buildTransfer(adj, d, { ...opts, exclude: receiving.filter((f) => f !== func), excludeSeries: series });
     shortfall += t.shortfall;
     lines = mergeLines([...lines, ...t.lines]);
     added.push(func);
