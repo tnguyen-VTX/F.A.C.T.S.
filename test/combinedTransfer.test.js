@@ -56,3 +56,35 @@ describe('one transfer for several over-budget functions', () => {
     expect(mergeLines([{ code: 'A', amount: -5 }, { code: 'B', amount: 3 }, { code: 'A', amount: -2 }, { code: 'B', amount: -3 }])).toEqual([{ code: 'A', amount: -7 }]);
   });
 });
+
+describe('no donor shares a series with any receiving function of the BAR', () => {
+  // receivers 2100 and 2600 (series 2) and 3100 (series 3); donors 1000, 2500 (series 2) and 4000
+  const a = () =>
+    makeAsr({
+      1000: [['56100', 3000, 0, 0]],
+      2100: [['56100', 100, 1100, 0]],
+      2500: [['56100', 9000, 0, 0]],
+      2600: [['56100', 100, 400, 0]],
+      3100: [['56100', 100, 700, 0]],
+      4000: [['56100', 3000, 0, 0]],
+    });
+  it('never takes from 2500, nor from 3xxx or 2xxx, when 2100, 2600 and 3100 all receive', () => {
+    const r = buildCombined(a(), '11000', ['2100', '3100', '2600'], [], { kind: 'T' });
+    const donors = new Set(r.lines.filter((l) => l.amount < 0).map((l) => l.func));
+    const receivers = new Set(r.lines.filter((l) => l.amount > 0).map((l) => l.func));
+    expect([...receivers].sort()).toEqual(['2100', '2600', '3100']);
+    expect([...donors].sort()).toEqual(['1000', '4000']);
+    for (const d of donors) for (const rc of receivers) expect(d[0]).not.toBe(rc[0]);
+    expect(sum(r.lines, (l) => l.amount)).toBe(0);
+  });
+  it('reports a shortfall instead of using a same-series donor', () => {
+    const only = makeAsr({
+      2100: [['56100', 100, 1100, 0]],
+      2500: [['56100', 9000, 0, 0]],
+      3100: [['56100', 100, 700, 0]],
+    });
+    const r = buildCombined(only, '11000', ['2100', '3100'], [], { kind: 'T' });
+    expect(r.lines.some((l) => l.func === '2500' && l.amount < 0)).toBe(false); // 2500 is in 2100's series
+    expect(r.shortfall).toBe(1600);
+  });
+});

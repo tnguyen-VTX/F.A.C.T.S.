@@ -36,8 +36,12 @@ const xlsx = () => {
     sub('[Function] 2600 - Operations', 5000, 1000),
     line('3100', '56100', 500, 700),
     sub('[Function] 3100 - Food', 500, 700),
-    sub('[Fund] 11000 - Operational', 6500, 3000),
-    sub('Grand Total', 6500, 3000),
+    line('2100', '56100', 100, 300),
+    sub('[Function] 2100 - Support', 100, 300),
+    line('4000', '56100', 2000, 0),
+    sub('[Function] 4000 - Capital', 2000, 0),
+    sub('[Fund] 11000 - Operational', 8600, 3300),
+    sub('Grand Total', 8600, 3300),
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Account Summary Report');
@@ -64,26 +68,28 @@ describe('one transfer for several over-budget functions (screen)', () => {
     click($('.nav button[data-v="bars"]'));
     window.confirm = () => true;
   });
-  it('offers one transfer for all the over-budget functions of a fund', () => {
-    expect($('button[data-act="bbBuildAll"]').textContent).toContain('all 2 functions');
+  it('offers one transfer for all the over-budget functions of a fund, with no donor in a receiving series', () => {
+    expect($('button[data-act="bbBuildAll"]').textContent).toContain('all 3 functions');
     click($('button[data-act="bbBuildAll"]'));
     const d = st.UI.bb.draft;
     expect(d.type).toBe('T');
     expect(d.lines.reduce((s, l) => s + l.amount, 0)).toBe(0);
-    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['1000', '3100']);
+    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['1000', '2100', '3100']);
+    expect(d.lines.filter((l) => l.amount < 0).map((l) => l.func)).toEqual(['4000']); // 2600 is in 2100's series
     expect(new Set(d.lines.map((l) => l.code)).size).toBe(d.lines.length);
-    expect($('#bbdraft').textContent).toContain('2 functions');
+    expect($('#bbdraft').textContent).toContain('3 functions');
+    // the OBMS series check finds nothing to stop
+    expect($('#bbdraft').textContent).not.toContain('Same Func Xfer');
   });
-  it('adds a second function to a transfer built for the first', () => {
-    click($('button[data-act="bbBuild"][data-func="1000"]:not([data-kind])'));
-    expect(st.UI.bb.draft.lines.some((l) => l.func === '3100')).toBe(false);
-    expect($('button[data-act="bbAddTransfer"][data-func="3100"]')).not.toBeNull();
-    expect($('button[data-act="bbAddTransfer"][data-func="1000"]')).toBeNull(); // already in the transfer
-    click($('button[data-act="bbAddTransfer"][data-func="3100"]'));
+  it('adds a function to a transfer and plans again when a donor is in the new function\'s series', () => {
+    click($('button[data-act="bbBuild"][data-func="3100"]:not([data-kind])'));
+    expect(st.UI.bb.draft.lines.some((l) => l.func === '2600' && l.amount < 0)).toBe(true); // 2600 has the most room
+    expect($('button[data-act="bbAddTransfer"][data-func="3100"]')).toBeNull(); // already in the transfer
+    click($('button[data-act="bbAddTransfer"][data-func="2100"]'));
     const d = st.UI.bb.draft;
-    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['1000', '3100']);
+    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['2100', '3100']);
+    expect(d.lines.some((l) => l.func === '2600' && l.amount < 0)).toBe(false);
     expect(d.lines.reduce((s, l) => s + l.amount, 0)).toBe(0);
-    expect($('button[data-act="bbAddTransfer"][data-func="3100"]')).toBeNull(); // now in the transfer
-    expect($('#bbdef').textContent).toContain('In this transfer');
+    expect($('#bbdraft').textContent).toContain('planned again');
   });
 });
