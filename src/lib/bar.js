@@ -270,6 +270,11 @@ export function validateBar(bar, { profile, asr } = {}) {
       );
   for (const [k, label] of [
     ['first', 'first'],
+    ['last', 'last'],
+  ])
+    if (!String(bar.contact?.[k] || '').trim()) add('warn', `The contact ${label} name is blank. Enter the ${label} name of the person OBMS should contact.`);
+  for (const [k, label] of [
+    ['first', 'first'],
     ['middle', 'middle'],
     ['last', 'last'],
   ]) {

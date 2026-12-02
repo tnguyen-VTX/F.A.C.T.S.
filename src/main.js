@@ -111,7 +111,7 @@ const keepBB = keep;
 const syncFte = () => {
   document.querySelectorAll('input.fte').forEach((el) => {
     el.value = bb().draft.lines[+el.dataset.i]?.fte || 0;
-    el.classList.toggle('bad', !(bb().draft.lines[+el.dataset.i]?.fte > 0));
+    el.classList.toggle('bad', !(Math.abs(Number(bb().draft.lines[+el.dataset.i]?.fte)) > 0));
   });
   document.querySelectorAll('.fnote[data-i]').forEach((el) => {
     const l = bb().draft.lines[+el.dataset.i];
@@ -400,7 +400,7 @@ const ACT = {
         isSalaryObject(l.obj, profile().fteObjects) &&
         !isRevenueObject(l.obj) &&
         l.amount !== 0 &&
-        !(l.fte > 0),
+        !(Math.abs(Number(l.fte)) > 0),
     ).length;
     if (
       noFte &&
@@ -625,7 +625,7 @@ const IN = {
     const l = bb().draft.lines[+t.dataset.i];
     l.fte = num(t.value);
     l.fteManual = true;
-    t.classList.toggle('bad', !(l.fte > 0));
+    t.classList.toggle('bad', !(Math.abs(l.fte) > 0));
     keepBB();
     bbSummary();
   },
@@ -635,6 +635,7 @@ const IN = {
     let o = d;
     for (const k of path.slice(0, -1)) o = o[k];
     o[path.at(-1)] = t.value;
+    if (['contact.first', 'contact.last', 'justification'].includes(t.dataset.k)) t.classList.toggle('bad', !t.value.trim());
     keepBB();
     bbSummary();
   },
