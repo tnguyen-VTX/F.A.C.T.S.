@@ -35,6 +35,8 @@ import { barCompute, barResults, loadBarFund, viewBAR } from './views/bar.js';
 import {
   bb,
   bbBuildTransfer,
+  bbBuildAll,
+  bbAddTransfer,
   bbDeficits,
   bbDraft,
   bbFile,
@@ -295,12 +297,25 @@ const ACT = {
   bbBuild: (t) => {
     bbBuildTransfer(t.dataset.fund, t.dataset.func, t.dataset.kind || 'T');
     bbDraft();
+    bbDeficits();
     $('#bbdraft')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   },
   ...AWARD_ACT,
   awardBuild: () => {
     if (AWARD_ACT.awardBuild() !== 'built') return;
     viewBarBuilder();
+    $('#bbdraft')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  },
+  bbBuildAll: (t) => {
+    bbBuildAll(t.dataset.fund);
+    bbDraft();
+    bbDeficits();
+    $('#bbdraft')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  },
+  bbAddTransfer: (t) => {
+    bbAddTransfer(t.dataset.fund, t.dataset.func);
+    bbDraft();
+    bbDeficits();
     $('#bbdraft')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   },
   bbStart: () => {

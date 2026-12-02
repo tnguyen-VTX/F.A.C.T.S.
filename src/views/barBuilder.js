@@ -24,7 +24,7 @@ import {
   newBar,
   validateBar,
 } from '../lib/bar.js';
-import { buildTransfer, findDeficits } from '../lib/barLogic.js';
+import { buildCombined, buildTransfer, findDeficits } from '../lib/barLogic.js';
 import { isSalaryObject, suggestFte } from '../lib/fte.js';
 import { $, esc, fmtM, missingMsg, num } from '../lib/format.js';
 import { suggestJustification } from '../lib/justify.js';
@@ -151,11 +151,25 @@ export function bbDeficits() {
   ${
     list.length
       ? `<div class="scroll"><table class="t"><thead><tr><th>Fund</th><th>Function</th><th class="r">Available</th><th class="r">Deficit</th><th></th></tr></thead><tbody>${list
-          .map(
-            (d) =>
-              `<tr><td>${esc(fundLabel(d.fund))}</td><td>${esc(d.func)} ${esc(d.funcName)}</td><td class="r"><span class="num neg">${fmtM(d.avail)}</span></td><td class="r num">${fmtM(d.deficit)}</td><td class="r"><button class="btn" data-act="bbBuild" data-fund="${esc(d.fund)}" data-func="${esc(d.func)}">Build a transfer</button> <button class="btn" data-act="bbBuild" data-kind="M" data-fund="${esc(d.fund)}" data-func="${esc(d.func)}">Build a maintenance BAR</button></td></tr>`,
-          )
-          .join('')}</tbody></table></div>`
+          .map((d) => {
+            const inBar = transferHas(d.fund, d.func);
+            const addable = transferOpen(d.fund) && !inBar;
+            return `<tr><td>${esc(fundLabel(d.fund))}</td><td>${esc(d.func)} ${esc(d.funcName)}</td><td class="r"><span class="num neg">${fmtM(d.avail)}</span></td><td class="r num">${fmtM(d.deficit)}</td><td class="r"><button class="btn" data-act="bbBuild" data-fund="${esc(d.fund)}" data-func="${esc(d.func)}" title="Start a new transfer BAR for this function alone (replaces the BAR you are working on)">Build a transfer</button> ${
+              addable
+                ? `<button class="btn primary" data-act="bbAddTransfer" data-fund="${esc(d.fund)}" data-func="${esc(d.func)}" title="Add this function to the transfer BAR you are working on for this fund">Add to this transfer</button> `
+                : inBar
+                  ? '<span class="muted">In this transfer</span> '
+                  : ''
+            }<button class="btn" data-act="bbBuild" data-kind="M" data-fund="${esc(d.fund)}" data-func="${esc(d.func)}">Build a maintenance BAR</button></td></tr>`;
+          })
+          .join('')}</tbody></table></div>
+  ${[...new Set(list.map((d) => d.fund))]
+    .filter((f) => list.filter((d) => d.fund === f).length > 1)
+    .map(
+      (f) =>
+        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-fund="${esc(f)}" title="One transfer BAR for the fund that covers every over-budget function in it">Build one transfer for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button></div>`,
+    )
+    .join('')}`
       : '<p>Nothing is over budget in the funds shown.</p>'
   }</section>`;
 }
@@ -171,6 +185,56 @@ const replaceOk = () => {
   );
 };
 
+// Is the working BAR a transfer for this fund (so another function can be added to it), and does it already cover this function?
+const transferOpen = (fund) => bb().draft?.type === 'T' && bb().draft.fund === fund;
+const transferHas = (fund, func) => transferOpen(fund) && bb().draft.lines.some((l) => l.func === func && l.amount > 0);
+const stepOpts = () => ({
+  cushion: num(bb().cushion),
+  mode: bb().mode,
+  priority: profile().donorPriority || [],
+  benefits: profile().salaryBenefits || {},
+  kind: 'T',
+});
+const shortNote = (short) =>
+  short
+    ? `The functions of other series in this fund can cover everything except $${short.toLocaleString()}: that part is short. Add lines, lower the cushion, or the BAR will not balance.`
+    : '';
+// Put the combined lines on the working BAR: lines it already has keep their FTE boxes, new ones are made from their codes.
+function setTransferLines(bar, lines) {
+  const have = new Map(bar.lines.map((l) => [l.code, l]));
+  const wording = { funcNames: D.asr?.funcNames, fundNames: D.fundNames };
+  const untouched = !bar.justification || bar.justification === suggestJustification(bar, wording);
+  bar.lines = lines.map((l) =>
+    have.has(l.code) ? { ...have.get(l.code), amount: l.amount } : barLine(profile(), l.code, l.amount),
+  );
+  refreshFte(bar);
+  if (untouched) bar.justification = suggestJustification(bar, wording);
+}
+// One transfer BAR for every over-budget function of a fund.
+export function bbBuildAll(fund) {
+  const b = bb();
+  const funcs = findDeficits(D.asr, [fund])
+    .sort((x, y) => y.deficit - x.deficit)
+    .map((d) => d.func);
+  if (!funcs.length || !replaceOk()) return;
+  const r = buildCombined(D.asr, fund, funcs, [], stepOpts());
+  const bar = newBar('T', fund);
+  setTransferLines(bar, r.lines);
+  b.draft = bar;
+  b.narrMsg = '';
+  b.note = `One transfer for ${r.added.length} functions (${r.added.join(', ')}). ${shortNote(r.shortfall)}`.trim();
+  keep();
+}
+// Add one more over-budget function to the transfer BAR being worked on (same fund).
+export function bbAddTransfer(fund, func) {
+  const b = bb();
+  if (!transferOpen(fund) || transferHas(fund, func)) return;
+  const r = buildCombined(D.asr, fund, [func], b.draft.lines, stepOpts());
+  if (!r.added.length) return;
+  setTransferLines(b.draft, r.lines);
+  b.note = `Added function ${func} to this transfer. ${shortNote(r.shortfall)}`.trim();
+  keep();
+}
 export function bbBuildTransfer(fund, func, kind = 'T') {
   const b = bb(),
     d = findDeficits(D.asr, [fund]).find((x) => x.func === func);
