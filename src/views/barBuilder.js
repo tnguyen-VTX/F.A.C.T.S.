@@ -63,16 +63,16 @@ const lineBase = (code) => {
   const spent = (x.actual || 0) + (x.enc || 0);
   return spent > 0 ? { salary: spent, basis: 'spent' } : { salary: null, basis: null };
 };
-export const fteNote = (l) =>
-  !l.lineFte
-    ? ''
-    : l.fteBasis === 'budget'
-      ? 'Worked from the line budget'
-      : l.fteBasis === 'spent'
-        ? 'No budget: worked from actuals + encumbrances'
-        : l.fteManual
-          ? ''
-          : 'No budget or spending on this line: type the FTE adj';
+export const fteNote = (l) => {
+  const assume = l.fteAssumed && !l.lineFte ? ' (taken as 1.0 FTE: type the Line FTE if it is different)' : '';
+  return l.fteBasis === 'budget'
+    ? `Share of the line budget${assume}`
+    : l.fteBasis === 'spent'
+      ? `No budget: share of actuals + encumbrances${assume}`
+      : l.fteManual || l.lineFte === undefined
+        ? ''
+        : 'No budget or spending on this line: type the FTE adj';
+};
 // FTE adj of salary lines = amount moved / the line's budget x the line's current FTE (typed on the line).
 // A Line FTE typed once is remembered for that account (per school and year) and fills later BARs.
 export function refreshFte(bar) {

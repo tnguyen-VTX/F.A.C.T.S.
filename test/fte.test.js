@@ -79,3 +79,19 @@ describe('suggestFte when a line has no budget', () => {
     expect(n.fte).toBeUndefined();
   });
 });
+
+describe('suggestFte with no Line FTE typed', () => {
+  it('takes the line as 1.0 FTE: the share of the budget that moves', () => {
+    const [a] = suggestFte([{ code: 'a', obj: '51100', amount: -2073 }], () => ({ salary: 51825, fte: undefined }));
+    expect(a.fte).toBe(-0.04);
+    expect(a.fteAssumed).toBe(true);
+    const [b] = suggestFte([{ code: 'a', obj: '51100', amount: -2073 }], () => ({ salary: 51825, fte: 0.5 }));
+    expect(b.fte).toBe(-0.02);
+    expect(b.fteAssumed).toBe(false);
+  });
+  it('still leaves the FTE alone when there is no budget or spending to work from', () => {
+    const [c] = suggestFte([{ code: 'a', obj: '51100', amount: 10 }], () => ({ salary: null, fte: undefined, basis: null }));
+    expect(c.fte).toBeUndefined();
+    expect(c.fteBasis).toBeNull();
+  });
+});
