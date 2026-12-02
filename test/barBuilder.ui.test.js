@@ -76,6 +76,9 @@ describe('BAR Builder screen', () => {
     expect(d.lines.some((l) => l.amount > 0)).toBe(true);
     expect(st.S().bbDraft.lines.length).toBe(d.lines.length);
     expect($('#bbdraft').textContent).toContain('11000');
+    // no Line FTE typed yet: the FTE adj is already the share of the line's budget that moves (-300 of 5000), taken as 1.0 FTE
+    expect(d.lines.find((l) => l.amount < 0).fte).toBe(-0.06);
+    expect($('#bbdraft').textContent).toContain('taken as 1.0 FTE');
   });
   it('works out the FTE adj of a salary line from the Line FTE typed on it', () => {
     const d = st.UI.bb.draft,
