@@ -86,6 +86,8 @@ describe('BAR Builder screen', () => {
     expect($('#bbdraft input.fte.bad')).toBeNull();
     let asked = false;
     window.confirm = () => ((asked = true), true);
+    URL.createObjectURL = () => 'blob:test';
+    URL.revokeObjectURL = () => {};
     click($('[data-act="bbDownload"]'));
     expect(asked).toBe(false);
   });

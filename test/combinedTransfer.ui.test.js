@@ -69,7 +69,7 @@ describe('one transfer for several over-budget functions (screen)', () => {
     window.confirm = () => true;
   });
   it('offers one transfer for all the over-budget functions of a fund, with no donor in a receiving series', () => {
-    expect($('button[data-act="bbBuildAll"]').textContent).toContain('all 3 functions');
+    expect($('button[data-act="bbBuildAll"]').textContent).toContain('Build one transfer BAR for all 3 functions');
     click($('button[data-act="bbBuildAll"]'));
     const d = st.UI.bb.draft;
     expect(d.type).toBe('T');
@@ -91,5 +91,20 @@ describe('one transfer for several over-budget functions (screen)', () => {
     expect(d.lines.some((l) => l.func === '2600' && l.amount < 0)).toBe(false);
     expect(d.lines.reduce((s, l) => s + l.amount, 0)).toBe(0);
     expect($('#bbdraft').textContent).toContain('planned again');
+  });
+  it('one combined button follows the BAR type: transfer by default, maintenance when Maintenance is picked', () => {
+    const sel = $('select[data-in="bbType"]');
+    sel.value = 'M';
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+    const b = $('button[data-act="bbBuildAll"]');
+    expect(b.dataset.kind).toBe('M');
+    expect(b.textContent).toContain('Build one maintenance BAR for all 3 functions');
+    click(b);
+    const d = st.UI.bb.draft;
+    expect(d.type).toBe('M');
+    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['1000', '2100', '3100']);
+    expect(d.lines.some((l) => l.func === '2600' && l.amount < 0)).toBe(true); // 2600 is in 2100's series
+    expect($('#bbdraft .warn.notice').textContent).toContain('maintenance BAR for 3 functions');
+    sel.value = 'T';
   });
 });

@@ -311,7 +311,7 @@ const ACT = {
     $('#bbdraft')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   },
   bbBuildAll: (t) => {
-    bbBuildAll(t.dataset.fund);
+    bbBuildAll(t.dataset.fund, t.dataset.kind === 'M' ? 'M' : 'T');
     bbDraft();
     bbDeficits();
     $('#bbdraft')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
