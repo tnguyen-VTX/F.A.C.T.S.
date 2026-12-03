@@ -135,6 +135,18 @@ export function viewBarBuilder() {
   bbBackup();
 }
 
+// Combined-BAR buttons: a transfer combines every over-budget function of a fund; a maintenance BAR only those of one series (first digit).
+function combinedGroups(list, kind) {
+  const groups = new Map();
+  for (const d of list) {
+    const series = kind === 'M' ? d.func[0] : '';
+    const key = `${d.fund}|${series}`;
+    if (!groups.has(key)) groups.set(key, { fund: d.fund, series, funcs: [] });
+    groups.get(key).funcs.push(d.func);
+  }
+  return [...groups.values()].filter((g) => g.funcs.length > 1);
+}
+
 export function bbDeficits() {
   const el = $('#bbdef');
   if (!el) return;
@@ -164,11 +176,10 @@ export function bbDeficits() {
             }<button class="btn" data-act="bbBuild" data-kind="M" data-fund="${esc(d.fund)}" data-func="${esc(d.func)}">Build a maintenance BAR</button></td></tr>`;
           })
           .join('')}</tbody></table></div>
-  ${[...new Set(list.map((d) => d.fund))]
-    .filter((f) => list.filter((d) => d.fund === f).length > 1)
+  ${combinedGroups(list, kind)
     .map(
-      (f) =>
-        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-kind="${kind}" data-fund="${esc(f)}" title="${kind === 'M' ? 'One maintenance BAR for the fund that covers every over-budget function in it (donors come from the same series)' : 'One transfer BAR for the fund that covers every over-budget function in it (donors come from other series)'}. Change the BAR type under Start a BAR to switch between transfer and maintenance.">Build one ${kind === 'M' ? 'maintenance' : 'transfer'} BAR for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button></div>`,
+      (g) =>
+        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-kind="${kind}" data-fund="${esc(g.fund)}"${g.series ? ` data-series="${esc(g.series)}"` : ''} title="${kind === 'M' ? 'One maintenance BAR that covers the over-budget functions of this series in the fund (donors come from the same series). A maintenance BAR only combines functions that start with the same digit.' : 'One transfer BAR for the fund that covers every over-budget function in it (donors come from other series)'}. Change the BAR type under Start a BAR to switch between transfer and maintenance.">Build one ${kind === 'M' ? 'maintenance' : 'transfer'} BAR for all ${g.funcs.length} ${g.series ? `${esc(g.series)}xxx ` : ''}functions in ${esc(fundLabel(g.fund))}</button></div>`,
     )
     .join('')}`
       : '<p>Nothing is over budget in the funds shown.</p>'
@@ -212,9 +223,10 @@ function setTransferLines(bar, lines) {
   if (untouched) bar.justification = suggestJustification(bar, wording);
 }
 // One transfer BAR for every over-budget function of a fund.
-export function bbBuildAll(fund, kind = 'T') {
+export function bbBuildAll(fund, kind = 'T', series = '') {
   const b = bb();
   const funcs = findDeficits(D.asr, [fund])
+    .filter((d) => !series || d.func[0] === series)
     .sort((x, y) => y.deficit - x.deficit)
     .map((d) => d.func);
   if (!funcs.length || !replaceOk()) return;

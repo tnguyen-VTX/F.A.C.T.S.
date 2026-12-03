@@ -92,19 +92,17 @@ describe('one transfer for several over-budget functions (screen)', () => {
     expect(d.lines.reduce((s, l) => s + l.amount, 0)).toBe(0);
     expect($('#bbdraft').textContent).toContain('planned again');
   });
-  it('one combined button follows the BAR type: transfer by default, maintenance when Maintenance is picked', () => {
+  it('maintenance BARs only combine functions of one series: no combined button when each over-budget function is in its own series', () => {
     const sel = $('select[data-in="bbType"]');
     sel.value = 'M';
     sel.dispatchEvent(new Event('input', { bubbles: true }));
-    const b = $('button[data-act="bbBuildAll"]');
-    expect(b.dataset.kind).toBe('M');
-    expect(b.textContent).toContain('Build one maintenance BAR for all 3 functions');
-    click(b);
+    // 1000, 2100 and 3100 are over budget, one per series, so there is nothing to combine
+    expect($('button[data-act="bbBuildAll"]')).toBeNull();
+    click($('button[data-act="bbBuild"][data-kind="M"][data-func="2100"]'));
     const d = st.UI.bb.draft;
     expect(d.type).toBe('M');
-    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['1000', '2100', '3100']);
+    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func)).toEqual(['2100']);
     expect(d.lines.some((l) => l.func === '2600' && l.amount < 0)).toBe(true); // 2600 is in 2100's series
-    expect($('#bbdraft .warn.notice').textContent).toContain('maintenance BAR for 3 functions');
     sel.value = 'T';
   });
 });
