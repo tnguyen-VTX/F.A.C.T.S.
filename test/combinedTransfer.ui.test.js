@@ -38,10 +38,12 @@ const xlsx = () => {
     sub('[Function] 3100 - Food', 500, 700),
     line('2100', '56100', 100, 300),
     sub('[Function] 2100 - Support', 100, 300),
+    line('2200', '56100', 100, 250),
+    sub('[Function] 2200 - Support 2', 100, 250),
     line('4000', '56100', 2000, 0),
     sub('[Function] 4000 - Capital', 2000, 0),
-    sub('[Fund] 11000 - Operational', 8600, 3300),
-    sub('Grand Total', 8600, 3300),
+    sub('[Fund] 11000 - Operational', 8700, 3550),
+    sub('Grand Total', 8700, 3550),
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Account Summary Report');
@@ -69,15 +71,15 @@ describe('one transfer for several over-budget functions (screen)', () => {
     window.confirm = () => true;
   });
   it('offers one transfer for all the over-budget functions of a fund, with no donor in a receiving series', () => {
-    expect($('button[data-act="bbBuildAll"]').textContent).toContain('Build one transfer BAR for all 3 functions');
+    expect($('button[data-act="bbBuildAll"]').textContent).toContain('Build one transfer BAR for all 4 functions');
     click($('button[data-act="bbBuildAll"]'));
     const d = st.UI.bb.draft;
     expect(d.type).toBe('T');
     expect(d.lines.reduce((s, l) => s + l.amount, 0)).toBe(0);
-    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['1000', '2100', '3100']);
+    expect(d.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['1000', '2100', '2200', '3100']);
     expect(d.lines.filter((l) => l.amount < 0).map((l) => l.func)).toEqual(['4000']); // 2600 is in 2100's series
     expect(new Set(d.lines.map((l) => l.code)).size).toBe(d.lines.length);
-    expect($('#bbdraft').textContent).toContain('3 functions');
+    expect($('#bbdraft').textContent).toContain('4 functions');
     // the OBMS series check finds nothing to stop
     expect($('#bbdraft').textContent).not.toContain('Same Func Xfer');
   });
@@ -96,8 +98,12 @@ describe('one transfer for several over-budget functions (screen)', () => {
     const sel = $('select[data-in="bbType"]');
     sel.value = 'M';
     sel.dispatchEvent(new Event('input', { bubbles: true }));
-    // 1000, 2100 and 3100 are over budget, one per series, so there is nothing to combine
-    expect($('button[data-act="bbBuildAll"]')).toBeNull();
+    // 1000 and 3100 are alone in their series, so only the 2xxx pair gets a combined button
+    const all = $('button[data-act="bbBuildAll"]');
+    expect(all.textContent).toContain('Build one maintenance BAR for all 2 2xxx functions');
+    expect(all.dataset.series).toBe('2');
+    click(all);
+    expect(st.UI.bb.draft.lines.filter((l) => l.amount > 0).map((l) => l.func).sort()).toEqual(['2100', '2200']);
     click($('button[data-act="bbBuild"][data-kind="M"][data-func="2100"]'));
     const d = st.UI.bb.draft;
     expect(d.type).toBe('M');
