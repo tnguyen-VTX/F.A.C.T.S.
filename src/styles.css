@@ -36,6 +36,8 @@
   --avail: #2e7650;
   --over: #b42318;
   --over-bg: #fbeae8;
+  --notice: #c2570c;
+  --notice-bg: #fdefe0;
   --focus: var(--vx-blue);
   --on-accent: #ffffff;
   color-scheme: light;
@@ -57,6 +59,8 @@
     --avail: #5cbb88;
     --over: #f2766b;
     --over-bg: #3a201f;
+    --notice: #f0954a;
+    --notice-bg: #3a2813;
     --focus: #6ea2d5;
     --on-accent: #0f1620;
     color-scheme: dark;
@@ -75,6 +79,8 @@
   --avail: #5cbb88;
   --over: #f2766b;
   --over-bg: #3a201f;
+  --notice: #f0954a;
+  --notice-bg: #3a2813;
   --focus: #6ea2d5;
   --on-accent: #0f1620;
   color-scheme: dark;
@@ -613,6 +619,10 @@ tr.over > td {
   padding: 10px 14px;
   margin: 12px 0;
   font-size: 14px;
+}
+.warn.notice {
+  background: var(--notice-bg);
+  border-color: color-mix(in srgb, var(--notice) 50%, transparent);
 }
 .panel {
   background: var(--surface);

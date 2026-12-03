@@ -144,7 +144,8 @@ export function bbDeficits() {
     return;
   }
   const b = bb(),
-    list = findDeficits(D.asr, [...b.funds]);
+    list = findDeficits(D.asr, [...b.funds]),
+    kind = b.type === 'M' ? 'M' : 'T'; // the combined button follows the BAR type picked under Start a BAR
   el.innerHTML = `<section class="panel"><h2>Over budget</h2><p class="muted">Functions whose Available is below zero. A transfer adds the deficit plus a cushion and takes it from functions in other series (the first digit of the function) of the same fund. OBMS rejects a Transfer within one series; a maintenance BAR takes it from other functions of the same series instead.</p>
   <div class="filters"><label>Cushion ($)<input type="number" min="0" step="1" data-in="bbCushion" value="${b.cushion || 0}"></label>
   <label>Take from<select data-in="bbMode"><option value="rank"${b.mode === 'rank' ? ' selected' : ''}>Functions in my order first</option><option value="spread"${b.mode === 'spread' ? ' selected' : ''}>Spread across all with room</option></select></label></div>
@@ -167,7 +168,7 @@ export function bbDeficits() {
     .filter((f) => list.filter((d) => d.fund === f).length > 1)
     .map(
       (f) =>
-        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-fund="${esc(f)}" title="One transfer BAR for the fund that covers every over-budget function in it (donors come from other series)">Build one transfer BAR for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button> <button class="btn" data-act="bbBuildAll" data-kind="M" data-fund="${esc(f)}" title="One maintenance BAR for the fund that covers every over-budget function in it (donors come from the same series)">Build one maintenance BAR for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button></div>`,
+        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-kind="${kind}" data-fund="${esc(f)}" title="${kind === 'M' ? 'One maintenance BAR for the fund that covers every over-budget function in it (donors come from the same series)' : 'One transfer BAR for the fund that covers every over-budget function in it (donors come from other series)'}. Change the BAR type under Start a BAR to switch between transfer and maintenance.">Build one ${kind === 'M' ? 'maintenance' : 'transfer'} BAR for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button></div>`,
     )
     .join('')}`
       : '<p>Nothing is over budget in the funds shown.</p>'
@@ -357,7 +358,7 @@ export function bbDraft() {
   }
   const flow = (p.funds || []).find((f) => f.code === bar.fund)?.flowthrough;
   el.innerHTML = `<section class="panel obms"><div class="toolbar"><h2 style="margin:0">${esc(BAR_TYPES[bar.type])} BAR · ${esc(p.name)} · fund ${esc(bar.fund)} · FY${FY.value}</h2><span><button class="btn primary" data-act="bbSave">Save BAR</button> <button class="btn" data-act="bbDiscard">Discard this BAR</button></span></div>
-  ${b.note ? `<div class="warn">${esc(b.note)}</div>` : ''}
+  ${b.note ? `<div class="warn notice">${esc(b.note)}</div>` : ''}
   <div class="grid2"><div>
   <dl class="kv"><dt>Document ID</dt><dd><input type="text" data-in="bbField" data-k="docId" value="${esc(bar.docId || '')}" placeholder="Assigned by OBMS after upload"></dd>
   <dt>Fiscal year</dt><dd>${FY.value - 1}-${FY.value}</dd><dt>BAR type</dt><dd><select data-in="bbDraftType" aria-label="BAR type of this BAR" title="Change the type, for example from Initial Budget to Increase">${TYPES.map((t) => `<option value="${t}"${bar.type === t ? ' selected' : ''}>${esc(BAR_TYPES[t])} (${t})</option>`).join('')}</select>${flow ? ' (flowthrough fund)' : ''}</dd>
@@ -507,7 +508,7 @@ export function bbSaved() {
   );
   const lock = isLocked(FY.value, today());
   el.innerHTML = `<section class="panel"><h2>Saved BARs · ${esc(profile().name)} · FY${FY.value}</h2>${
-    bb().note && !bb().draft ? `<div class="warn">${esc(bb().note)}</div>` : ''
+    bb().note && !bb().draft ? `<div class="warn notice">${esc(bb().note)}</div>` : ''
   }${
     lock
       ? `<p class="warn">FY${FY.value} ended more than 4 months ago. ${bb().unlock ? 'Unlocked for this session.' : '<button class="btn" data-act="bbUnlock">Unlock to edit</button>'}</p>`
