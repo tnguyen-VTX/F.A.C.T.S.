@@ -167,7 +167,7 @@ export function bbDeficits() {
     .filter((f) => list.filter((d) => d.fund === f).length > 1)
     .map(
       (f) =>
-        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-fund="${esc(f)}" title="One transfer BAR for the fund that covers every over-budget function in it">Build one transfer for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button></div>`,
+        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-fund="${esc(f)}" title="One transfer BAR for the fund that covers every over-budget function in it (donors come from other series)">Build one transfer BAR for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button> <button class="btn" data-act="bbBuildAll" data-kind="M" data-fund="${esc(f)}" title="One maintenance BAR for the fund that covers every over-budget function in it (donors come from the same series)">Build one maintenance BAR for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button></div>`,
     )
     .join('')}`
       : '<p>Nothing is over budget in the funds shown.</p>'
@@ -188,12 +188,12 @@ const replaceOk = () => {
 // Is the working BAR a transfer for this fund (so another function can be added to it), and does it already cover this function?
 const transferOpen = (fund) => bb().draft?.type === 'T' && bb().draft.fund === fund;
 const transferHas = (fund, func) => transferOpen(fund) && bb().draft.lines.some((l) => l.func === func && l.amount > 0);
-const stepOpts = () => ({
+const stepOpts = (kind = 'T') => ({
   cushion: num(bb().cushion),
   mode: bb().mode,
   priority: profile().donorPriority || [],
   benefits: profile().salaryBenefits || {},
-  kind: 'T',
+  kind,
 });
 const shortNote = (short) =>
   short
@@ -211,18 +211,18 @@ function setTransferLines(bar, lines) {
   if (untouched) bar.justification = suggestJustification(bar, wording);
 }
 // One transfer BAR for every over-budget function of a fund.
-export function bbBuildAll(fund) {
+export function bbBuildAll(fund, kind = 'T') {
   const b = bb();
   const funcs = findDeficits(D.asr, [fund])
     .sort((x, y) => y.deficit - x.deficit)
     .map((d) => d.func);
   if (!funcs.length || !replaceOk()) return;
-  const r = buildCombined(D.asr, fund, funcs, [], stepOpts());
-  const bar = newBar('T', fund);
+  const r = buildCombined(D.asr, fund, funcs, [], stepOpts(kind));
+  const bar = newBar(kind, fund);
   setTransferLines(bar, r.lines);
   b.draft = bar;
   b.narrMsg = '';
-  b.note = `One transfer for ${r.added.length} functions (${r.added.join(', ')}). ${shortNote(r.shortfall)}`.trim();
+  b.note = `One ${kind === 'M' ? 'maintenance BAR' : 'transfer'} for ${r.added.length} functions (${r.added.join(', ')}). ${shortNote(r.shortfall)}`.trim();
   keep();
 }
 // Add one more over-budget function to the transfer BAR being worked on (same fund).
