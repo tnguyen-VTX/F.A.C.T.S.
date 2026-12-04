@@ -66,3 +66,9 @@ Use made-up names and round numbers only; no real employee data in this file.
 4. **Payment Plan Distribution** (read-only list per pay period: period, period end date, payable days, amount, contract days, amount, Paid/Unpaid). AptaFund's own rounding: regular periods 891.22, balloon period 4,456.09 (leftover cent on the balloon), which confirms the agreed rounding rule.
 5. **Submit Job To Payroll**. Other buttons: Copy Job To, Close Job.
 - The calculator output should therefore give payroll exactly these field values, plus the expected distribution to compare against what AptaFund shows. Open: the equivalent steps for a final payout.
+
+## AptaFund steps for a final payout (from screenshots; layout only)
+- The job shows: Job Begin Date, Job End Date = last day worked, Work Days = contract days (38 in the example), **Salary = the balance to be paid** (workbook: pro-rated salary minus Paid YTD minus dock pay; the example's 4,328.96 equals the final-payout tab's balance), Comment = "Final Payout.". Payroll section shows Job Payroll Status (Submitted), Employee Payroll Status (Paid). Extra buttons: Remove Job From Payroll, Close Job, Payment Plan, Payment Plan Distribution.
+- **Payment Plan = "Lump Sum"** with a required Lump Sum/Balloon Date (the lump sum is not a series of installments).
+- **Payment Plan Distribution** shows Totals To Date (Paid, Unencumbered, Undistributed, Remaining Salary) and one row per period (Payroll Period, End Date, Contract Days, Expenditure, Payable Days, Paycheck Amount, Status). The whole balance sits in ONE period, the one containing the last day (e.g. last day 10/26 sits in the period ending 10/31), status Paid; other periods show 0. This matches the rule: final payout is paid on the pay date of the period the last day falls in.
+- Open: whether payroll edits the existing job (change end date, salary, plan) or adds a new job for the balance; what happens to amounts already paid.
