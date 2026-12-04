@@ -1,0 +1,27 @@
+# Workflow: Prorated Salary Calculator (planning notes, draft)
+
+Replaces the per-employee tabs of the RGS "Prorated Salary Calculation" workbook (FY27). Updated as the plan firms up.
+Use made-up names and round numbers only; no real employee data in this file.
+
+## Scenarios
+- **New hire / mid-year start** (most common): pro-rated pay = daily rate x contract days from start date to end of contract; balance spread over remaining pay periods (or a balloon payment).
+- **Final payout** (nearly as common): employee leaves before the contract ends; pro-rated pay = daily rate x contract days from contract start through last day worked, compared with Paid YTD and dock pay.
+- Workbook tab names also show rehire, EA to long-term sub, and prorated; to confirm.
+
+## Workbook calculation (from the RGS workbook)
+- Daily rate = ROUND(full-year salary / contract days, 2); hourly = daily rate / hours per day.
+- Pro-rated salary = daily rate x contract days worked (x FTE on some tabs).
+- Balance to be paid = pro-rated salary - Paid YTD - dock pay (dock = hours x hourly rate).
+- Balance split across remaining pay periods; balloon payment on the school's balloon pay date.
+
+## Rules
+- **Paid YTD comes from the Payment Distribution Summary Report.**
+- **Paid YTD must never exceed pro-rated salary. If it does, flag it for research** (do not calculate around it). Compare in whole cents.
+
+## School setup (decided so far)
+- Each school defines its OWN named contract types and lengths (e.g. director/administrator longest, then admin staff, then teachers). Names and day counts are not fixed in code.
+- Each contract type is a full work calendar of its own; an employee is assigned exactly one.
+- Calendar days are tagged instructional / non-instructional (teachers have both).
+- Source of truth for non-work days: a date list (date, description) of closures, holidays, breaks, non-instructional days. The school's separate calendar (breaks and holidays) is a cross-check.
+- Pay schedule per school and year: period number, from, thru, benefit month, pay date, and which pay calendars (director, 12-month, 11-month, 9-month) are paid in each period; plus summer/balloon payroll dates and a holiday list used to move pay dates.
+- Both calendars and pay schedules can be uploaded (RGS files are Excel; calendar day types are fill colors in a Vertex42 template, so a plain date list is preferred).
