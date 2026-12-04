@@ -33,3 +33,9 @@ Use made-up names and round numbers only; no real employee data in this file.
 
 ## Scope change
 - **Stipends and additional compensation are IN scope** (decided later in planning). Stipend sheet fields: description, rate, quantity, start/end, payout schedule (One-time, Continuous, Hourly), installment dates, own account code. Proration rules for each payout schedule: still to decide.
+
+## Stipend rules (decided)
+- **One-time (a.k.a. Lump Sum):** paid in full in one specific pay period. No proration.
+- **Continuous:** follows the same payout as the contract (same daily-rate / proration / installment logic as base salary, over the stipend's own dates).
+- **Hourly:** paid as hours come in. No proration and no balance owed; shown for information only.
+- Still open: a one-time stipend whose pay period falls after the employee's last day (paid or not?).
