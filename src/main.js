@@ -59,7 +59,7 @@ import {
   bbBackup,
   viewBarBuilder,
 } from './views/barBuilder.js';
-import { barLine, isRevenueObject } from './lib/bar.js';
+import { barLine, isRevenueObject, parsePastedLines } from './lib/bar.js';
 import { isSalaryObject } from './lib/fte.js';
 import { AWARD_ACT, AWARD_IN } from './views/awardPanel.js';
 import { suggestJustification } from './lib/justify.js';
@@ -333,15 +333,35 @@ const ACT = {
   },
   bbAddLine: () => {
     const b = bb(),
-      code = b.add.code.trim();
+      segs = profile().segments || [],
+      parts = segs.map((_, i) => String(b.add.parts[i] || '').trim()),
+      code = parts.join('-');
     if (!splitWith(profile(), code)) {
-      b.note = `"${code}" does not match the account code layout of ${profile().name}.`;
+      const short = segs.filter((sg, i) => parts[i].length !== sg.len).map((sg) => sg.label || sg.key);
+      b.note = `"${code}" does not match the account code layout of ${profile().name}${short.length ? ` (check: ${short.join(', ')})` : ''}.`;
       return bbDraft();
     }
     b.note = '';
     b.draft.lines.push(barLine(profile(), code, num(b.add.amount)));
     refreshFte(b.draft);
-    b.add = { code: '', amount: '' };
+    b.add.amount = ''; // the sections stay, so the next line can change just one of them
+    keepBB();
+    bbDraft();
+  },
+  bbAddPasted: () => {
+    const b = bb(),
+      r = parsePastedLines(profile(), b.add.paste);
+    if (!r.lines.length && !r.bad.length) {
+      b.note = 'Paste account codes and amounts first, one line each.';
+      return bbDraft();
+    }
+    for (const l of r.lines) b.draft.lines.push(barLine(profile(), l.code, l.amount));
+    if (r.lines.length) refreshFte(b.draft);
+    b.add.paste = r.bad.map((x) => x.row).join('\n'); // what could not be read stays in the box to fix
+    const skipped = r.bad.length
+      ? ` ${r.bad.length} row${r.bad.length === 1 ? ' was' : 's were'} not added and ${r.bad.length === 1 ? 'is' : 'are'} left in the box: ${r.bad.map((x) => `"${x.row}" (${x.why})`).join('; ')}.`
+      : '';
+    b.note = `Added ${r.lines.length} line${r.lines.length === 1 ? '' : 's'} from the pasted text.${skipped}`;
     keepBB();
     bbDraft();
   },
@@ -639,8 +659,11 @@ const IN = {
     keepBB();
     bbSummary();
   },
-  bbAddCode: (t) => {
-    bb().add.code = t.value;
+  bbAddSeg: (t) => {
+    bb().add.parts[+t.dataset.i] = t.value;
+  },
+  bbPaste: (t) => {
+    bb().add.paste = t.value;
   },
   bbAddAmt: (t) => {
     bb().add.amount = t.value;

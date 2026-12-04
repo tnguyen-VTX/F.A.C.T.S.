@@ -29,6 +29,52 @@ export function barLine(profile, code, amount, fte = 0) {
   return s ? { code, ...s, amount, fte } : { code, amount, fte, fund: String(code).split('-')[0] };
 }
 
+// An amount as typed or pasted from a report: "($5,033.00)" and "-5033" are negative, "$1,277.00" positive. null if it is not a number.
+export function parseAmount(text) {
+  let t = String(text ?? '').trim();
+  if (!t) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(t)) {
+    neg = true;
+    t = t.slice(1, -1);
+  }
+  t = t.replace(/[$,\s]/g, '');
+  if (t.startsWith('-')) {
+    neg = !neg;
+    t = t.slice(1);
+  } else if (t.startsWith('+')) t = t.slice(1);
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  const n = parseFloat(t);
+  return neg ? -n : n;
+}
+// Pasted rows: an account code, then (tab or spaces) an optional amount. A code with no amount gets 0.
+// Returns the lines that fit the school's account code layout and the rows that do not, with the reason.
+export function parsePastedLines(profile, text) {
+  const lines = [],
+    bad = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const row = raw.trim();
+    if (!row) continue;
+    const m = row.match(/^(\d[\d-]*)(?:\s+(.*))?$/);
+    if (!m) {
+      bad.push({ row, why: 'does not start with an account code' });
+      continue;
+    }
+    const code = m[1];
+    if (!splitWith(profile, code)) {
+      bad.push({ row, why: `the account code does not match the layout of ${profile.name}` });
+      continue;
+    }
+    const amount = m[2] == null || !m[2].trim() ? 0 : parseAmount(m[2]);
+    if (amount == null) {
+      bad.push({ row, why: `"${m[2].trim()}" is not an amount` });
+      continue;
+    }
+    lines.push({ code, amount });
+  }
+  return { lines, bad };
+}
+
 export function barTotals(bar) {
   const rev = bar.lines.filter((l) => isRevenueObject(l.obj)),
     exp = bar.lines.filter((l) => !isRevenueObject(l.obj));

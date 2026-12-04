@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barLine, barTotals, canDownload, newBar, validateBar } from '../src/lib/bar.js';
+import { barLine, barTotals, canDownload, newBar, parseAmount, parsePastedLines, validateBar } from '../src/lib/bar.js';
 import { newProfile } from '../src/lib/profile.js';
 import { makeAsr } from './helpers/makeAsr.js';
 
@@ -591,5 +591,37 @@ describe('contact names', () => {
     b.contact = { first: 'Ann', middle: '', last: 'Lee' };
     const w2 = validateBar(b, { profile: school() }).map((c) => c.msg);
     expect(w2.some((m) => m.includes('contact first name is blank') || m.includes('contact last name is blank'))).toBe(false);
+  });
+});
+
+describe('pasted account lines', () => {
+  it('reads amounts the way a report prints them', () => {
+    expect(parseAmount('($5,033.00)')).toBe(-5033);
+    expect(parseAmount('$1,277.00')).toBe(1277);
+    expect(parseAmount('-143')).toBe(-143);
+    expect(parseAmount('(3.30)')).toBe(-3.3);
+    expect(parseAmount('abc')).toBeNull();
+    expect(parseAmount('')).toBeNull();
+  });
+  it('turns tab-separated rows into lines for a school with a 7-part code, and reports the rows it cannot use', () => {
+    const p = newProfile({
+      id: 'cc',
+      name: 'Seven',
+      segments: [seg('fund', 5), seg('func', 4), seg('obj', 5), seg('prog', 4), seg('loc', 6), seg('job', 4), seg('tail', 5)],
+    });
+    const text = [
+      '24154-1000-51300-1010-512001-1411-00000\t($5,033.00)',
+      '24154-1000-52500-1010-512001-1411-00000\t($3.30)',
+      '24154-1000-52111-1010-512001-1411-00000',
+      '24154-1000-52112-1010-512001-1411\t($143.00)',
+      'total\t5',
+    ].join('\r\n');
+    const r = parsePastedLines(p, text);
+    expect(r.lines).toEqual([
+      { code: '24154-1000-51300-1010-512001-1411-00000', amount: -5033 },
+      { code: '24154-1000-52500-1010-512001-1411-00000', amount: -3.3 },
+      { code: '24154-1000-52111-1010-512001-1411-00000', amount: 0 },
+    ]);
+    expect(r.bad.map((x) => x.row)).toEqual(['24154-1000-52112-1010-512001-1411\t($143.00)'.replace('\t', '\t'), 'total\t5']);
   });
 });

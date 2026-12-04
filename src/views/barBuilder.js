@@ -12,7 +12,7 @@ import {
   planRestore,
   saveBar,
 } from '../lib/barLog.js';
-import { newProfile } from '../lib/profile.js';
+import { newProfile, SEGMENT_KEYS, SEGMENT_LABELS } from '../lib/profile.js';
 import { saveProfile } from '../lib/profileStore.js';
 import {
   BAR_TYPES,
@@ -47,7 +47,7 @@ export function bb() {
       lineFte: { ...(saved.lineFte || {}) },
       draft: S().bbDraft || null,
       note: '',
-      add: { code: '', amount: '' },
+      add: { parts: [], amount: '', paste: '' },
       startFund: '',
     };
   }
@@ -358,6 +358,24 @@ const blankMark = (v) => (String(v ?? '').trim() ? '' : 'class="bad" title="Requ
 const fieldIn = (label, path, val, extra = '') =>
   `<label class="fld"><span>${label}</span><input type="text" data-in="bbField" data-k="${path}" value="${esc(val ?? '')}" ${extra}></label>`;
 
+// One box per section of the account code (the school's segments: fund, function, object, program, location, job class, then any
+// optional tail). Add line keeps what was typed so the next line can reuse sections.
+const segLabel = (sg) => (SEGMENT_KEYS.includes(sg.key) ? sg.label || SEGMENT_LABELS[sg.key] : 'Optional code');
+function addLineHTML(b) {
+  const segs = profile().segments || [];
+  return `<div class="addline"><h3>Add a line</h3>
+  <div class="filters">${segs
+    .map(
+      (sg, i) =>
+        `<label>${esc(segLabel(sg))}<input type="text" inputmode="numeric" class="seg" size="${sg.len + 1}" maxlength="${sg.len}" data-in="bbAddSeg" data-i="${i}" value="${esc(b.add.parts[i] || '')}" placeholder="${'0'.repeat(sg.len)}"></label>`,
+    )
+    .join('')}
+  <label>Amount<input type="number" step="1" data-in="bbAddAmt" value="${esc(b.add.amount)}"></label><button class="btn" data-act="bbAddLine">Add line</button></div>
+  <label class="fld"><span>Or paste several lines: an account code, then the amount, one per line (copied from a spreadsheet or report; negatives in parentheses are fine)</span>
+  <textarea rows="4" data-in="bbPaste" placeholder="24154-1000-51300-1010-512001-1411&#9;($5,033.00)">${esc(b.add.paste || '')}</textarea></label>
+  <div class="toolbar"><button class="btn" data-act="bbAddPasted">Add pasted lines</button></div></div>`;
+}
+
 export function bbDraft() {
   const el = $('#bbdraft');
   if (!el) return;
@@ -389,8 +407,7 @@ export function bbDraft() {
     bar.lines.map((l, i) => lineRow(l, i)).join('') ||
     '<tr><td colspan="8" class="empty">No lines yet. Add one below.</td></tr>'
   }</tbody><tfoot id="bbfoot"></tfoot></table></div>
-  <div class="filters"><label>Add a line: account code<input type="text" size="34" data-in="bbAddCode" value="${esc(b.add.code)}" placeholder="11000-1000-51100-0000-001707-1411"></label>
-  <label>Amount<input type="number" step="1" data-in="bbAddAmt" value="${esc(b.add.amount)}"></label><button class="btn" data-act="bbAddLine">Add line</button></div>
+  ${addLineHTML(b)}
   <label class="fld"><span>File name for the OBMS upload (leave empty for the suggested name)</span><input type="text" size="48" data-in="bbField" data-k="fileName" value="${esc(bar.fileName || '')}" placeholder="${esc(barFileName(p, bar, FY.value))}"></label>
   <div id="bbsum"></div></section>`;
   const saved = entryOf(bar.savedId);

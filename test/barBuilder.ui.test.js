@@ -178,10 +178,42 @@ describe('BAR Builder screen', () => {
     expect($('#bbsum').textContent).toContain(f.placeholder);
   });
   it('rejects an added line that does not fit the code layout', () => {
-    input($('[data-in="bbAddCode"]'), '123');
+    input($('[data-in="bbAddSeg"][data-i="0"]'), '123');
     input($('[data-in="bbAddAmt"]'), '5');
     click($('button[data-act="bbAddLine"]'));
     expect(st.UI.bb.note).toContain('does not match');
+  });
+  it('has one box per code section and keeps the sections after Add line', () => {
+    const parts = ['11000', '1000', '51100', '1010', '001707', '1411'];
+    expect(document.querySelectorAll('input[data-in="bbAddSeg"]').length).toBe(parts.length);
+    parts.forEach((v, i) => input($(`[data-in="bbAddSeg"][data-i="${i}"]`), v));
+    input($('[data-in="bbAddAmt"]'), '7');
+    const n = st.UI.bb.draft.lines.length;
+    click($('button[data-act="bbAddLine"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n + 1);
+    expect(st.UI.bb.draft.lines.at(-1)).toMatchObject({ code: parts.join('-'), amount: 7 });
+    expect($('[data-in="bbAddSeg"][data-i="2"]').value).toBe('51100'); // still there for the next line
+    expect($('[data-in="bbAddAmt"]').value).toBe('');
+    input($('[data-in="bbAddSeg"][data-i="2"]'), '52111');
+    input($('[data-in="bbAddAmt"]'), '-7');
+    click($('button[data-act="bbAddLine"]'));
+    expect(st.UI.bb.draft.lines.at(-1).code).toBe('11000-1000-52111-1010-001707-1411');
+    st.UI.bb.draft.lines.splice(n, 2);
+  });
+  it('adds pasted rows of codes and amounts and leaves unreadable rows in the box', () => {
+    const n = st.UI.bb.draft.lines.length;
+    input(
+      $('textarea[data-in="bbPaste"]'),
+      '11000-1000-51300-1010-001707-1411\t($5,033.00)\n11000-1000-52111-1010-001707-1411\t$1,277.00\n11000-1000-52500-1010-001707-1411\n12-34\t5',
+    );
+    click($('button[data-act="bbAddPasted"]'));
+    const added = st.UI.bb.draft.lines.slice(n);
+    expect(added.map((l) => l.amount)).toEqual([-5033, 1277, 0]);
+    expect(st.UI.bb.note).toContain('Added 3 lines');
+    expect(st.UI.bb.note).toContain('12-34');
+    expect($('textarea[data-in="bbPaste"]').value).toBe('12-34\t5');
+    st.UI.bb.draft.lines.splice(n, 3);
+    st.UI.bb.add.paste = '';
   });
   it('saves the BAR and lists it with a log', () => {
     click($('button[data-act="bbSave"]'));

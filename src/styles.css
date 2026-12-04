@@ -926,3 +926,7 @@ h2 {
   margin-top: 14px;
   padding-top: 6px;
 }
+.addline input.seg {
+  width: auto;
+  font-variant-numeric: tabular-nums;
+}
