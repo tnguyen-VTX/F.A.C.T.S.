@@ -78,3 +78,7 @@ Use made-up names and round numbers only; no real employee data in this file.
 - The employee record also gets a termination date (last day) and reason.
 - The Payment Distribution Summary Report is the backup for what was paid on the closed job (that is where Paid YTD comes from).
 - Employee record has an "Employee Group" (e.g. 9 Month) that matches the pay calendar name: the calculator can warn when the assigned pay calendar differs from the employee's group. An "ERB Job Category" custom field exists; out of scope for now.
+
+## Records and privacy (decided)
+- For now the PDF given to payroll is the record. The app stores NO employee names, salaries or payroll data: contract data, the Payment Distribution Summary and typed values are used in the page and discarded on close. Saved calculations may be added later.
+- School setup (contract types, work calendars, closures, pay schedules, calendar-to-pay-calendar mapping) has no personal data and is saved per school and fiscal year in the browser, like school profiles.
