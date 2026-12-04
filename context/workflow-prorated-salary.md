@@ -39,3 +39,11 @@ Use made-up names and round numbers only; no real employee data in this file.
 - **Continuous:** follows the same payout as the contract (same daily-rate / proration / installment logic as base salary, over the stipend's own dates).
 - **Hourly:** paid as hours come in. No proration and no balance owed; shown for information only.
 - Still open: a one-time stipend whose pay period falls after the employee's last day (paid or not?).
+
+## Known-right examples (decided)
+- Hidden tabs in the RGS prorated workbook are obsolete; ignore them.
+- Trusted examples = the six visible employee tabs: two final payouts, a new hire, a rehire, a two-segment prorated case (FTE change mid-year), and the most recent prorated new hire. Real files stay out of the repo (git-ignored); tests use them when present.
+- Visible tabs do not round daily rate, pro-rated salary or per-installment amount. Rule for final cents: still to decide.
+- Open: the newest prorated tab types 120 contract days by hand where its calendar count gives 119; which is right, and the inclusive-day rule, to be settled.
+- Lump sum whose pay period is after the last day: prorated and paid on the pay date of the period containing the last day.
+- Installments: every pay calendar totals 24; shorter calendars pay their summer installments together on the balloon date.
