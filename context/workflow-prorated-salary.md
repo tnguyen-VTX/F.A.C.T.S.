@@ -51,3 +51,10 @@ Use made-up names and round numbers only; no real employee data in this file.
 ## Calculation rules (decided)
 - Contract days come from the school's calendar for the assigned contract type (start through end date, closed days skipped). The calendar count wins; a hand-typed override is allowed only as a visible, marked exception. (The newest prorated tab typed 120 where the calendar said 119; 119 is correct.)
 - Rounding: daily rate unrounded through the calculation; pro-rated salary and balance rounded to cents once at the end; each installment rounded to cents with leftover pennies on the LAST installment (the balloon check) so installments add up exactly to the balance. Verified against a sample payroll report: 19 regular installments + balloon = full salary to the penny, remainder on the balloon.
+
+## Output and pay-period rules (from the updated workbook and its PDF)
+- Output today: a printed one-page copy of the worksheet, given to payroll as support to enter into AptaFund. Shows employee/position, month-by-month day counts, annualized and pro-rated figures, Paid YTD, dock pay, balance, installments (pay periods, gross pay per check), balloon (pay calendar, balloon date, periods paid on balloon, balloon payment, total checks).
+- Pay calendar is derived from the contract type through a per-school mapping (RGS: 190-day to 9-month, 205 to 11-month, 225 to 12-month, 240 to Director).
+- Contract days = work days on the assigned calendar from start through end date, both ends counted.
+- Pay periods = every period on the pay schedule overlapping the employee's start and end dates (Thru >= start and From <= end) for that pay calendar, plus that calendar's summer installment rows (paid on the balloon date). Total checks = periods - periods paid on balloon + 1.
+- Expected test case (RGS, 190-day, 9-month, 11/16/2026 to 5/28/2027, salary 26,100, FTE 1): 119 days; pro-rated 15,150.73; 17 installments; 891.22 each; balloon date 6/10/2027 with 5 installments; 13 checks. The printed balloon 4,456.10 makes the checks total 15,150.74 (one cent over); under the rounding rule the balloon is 4,456.09.
