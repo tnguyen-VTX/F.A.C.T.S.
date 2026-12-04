@@ -362,6 +362,8 @@ const fieldIn = (label, path, val, extra = '') =>
 // optional tail). Add line keeps what was typed so the next line can reuse sections.
 const segLabel = (sg) => (SEGMENT_KEYS.includes(sg.key) ? sg.label || SEGMENT_LABELS[sg.key] : 'Optional code');
 function addLineHTML(b) {
+  // the lines of the newest add that are still on the BAR
+  const undoable = [...(b.addUndo || [])].reverse().map((g) => g.filter((l) => b.draft?.lines.includes(l)).length).find((n) => n) || 0;
   const segs = profile().segments || [];
   return `<div class="addline"><h3>Add a line</h3>
   <div class="filters">${segs
@@ -373,7 +375,11 @@ function addLineHTML(b) {
   <label>Amount<input type="number" step="1" data-in="bbAddAmt" value="${esc(b.add.amount)}"></label><button class="btn" data-act="bbAddLine">Add line</button></div>
   <label class="fld"><span>Or paste several lines: an account code, then the amount, one per line (copied from a spreadsheet or report; negatives in parentheses are fine)</span>
   <textarea rows="4" data-in="bbPaste" placeholder="24154-1000-51300-1010-512001-1411&#9;($5,033.00)">${esc(b.add.paste || '')}</textarea></label>
-  <div class="toolbar"><button class="btn" data-act="bbAddPasted">Add pasted lines</button></div></div>`;
+  <div class="toolbar"><button class="btn" data-act="bbAddPasted">Add pasted lines</button>${
+    undoable
+      ? ` <button class="btn" data-act="bbUndoAdd" title="Remove the lines added by the last Add line or Add pasted lines">Undo last add (${undoable} line${undoable === 1 ? '' : 's'})</button>`
+      : ''
+  }</div></div>`;
 }
 
 export function bbDraft() {
@@ -414,7 +420,7 @@ export function bbDraft() {
   if (saved && isFrozen(saved)) {
     el.querySelectorAll('input, textarea, select').forEach((x) => (x.disabled = true));
     el.querySelectorAll(
-      '[data-act="bbDel"], [data-act="bbSuggest"], [data-act="bbAddLine"], [data-act="bbSave"], [data-act="bbNarrFill"]',
+      '[data-act="bbDel"], [data-act="bbSuggest"], [data-act="bbAddLine"], [data-act="bbAddPasted"], [data-act="bbUndoAdd"], [data-act="bbSave"], [data-act="bbNarrFill"]',
     ).forEach((x) => (x.disabled = true));
   }
   bbSummary();

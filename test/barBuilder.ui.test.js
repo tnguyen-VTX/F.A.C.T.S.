@@ -212,8 +212,22 @@ describe('BAR Builder screen', () => {
     expect(st.UI.bb.note).toContain('Added 3 lines');
     expect(st.UI.bb.note).toContain('12-34');
     expect($('textarea[data-in="bbPaste"]').value).toBe('12-34\t5');
-    st.UI.bb.draft.lines.splice(n, 3);
+    expect($('button[data-act="bbUndoAdd"]').textContent).toContain('3 lines');
+    click($('button[data-act="bbUndoAdd"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n);
+    expect(st.UI.bb.note).toContain('Removed the 3 lines');
     st.UI.bb.add.paste = '';
+    st.UI.bb.addUndo = [];
+  });
+  it('undo takes off only the last add and skips lines already removed', () => {
+    const n = st.UI.bb.draft.lines.length;
+    input($('textarea[data-in="bbPaste"]'), '11000-1000-51300-1010-001707-1411\t5\n11000-1000-52111-1010-001707-1411\t6');
+    click($('button[data-act="bbAddPasted"]'));
+    click($('button[data-act="bbDel"][data-i="' + n + '"]'));
+    expect($('button[data-act="bbUndoAdd"]').textContent).toContain('1 line)');
+    click($('button[data-act="bbUndoAdd"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n);
+    expect($('button[data-act="bbUndoAdd"]')).toBeNull();
   });
   it('saves the BAR and lists it with a log', () => {
     click($('button[data-act="bbSave"]'));

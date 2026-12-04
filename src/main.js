@@ -342,7 +342,9 @@ const ACT = {
       return bbDraft();
     }
     b.note = '';
-    b.draft.lines.push(barLine(profile(), code, num(b.add.amount)));
+    const line = barLine(profile(), code, num(b.add.amount));
+    b.draft.lines.push(line);
+    (b.addUndo ||= []).push([line]);
     refreshFte(b.draft);
     b.add.amount = ''; // the sections stay, so the next line can change just one of them
     keepBB();
@@ -355,13 +357,30 @@ const ACT = {
       b.note = 'Paste account codes and amounts first, one line each.';
       return bbDraft();
     }
-    for (const l of r.lines) b.draft.lines.push(barLine(profile(), l.code, l.amount));
+    const made = r.lines.map((l) => barLine(profile(), l.code, l.amount));
+    b.draft.lines.push(...made);
+    if (made.length) (b.addUndo ||= []).push(made);
     if (r.lines.length) refreshFte(b.draft);
     b.add.paste = r.bad.map((x) => x.row).join('\n'); // what could not be read stays in the box to fix
     const skipped = r.bad.length
       ? ` ${r.bad.length} row${r.bad.length === 1 ? ' was' : 's were'} not added and ${r.bad.length === 1 ? 'is' : 'are'} left in the box: ${r.bad.map((x) => `"${x.row}" (${x.why})`).join('; ')}.`
       : '';
     b.note = `Added ${r.lines.length} line${r.lines.length === 1 ? '' : 's'} from the pasted text.${skipped}`;
+    keepBB();
+    bbDraft();
+  },
+  // Take off the lines of the last Add line / Add pasted lines (matched by identity, so lines the user has since removed are skipped).
+  bbUndoAdd: () => {
+    const b = bb();
+    while (b.addUndo?.length) {
+      const group = b.addUndo.pop(),
+        here = group.filter((l) => b.draft.lines.includes(l));
+      if (!here.length) continue;
+      b.draft.lines = b.draft.lines.filter((l) => !here.includes(l));
+      refreshFte(b.draft);
+      b.note = `Removed the ${here.length} line${here.length === 1 ? '' : 's'} added last.`;
+      break;
+    }
     keepBB();
     bbDraft();
   },
