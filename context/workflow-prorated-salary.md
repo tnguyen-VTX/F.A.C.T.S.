@@ -93,3 +93,7 @@ Use made-up names and round numbers only; no real employee data in this file.
 - **Final payout:** contract data (filler spreadsheet or executed contract PDF) and the Payment Distribution Summary are uploaded; missing items typed in.
 - **Daily rate** = full-year (full-time) salary / the calendar's full contract days, always; FTE is applied only afterward (days x daily rate x FTE).
 - Worries to guard with visible checks: work calendar match, contract dates, contract days, Paid YTD, daily rate (see risk table in the plan).
+
+## Rollout order and defaults (decided)
+- Order: Rio Gallinas School for Ecology and the Arts (RGS) first, then Cesar Chavez Community School, then Gilbert L. Sena Charter High School. Their current profiles have no payroll setup yet; a school with no calendar/pay schedule gets a clear "no payroll setup" stop, never another school's data.
+- New hire end date pre-fills with the contract type's last day (editable). A start date on a non-work day counts from the next work day, says so on the page, and is marked (default; to confirm).
