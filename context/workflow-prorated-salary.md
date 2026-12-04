@@ -87,3 +87,9 @@ Use made-up names and round numbers only; no real employee data in this file.
 - Built as BOTH a screen in the full FACTS app and its own suite page (like the Journal Entry Maker: its own build, shared browser storage and school profiles).
 - Users: Vertex employees (several people), not just the business manager.
 - School setups are shared as a versioned **school setup file** (school id, fiscal year, contract types, calendars, closures, pay schedule, mappings; no employee data) that people exchange through SharePoint (import/export with the existing backup-style comparison). The file format is designed so a Vertex-wide database of schools can replace it later. Employee data never leaves the browser.
+
+## Correction: inputs by scenario (decided)
+- **New hire / mid-year start:** there is NO contract yet. The calculator produces the prorated amount to put on the contract. User supplies full-year (full-time) salary, FTE, contract type (calendar), start date, end date and hours per day. No upload is required for the contract.
+- **Final payout:** contract data (filler spreadsheet or executed contract PDF) and the Payment Distribution Summary are uploaded; missing items typed in.
+- **Daily rate** = full-year (full-time) salary / the calendar's full contract days, always; FTE is applied only afterward (days x daily rate x FTE).
+- Worries to guard with visible checks: work calendar match, contract dates, contract days, Paid YTD, daily rate (see risk table in the plan).
