@@ -97,3 +97,7 @@ Use made-up names and round numbers only; no real employee data in this file.
 ## Rollout order and defaults (decided)
 - Order: Rio Gallinas School for Ecology and the Arts (RGS) first, then Cesar Chavez Community School, then Gilbert L. Sena Charter High School. Their current profiles have no payroll setup yet; a school with no calendar/pay schedule gets a clear "no payroll setup" stop, never another school's data.
 - New hire end date pre-fills with the contract type's last day (editable). A start date on a non-work day counts from the next work day, says so on the page, and is marked (default; to confirm).
+
+## Build notes (step 1, 12/04/2026)
+- `src/lib/prorate.js` built with tests. One period alone on the balloon pay date is a regular period (no balloon); a balloon needs 2+ periods on that date.
+- DISCREPANCY to settle: the newest prorated tab (190-day calendar, 119 days) uses a typed daily rate of 127.3171 = 26,100 / 205, not 26,100 / 190 = 137.3684. The printed 15,150.73 and the AptaFund job use the 205 rate. All other trusted tabs divide by their calendar's days. Which is intended is open.
