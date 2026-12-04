@@ -345,6 +345,7 @@ const ACT = {
     const line = barLine(profile(), code, num(b.add.amount));
     b.draft.lines.push(line);
     (b.addUndo ||= []).push([line]);
+    b.addRedo = [];
     refreshFte(b.draft);
     b.add.amount = ''; // the sections stay, so the next line can change just one of them
     keepBB();
@@ -359,7 +360,10 @@ const ACT = {
     }
     const made = r.lines.map((l) => barLine(profile(), l.code, l.amount));
     b.draft.lines.push(...made);
-    if (made.length) (b.addUndo ||= []).push(made);
+    if (made.length) {
+      (b.addUndo ||= []).push(made);
+      b.addRedo = [];
+    }
     if (r.lines.length) refreshFte(b.draft);
     b.add.paste = r.bad.map((x) => x.row).join('\n'); // what could not be read stays in the box to fix
     const skipped = r.bad.length
@@ -377,9 +381,23 @@ const ACT = {
         here = group.filter((l) => b.draft.lines.includes(l));
       if (!here.length) continue;
       b.draft.lines = b.draft.lines.filter((l) => !here.includes(l));
+      (b.addRedo ||= []).push(here);
       refreshFte(b.draft);
       b.note = `Removed the ${here.length} line${here.length === 1 ? '' : 's'} added last.`;
       break;
+    }
+    keepBB();
+    bbDraft();
+  },
+  // Put back the lines the last Undo took off (at the end of the BAR); a new add clears this.
+  bbRedoAdd: () => {
+    const b = bb(),
+      group = b.addRedo?.pop();
+    if (group) {
+      b.draft.lines.push(...group);
+      (b.addUndo ||= []).push(group);
+      refreshFte(b.draft);
+      b.note = `Put back the ${group.length} line${group.length === 1 ? '' : 's'} taken off.`;
     }
     keepBB();
     bbDraft();

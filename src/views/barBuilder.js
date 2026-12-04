@@ -364,6 +364,7 @@ const segLabel = (sg) => (SEGMENT_KEYS.includes(sg.key) ? sg.label || SEGMENT_LA
 function addLineHTML(b) {
   // the lines of the newest add that are still on the BAR
   const undoable = [...(b.addUndo || [])].reverse().map((g) => g.filter((l) => b.draft?.lines.includes(l)).length).find((n) => n) || 0;
+  const redoable = (b.addRedo || []).at(-1)?.length || 0;
   const segs = profile().segments || [];
   return `<div class="addline"><h3>Add a line</h3>
   <div class="filters">${segs
@@ -378,6 +379,10 @@ function addLineHTML(b) {
   <div class="toolbar"><button class="btn" data-act="bbAddPasted">Add pasted lines</button>${
     undoable
       ? ` <button class="btn" data-act="bbUndoAdd" title="Remove the lines added by the last Add line or Add pasted lines">Undo last add (${undoable} line${undoable === 1 ? '' : 's'})</button>`
+      : ''
+  }${
+    redoable
+      ? ` <button class="btn" data-act="bbRedoAdd" title="Put back the lines the last Undo took off">Redo (${redoable} line${redoable === 1 ? '' : 's'})</button>`
       : ''
   }</div></div>`;
 }
@@ -420,7 +425,7 @@ export function bbDraft() {
   if (saved && isFrozen(saved)) {
     el.querySelectorAll('input, textarea, select').forEach((x) => (x.disabled = true));
     el.querySelectorAll(
-      '[data-act="bbDel"], [data-act="bbSuggest"], [data-act="bbAddLine"], [data-act="bbAddPasted"], [data-act="bbUndoAdd"], [data-act="bbSave"], [data-act="bbNarrFill"]',
+      '[data-act="bbDel"], [data-act="bbSuggest"], [data-act="bbAddLine"], [data-act="bbAddPasted"], [data-act="bbUndoAdd"], [data-act="bbRedoAdd"], [data-act="bbSave"], [data-act="bbNarrFill"]',
     ).forEach((x) => (x.disabled = true));
   }
   bbSummary();

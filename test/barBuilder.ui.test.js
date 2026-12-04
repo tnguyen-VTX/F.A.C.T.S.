@@ -216,6 +216,11 @@ describe('BAR Builder screen', () => {
     click($('button[data-act="bbUndoAdd"]'));
     expect(st.UI.bb.draft.lines.length).toBe(n);
     expect(st.UI.bb.note).toContain('Removed the 3 lines');
+    click($('button[data-act="bbRedoAdd"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n + 3);
+    expect($('button[data-act="bbRedoAdd"]')).toBeNull();
+    click($('button[data-act="bbUndoAdd"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n);
     st.UI.bb.add.paste = '';
     st.UI.bb.addUndo = [];
   });
