@@ -72,3 +72,9 @@ Use made-up names and round numbers only; no real employee data in this file.
 - **Payment Plan = "Lump Sum"** with a required Lump Sum/Balloon Date (the lump sum is not a series of installments).
 - **Payment Plan Distribution** shows Totals To Date (Paid, Unencumbered, Undistributed, Remaining Salary) and one row per period (Payroll Period, End Date, Contract Days, Expenditure, Payable Days, Paycheck Amount, Status). The whole balance sits in ONE period, the one containing the last day (e.g. last day 10/26 sits in the period ending 10/31), status Paid; other periods show 0. This matches the rule: final payout is paid on the pay date of the period the last day falls in.
 - Open: whether payroll edits the existing job (change end date, salary, plan) or adds a new job for the balance; what happens to amounts already paid.
+
+## Final payout in AptaFund (confirmed by user)
+- The ORIGINAL job is CLOSED (Job Status Closed) and a NEW job is created for the balance only (begin date = original begin date, end date = last day worked, work days = contract days to the last day, Salary = balance to be paid, plan = Lump Sum with a lump sum date = end date of the period containing the last day, comment "Final Payout."). AptaFund derives the rate from salary / work days.
+- The employee record also gets a termination date (last day) and reason.
+- The Payment Distribution Summary Report is the backup for what was paid on the closed job (that is where Paid YTD comes from).
+- Employee record has an "Employee Group" (e.g. 9 Month) that matches the pay calendar name: the calculator can warn when the assigned pay calendar differs from the employee's group. An "ERB Job Category" custom field exists; out of scope for now.
