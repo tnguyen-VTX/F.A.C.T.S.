@@ -82,3 +82,8 @@ Use made-up names and round numbers only; no real employee data in this file.
 ## Records and privacy (decided)
 - For now the PDF given to payroll is the record. The app stores NO employee names, salaries or payroll data: contract data, the Payment Distribution Summary and typed values are used in the page and discarded on close. Saved calculations may be added later.
 - School setup (contract types, work calendars, closures, pay schedules, calendar-to-pay-calendar mapping) has no personal data and is saved per school and fiscal year in the browser, like school profiles.
+
+## Placement and sharing (decided)
+- Built as BOTH a screen in the full FACTS app and its own suite page (like the Journal Entry Maker: its own build, shared browser storage and school profiles).
+- Users: Vertex employees (several people), not just the business manager.
+- School setups are shared as a versioned **school setup file** (school id, fiscal year, contract types, calendars, closures, pay schedule, mappings; no employee data) that people exchange through SharePoint (import/export with the existing backup-style comparison). The file format is designed so a Vertex-wide database of schools can replace it later. Employee data never leaves the browser.
