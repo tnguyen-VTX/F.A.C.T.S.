@@ -47,3 +47,7 @@ Use made-up names and round numbers only; no real employee data in this file.
 - Open: the newest prorated tab types 120 contract days by hand where its calendar count gives 119; which is right, and the inclusive-day rule, to be settled.
 - Lump sum whose pay period is after the last day: prorated and paid on the pay date of the period containing the last day.
 - Installments: every pay calendar totals 24; shorter calendars pay their summer installments together on the balloon date.
+
+## Calculation rules (decided)
+- Contract days come from the school's calendar for the assigned contract type (start through end date, closed days skipped). The calendar count wins; a hand-typed override is allowed only as a visible, marked exception. (The newest prorated tab typed 120 where the calendar said 119; 119 is correct.)
+- Rounding: daily rate unrounded through the calculation; pro-rated salary and balance rounded to cents once at the end; each installment rounded to cents with leftover pennies on the LAST installment (the balloon check) so installments add up exactly to the balance. Verified against a sample payroll report: 19 regular installments + balloon = full salary to the penny, remainder on the balloon.
