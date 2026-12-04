@@ -25,3 +25,11 @@ Use made-up names and round numbers only; no real employee data in this file.
 - Source of truth for non-work days: a date list (date, description) of closures, holidays, breaks, non-instructional days. The school's separate calendar (breaks and holidays) is a cross-check.
 - Pay schedule per school and year: period number, from, thru, benefit month, pay date, and which pay calendars (director, 12-month, 11-month, 9-month) are paid in each period; plus summer/balloon payroll dates and a holiday list used to move pay dates.
 - Both calendars and pay schedules can be uploaded (RGS files are Excel; calendar day types are fill colors in a Vertex42 template, so a plain date list is preferred).
+
+## Inputs (decided so far)
+- Employee data: the school's **contract filler spreadsheet** (one row per employee: name, position, salary, hours/day, FTE, calendar, work days, start/end, first/last installment, # installments, account codes, job class) OR an **executed contract PDF**. PDFs are a mix of e-signed (text) and scanned (image). Text PDFs are read in the browser with each value shown beside its source; scans are NOT guessed at (user types the values, marked "entered by hand"). OCR is a possible later addition.
+- **Payment Distribution Summary Report** (Excel): one block per employee/job (ordinal job ID, payment plan e.g. "Evenly Over N Periods - Balloon", type, category) with one row per pay period: pay date, payable days, contract days, expenditure (scheduled), actuals (paid), remaining. Paid YTD = sum of Actuals (cross-check: salary - Remaining). Its payable/contract days per period can be tied to the school calendar.
+- Anything missing is typed in by hand.
+
+## Scope change
+- **Stipends and additional compensation are IN scope** (decided later in planning). Stipend sheet fields: description, rate, quantity, start/end, payout schedule (One-time, Continuous, Hourly), installment dates, own account code. Proration rules for each payout schedule: still to decide.
