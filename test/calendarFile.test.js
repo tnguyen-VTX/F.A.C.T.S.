@@ -1,0 +1,115 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import * as XLSX from 'xlsx';
+import { READ_OPTS, readCalendarSheet, suggestMapping, buildCalendar, monthCheck, readCalendarWorkbook } from '../src/lib/calendarFile.js';
+
+// A made-up one-month calendar laid out like the Vertex42 sheets: title row, weekday header row, week rows, labelled counts, a legend.
+function madeUpSheet({ closedRgb = '8064A2', pdRgb = 'FFC000', legendPd = 'F79646' } = {}) {
+  const ws = {};
+  const put = (r, c, cell) => (ws[XLSX.utils.encode_cell({ r, c })] = cell);
+  const fill = (rgb) => ({ patternType: 'solid', fgColor: { rgb } });
+  put(0, 1, { t: 'd', v: new Date('2026-09-01T00:00:00Z') }); // month title (a date, must not be read as a day)
+  ['Su', 'M', 'Tu', 'W', 'Th', 'F', 'Sa'].forEach((x, i) => put(1, 1 + i, { t: 's', v: x }));
+  // Sept 2026: Tue 1 .. Wed 30. Row of weeks starting Sunday Aug 30 (blank), so first week has 1..5 (Tue..Sat)
+  let r = 2;
+  let col = 3; // Tuesday
+  for (let day = 1; day <= 30; day++) {
+    const date = new Date(Date.UTC(2026, 8, day));
+    const cell = { t: 'd', v: date };
+    if (day === 7) cell.s = fill(closedRgb); // Labor Day (Monday)
+    if (day === 21) cell.s = fill(pdRgb); // a PD day
+    put(r, col, cell);
+    col++;
+    if (col > 7) {
+      col = 1;
+      r++;
+    }
+  }
+  put(9, 1, { t: 's', v: 'September Instructional Days' });
+  put(9, 7, { t: 'n', v: 20 });
+  put(10, 1, { t: 's', v: 'Non-Instructional Days' });
+  put(10, 7, { t: 'n', v: 1 });
+  put(12, 2, { t: 'z', s: fill('8064A2') });
+  put(12, 3, { t: 's', v: 'School Closed/Holiday' });
+  put(13, 2, { t: 'z', s: fill(legendPd) });
+  put(13, 3, { t: 's', v: 'Professional Development Days' });
+  ws['!ref'] = 'A1:J20';
+  return ws;
+}
+
+describe('calendar sheet reader', () => {
+  it('reads days (not the month title), colors, legend and typed counts', () => {
+    const read = readCalendarSheet(madeUpSheet());
+    expect(read.days).toHaveLength(30);
+    expect(read.days.filter((d) => d.weekend)).toHaveLength(8); // Sept 2026 has 8 weekend days
+    expect(read.colors.map((c) => c.rgb).sort()).toEqual(['8064A2', 'FFC000']);
+    expect(read.legend.map((l) => l.kind).sort()).toEqual(['closed', 'non-instructional']);
+    expect(read.typed['2026-09']).toEqual({ instructional: 20, nonInstructional: 1 });
+  });
+  it('proposes meanings from the legend, even when a day color is near but not equal to its swatch', () => {
+    const m = suggestMapping(readCalendarSheet(madeUpSheet()));
+    expect(m['8064A2'].kind).toBe('closed');
+    expect(m.FFC000.kind).toBe('non-instructional'); // only two legend entries, so no ambiguity here
+    expect(m.FFC000.confirmed).toBe(false);
+  });
+  it('an unrelated color stays unknown, and a day with an unconfirmed color is not guessed', () => {
+    const read = readCalendarSheet(madeUpSheet({ pdRgb: '00B0F0' }));
+    const m = suggestMapping(read);
+    expect(m['00B0F0'].kind).toBe('unknown');
+    const { problems } = buildCalendar(read, m);
+    expect(problems.map((p) => p.id)).toEqual(['unmapped-color']);
+  });
+  it('builds the calendar and ties to the typed monthly counts', () => {
+    const read = readCalendarSheet(madeUpSheet());
+    const { calendar, problems } = buildCalendar(read, suggestMapping(read));
+    expect(problems).toEqual([]);
+    expect(calendar.days.filter((d) => d.kind === 'closed')).toHaveLength(1);
+    expect(monthCheck(calendar, read.typed)).toEqual([]); // 22 weekdays - 1 closed - 1 PD = 20 instructional, 1 non-instructional
+  });
+  it('reports a month where the colors and the typed counts disagree', () => {
+    const read = readCalendarSheet(madeUpSheet());
+    const { calendar } = buildCalendar(read, suggestMapping(read));
+    const bad = monthCheck(calendar, { '2026-09': { instructional: 21, nonInstructional: 1 } });
+    expect(bad).toEqual([{ month: '2026-09', kind: 'instructional', got: 20, typed: 21 }]);
+  });
+  it('a sheet with no weekday header is not a calendar', () => {
+    expect(readCalendarSheet({ '!ref': 'A1:B2', A1: { t: 's', v: 'hello' } })).toBeNull();
+  });
+});
+
+// Real RGS calendars (git-ignored); skipped when the file is not there.
+const real = 'fixtures/rgs-work-calendars-fy2027.xlsx';
+describe.skipIf(!fs.existsSync(real))('RGS FY2027 work calendars (real file)', () => {
+  const wb = XLSX.read(fs.readFileSync(real), READ_OPTS);
+  const cals = readCalendarWorkbook(wb);
+  const byName = (n) => cals.find((c) => c.sheet.startsWith(n));
+  const run = (n) => {
+    const read = byName(n).read;
+    const mapping = suggestMapping(read);
+    mapping.FFC000 = { ...mapping.FFC000, kind: 'non-instructional', confirmed: true }; // what the user confirms in the screen
+    const { calendar, problems } = buildCalendar(read, mapping);
+    return { read, calendar, problems, check: monthCheck(calendar, read.typed) };
+  };
+  it('finds the four contract calendars', () => {
+    expect(cals.map((c) => c.sheet)).toEqual(['240-Day_12-Month', '225-Day_12-Month', '205-Day_11-Month', '190-Day_9-Month']);
+  });
+  it('the golden day color is NOT guessed (it sits between the Graduation and PD swatches); it needs the user', () => {
+    const read = byName('240-Day').read;
+    const m = suggestMapping(read);
+    expect(m.FFC000.kind).toBe('unknown');
+    expect(m.FFC000.candidates).toContain('Professional Development Days');
+    expect(buildCalendar(read, m).problems.length).toBeGreaterThan(0);
+  });
+  it('once the user confirms gold = non-instructional, 240, 225 and 205-day colors tie to the typed counts', () => {
+    for (const n of ['240-Day', '225-Day', '205-Day']) {
+      const r = run(n);
+      expect(r.problems).toEqual([]);
+      expect(r.check).toEqual([]);
+    }
+  });
+  it('the 190-day sheet disagrees with itself in May 2027 (5/31 Memorial Day has no closed color)', () => {
+    const r = run('190-Day');
+    expect(r.problems).toEqual([]);
+    expect(r.check).toEqual([{ month: '2027-05', kind: 'instructional', got: 19, typed: 18 }]);
+  });
+});
