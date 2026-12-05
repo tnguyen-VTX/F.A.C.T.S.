@@ -1,0 +1,132 @@
+// School payroll setup for the Prorated Salary Calculator (pure: no DOM, no storage).
+// One setup per school and fiscal year. It holds contract types, work calendars, the pay schedule and the calendar-to-pay-calendar
+// mapping. It never holds employee data, so it is safe to export and share (through SharePoint).
+import { WORK_KINDS, calendarTotal } from './prorate.js';
+
+export const SETUP_FORMAT = 'facts-payroll-setup';
+export const SETUP_VERSION = 1;
+export const DAY_KINDS = [...WORK_KINDS, 'closed'];
+
+export function newPayrollSetup(schoolId, fiscalYear) {
+  return {
+    format: SETUP_FORMAT,
+    version: SETUP_VERSION,
+    schoolId,
+    fiscalYear, // 'FY2027' (7/1/2026 to 6/30/2027)
+    savedAt: '',
+    // { id, name, declaredDays, firstDay, lastDay, payCalendar, hoursPerDay, employeeGroup }
+    contractTypes: [],
+    // contract type id -> { days: [{ date, kind, note }] }
+    calendars: {},
+    // school-wide closures and holidays (source of truth for non-work days) [{ date, note }]
+    closures: [],
+    // { balloonPayDate, periods: [{ no, from, thru, payDate, benefitMonth, calendars: [] }], holidays: [{ date, note }] }
+    paySchedule: { balloonPayDate: '', periods: [], holidays: [] },
+  };
+}
+
+export const setupKey = (schoolId, fiscalYear) => `${schoolId}/${fiscalYear}`;
+
+export function payCalendarNames(setup) {
+  return [...new Set((setup.paySchedule?.periods || []).flatMap((p) => p.calendars || []))];
+}
+
+const chk = (level, id, text) => ({ level, id, text });
+const isIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+
+// Checks run on upload and before use. 'stop' means the setup cannot be used yet.
+export function validateSetup(setup) {
+  const out = [];
+  if (!setup || setup.format !== SETUP_FORMAT) return [chk('stop', 'format', 'This is not a payroll setup file')];
+  if (!setup.contractTypes.length) out.push(chk('stop', 'no-contract-types', 'No contract types are set up'));
+  const pays = payCalendarNames(setup);
+  const ids = new Set();
+  for (const ct of setup.contractTypes) {
+    const where = `Contract type ${ct.name || ct.id}`;
+    if (ids.has(ct.id)) out.push(chk('stop', 'dup-contract-type', `${where} is listed twice`));
+    ids.add(ct.id);
+    const cal = setup.calendars[ct.id];
+    if (!cal || !cal.days?.length) {
+      out.push(chk('stop', 'no-calendar', `${where} has no work calendar`));
+    } else {
+      const bad = cal.days.filter((d) => !isIso(d.date) || !DAY_KINDS.includes(d.kind));
+      if (bad.length) out.push(chk('stop', 'bad-calendar-row', `${where}: ${bad.length} calendar row(s) have an unreadable date or day kind`));
+      const dup = cal.days.length - new Set(cal.days.map((d) => d.date)).size;
+      if (dup) out.push(chk('stop', 'dup-calendar-date', `${where}: ${dup} date(s) appear more than once in the calendar`));
+      const total = calendarTotal(cal);
+      if (ct.declaredDays != null)
+        out.push(
+          total === Number(ct.declaredDays)
+            ? chk('ok', 'calendar-total', `${where}: ${total} work days, as declared`)
+            : chk('stop', 'calendar-total', `${where}: calendar has ${total} work days but the type says ${ct.declaredDays}`),
+        );
+      // the school's closure list is the source of truth: a closure date must not be a work day in the calendar
+      const work = new Set(cal.days.filter((d) => WORK_KINDS.includes(d.kind)).map((d) => d.date));
+      for (const c of setup.closures) if (work.has(c.date)) out.push(chk('warn', 'closure-is-work-day', `${where}: ${c.date} (${c.note || 'closure'}) is on the closure list but is a work day`));
+    }
+    if (!ct.payCalendar) out.push(chk('stop', 'no-pay-calendar', `${where} has no pay calendar`));
+    else if (!pays.includes(ct.payCalendar)) out.push(chk('stop', 'unknown-pay-calendar', `${where}: pay calendar "${ct.payCalendar}" is not in the pay schedule`));
+    if (!isIso(ct.firstDay) || !isIso(ct.lastDay) || ct.firstDay > ct.lastDay) out.push(chk('stop', 'contract-window', `${where}: first and last day are missing or out of order`));
+  }
+  const ps = setup.paySchedule || {};
+  if (!ps.periods?.length) out.push(chk('stop', 'no-pay-schedule', 'No pay schedule is set up'));
+  if (ps.periods?.length && !isIso(ps.balloonPayDate)) out.push(chk('warn', 'no-balloon-date', 'No balloon pay date (fine only if no calendar has summer installments)'));
+  for (const p of ps.periods || []) {
+    const real = p.from || p.thru;
+    if (real && (!isIso(p.from) || !isIso(p.thru) || p.from > p.thru)) out.push(chk('stop', 'period-dates', `Pay period ${p.no ?? '?'}: From and Thru are missing or out of order`));
+    if (!isIso(p.payDate)) out.push(chk('stop', 'period-pay-date', `Pay period ${p.no ?? 'summer row'}: no pay date`));
+  }
+  // periods of one pay calendar must not overlap
+  for (const cal of pays) {
+    const rows = ps.periods.filter((p) => p.calendars?.includes(cal) && p.from && p.thru).sort((a, b) => (a.from < b.from ? -1 : 1));
+    for (let i = 1; i < rows.length; i++) if (rows[i].from <= rows[i - 1].thru) out.push(chk('stop', 'period-overlap', `Pay calendar ${cal}: period ${rows[i - 1].no} and ${rows[i].no} overlap`));
+  }
+  return out;
+}
+export const setupIsUsable = (setup) => !validateSetup(setup).some((c) => c.level === 'stop');
+
+// ---- Export / import (the file people share) ---------------------------------------------------------------------------
+
+export function exportSetup(setup, now = new Date()) {
+  return JSON.stringify({ ...setup, savedAt: now.toISOString() }, null, 2);
+}
+
+// expect: { schoolId, fiscalYear } the screen is working on; a file for another school or year is refused.
+export function parseSetupFile(text, expect = {}) {
+  let o;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    return { ok: false, error: 'The file is not readable as a payroll setup (not valid JSON)' };
+  }
+  if (!o || o.format !== SETUP_FORMAT) return { ok: false, error: 'This is not a FACTS payroll setup file' };
+  if (typeof o.version !== 'number' || o.version > SETUP_VERSION) return { ok: false, error: 'This file was made by a newer version of FACTS; nothing was loaded' };
+  if (expect.schoolId && o.schoolId !== expect.schoolId) return { ok: false, error: `This file is for school "${o.schoolId}", not "${expect.schoolId}"; nothing was loaded` };
+  if (expect.fiscalYear && o.fiscalYear !== expect.fiscalYear) return { ok: false, error: `This file is for ${o.fiscalYear}, not ${expect.fiscalYear}; nothing was loaded` };
+  const base = newPayrollSetup(o.schoolId, o.fiscalYear);
+  return { ok: true, setup: { ...base, ...o, paySchedule: { ...base.paySchedule, ...(o.paySchedule || {}) } } };
+}
+
+// What changes if `next` replaces `current`: shown before an import is accepted.
+export function compareSetups(current, next) {
+  const diffs = [];
+  if (!current) return [`New setup: ${next.contractTypes.length} contract type(s), ${next.paySchedule.periods.length} pay schedule row(s)`];
+  const cur = new Map(current.contractTypes.map((c) => [c.id, c]));
+  const nxt = new Map(next.contractTypes.map((c) => [c.id, c]));
+  for (const [id, c] of nxt) {
+    if (!cur.has(id)) diffs.push(`Added contract type ${c.name || id}`);
+    else {
+      const a = cur.get(id);
+      if (JSON.stringify(a) !== JSON.stringify(c)) diffs.push(`Changed contract type ${c.name || id}`);
+      const ta = calendarTotal(current.calendars[id]);
+      const tb = calendarTotal(next.calendars[id]);
+      if (ta !== tb) diffs.push(`Calendar ${c.name || id}: ${ta} to ${tb} work days`);
+      else if (JSON.stringify(current.calendars[id]) !== JSON.stringify(next.calendars[id])) diffs.push(`Calendar ${c.name || id}: same total, different days`);
+    }
+  }
+  for (const [id, c] of cur) if (!nxt.has(id)) diffs.push(`Removed contract type ${c.name || id}`);
+  if (JSON.stringify(current.paySchedule) !== JSON.stringify(next.paySchedule)) diffs.push('Pay schedule changed');
+  if (JSON.stringify(current.closures) !== JSON.stringify(next.closures)) diffs.push('Closure list changed');
+  if (!diffs.length) diffs.push('No differences');
+  return diffs;
+}

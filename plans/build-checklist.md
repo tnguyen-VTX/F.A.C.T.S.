@@ -80,7 +80,7 @@ Environment note: `cdn.sheetjs.com` is blocked in the cloud session, so `npm ins
 ## Prorated Salary Calculator (plan: `plans/prorated-salary-calculator.md`, approved 12/04/2026)
 
 - [x] 1. `src/lib/prorate.js` (21 tests in `test/prorate.test.js`, full suite green): daily rate, work-day counting on a calendar, pro-rating, balance and Paid YTD stop, pay-period counting with balloon, installments (leftover cents on the last check), final payout lump sum, stipends, checks. Tests `test/prorate.test.js` against the trusted workbook tabs and the penny case.
-- [ ] 2. `src/lib/payrollSetup.js`: school payroll setup (contract types, calendars as date lists, pay schedule, mapping), versioned setup file export/import, validation.
+- [x] 2. `src/lib/payrollSetup.js` (13 tests in `test/payrollSetup.test.js`; storage of the setup per school and year comes with step 4): school payroll setup (contract types, calendars as date lists, pay schedule, mapping), versioned setup file export/import, validation.
 - [ ] 3. Readers: `calendarFile.js`, `paySchedule.js`, `paymentSummary.js`, contract filler reader, text-PDF contract reader (reuse `pdfText.js`).
 - [ ] 4. Schools screen: payroll setup section (upload, review, confirm, export/import).
 - [ ] 5. Prorated Salary screen `src/views/prorated.js` (new hire, final payout, segments, stipends, checks, AptaFund value panels).
