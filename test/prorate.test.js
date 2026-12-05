@@ -76,6 +76,15 @@ describe('trusted workbook cases (cached results from the RGS workbook)', () => 
   it('rehire: 75,100 over 190 days, 132 days -> 52,174.74', () => {
     expect(prorate([{ salary: 75100, contractDays: 190, workDays: 132 }]).proratedCents).toBe(5217474);
   });
+  it('newest prorated tab: 26,100 over 190 days (not 205), 119 days -> 16,346.84; 17 periods 961.58, balloon 4,807.88', () => {
+    const pr = prorate([{ salary: 26100, contractDays: 190, workDays: 119, fte: 1 }]);
+    expect(pr.parts[0].daily).toBeCloseTo(137.368421, 5);
+    expect(pr.proratedCents).toBe(1634684);
+    const ins = installments(pr.proratedCents, 17, 5);
+    expect(ins.each).toBe(96158);
+    expect(ins.balloonCents).toBe(480788);
+    expect(ins.totalCents).toBe(1634684);
+  });
   it('two segments (FTE 1.0 then 0.8) are summed unrounded and rounded once -> 55,542.76', () => {
     const pr = prorate([
       { salary: 64916, contractDays: 205, workDays: 57, fte: 1 },

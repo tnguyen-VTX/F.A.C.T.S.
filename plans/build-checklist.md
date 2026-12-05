@@ -89,4 +89,4 @@ Environment note: `cdn.sheetjs.com` is blocked in the cloud session, so `npm ins
 - [ ] 8. RGS setup from the real files; real AptaFund run (one new hire, one final payout).
 - [ ] 9. Cesar Chavez, then Gilbert setup.
 - [ ] 10. Update `CLAUDE.md` and `context/`.
-  - Open from step 1: [ ] the newest prorated tab's daily rate (127.32) equals 26,100 / 205, not / 190 (its calendar): its test case is not locked until the user says which is intended. [ ] A balloon paid before the last summer rows (employee ending before June) puts the lump sum date on the last regular period; confirm with a real case.
+  - Open from step 1: [x] the newest prorated tab typed a 205-day daily rate (127.32) on a 190-day calendar; user confirmed 190 is right (16,346.84, test added). The workbook tab, its PDF and the AptaFund job keyed at 15,150.73 understate it by 1,196.11. [ ] A balloon paid before the last summer rows (employee ending before June) puts the lump sum date on the last regular period; confirm with a real case.

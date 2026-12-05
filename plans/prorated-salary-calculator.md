@@ -92,7 +92,7 @@ Tests (Vitest; data tests skip when the real files are absent):
 
 1. RGS calendars from date lists reproduce the printed month counts and totals: 190-day 0/21/21/21/16/14/19/19/17/22/20/0 = 190; 205-day 5/21/21/21/16/14/19/20/17/22/20/9 = 205; 225-day 15/21/21/21/16/14/19/20/17/22/20/19 = 225; 240-day 19/21/21/21/17/20/20/20/19/22/20/20 = 240 (to be verified against the Template tab before locking).
 2. The six trusted visible tabs of the workbook: two final payouts, a new hire, a rehire, a two-segment prorated case, the newest prorated new hire. Expected values come from their cached results; the newest case uses 119 days and 15,150.73, not the old typed 120.
-3. The penny case: balance 15,150.73, 17 periods, 13 checks, $891.22 x 12 + balloon $4,456.09 = 15,150.73 to the cent.
+3. The penny case: the unit test uses balance 15,150.73 (17 periods, 13 checks, $891.22 x 12 + balloon $4,456.09 = 15,150.73) as a rounding example; the corrected newest case is 16,346.84 (17 periods, $961.58 each, balloon $4,807.88).
 4. Pay period counting against the FY27 pay schedule (17 periods for 11/16/2026 to 5/28/2027 on the 9-month calendar; 5 on the balloon).
 5. Final payout lump sum lands in the period containing the last day (10/26/2026 in the 10/16-10/31 period); original-job / new-job values.
 6. Payment Distribution Summary reader on the layout sample (blocks, multiple jobs, Paid YTD tie).
