@@ -22,6 +22,10 @@ export function newPayrollSetup(schoolId, fiscalYear) {
     closures: [],
     // { balloonPayDate, periods: [{ no, from, thru, payDate, benefitMonth, calendars: [] }], holidays: [{ date, note }] }
     paySchedule: { balloonPayDate: '', periods: [], holidays: [] },
+    // what each calendar fill color means for this school: rgb -> { kind, confirmed }
+    colorMap: {},
+    // filler spreadsheets: the school's own header names, field -> header text ({ contract: { salary: 'Annual Pay' }, stipend: {} })
+    fillerColumns: { contract: {}, stipend: {} },
   };
 }
 
