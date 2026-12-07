@@ -18,6 +18,8 @@ const PAGES = {
 };
 // `bar-single`: the BAR Builder as one self-contained .html file (npm run build:bar:single).
 PAGES['bar-single'] = PAGES['bar-builder'];
+// `jem-single`: the Journal Entry Maker as one self-contained .html file (npm run build:jem:single).
+PAGES['jem-single'] = PAGES.jem;
 const page = () => PAGES[MODE()] || null;
 export const barOnly = () => !!page(); // true for either suite page
 export const pageTitle = () => page()?.title || '';
