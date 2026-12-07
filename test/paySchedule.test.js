@@ -96,3 +96,15 @@ describe.skipIf(!_ex('fixtures/gsc-prorated-salary-fy27.xlsm'))('a different lay
     expect(s.warnings).toEqual([]);
   });
 });
+
+describe.skipIf(!_ex('fixtures/gsc-prorated-salary-closures.xlsm') || !_ex('fixtures/rgs-prorated-salary-closures.xlsm'))('the FY27 Closures tab', () => {
+  it('RGS: 12 school-wide closures; GSC: the same 12 plus 38 closures for the Teacher group only', () => {
+    const rgs = readPayScheduleWorkbook(XLSX.read(fs.readFileSync('fixtures/rgs-prorated-salary-closures.xlsm'), READ_OPTS))[0].schedule;
+    expect(rgs.holidays).toHaveLength(12);
+    expect(rgs.holidays.some((h) => h.group)).toBe(false);
+    const gsc = readPayScheduleWorkbook(XLSX.read(fs.readFileSync('fixtures/gsc-prorated-salary-closures.xlsm'), READ_OPTS))[0].schedule;
+    expect(gsc.holidays).toHaveLength(50);
+    expect(gsc.holidays.filter((h) => h.group === 'Teacher')).toHaveLength(38);
+    expect(gsc.holidays.filter((h) => !h.group)).toHaveLength(12);
+  });
+});

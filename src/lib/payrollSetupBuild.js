@@ -86,13 +86,16 @@ export function applyCalendarTab(setup, { sheet, read }, colorMap, over = {}) {
 // source of truth for non-work days (validateSetup warns when a calendar has a work day on one).
 export function closureList(setup) {
   const seen = new Map();
-  for (const h of setup.paySchedule?.holidays || []) seen.set(h.date, h.note || '');
+  // school-wide holidays first; a closure for one group only ("(Teacher)") keeps its group and is checked against that group's calendars
+  const grouped = [];
+  for (const h of setup.paySchedule?.holidays || []) (h.group ? grouped.push(h) : seen.set(h.date, h.note || ''));
   // a day closed on only some calendars is not a school closure (e.g. before a group's contract starts); it is just not a work day for that group
   const cals = Object.values(setup.calendars);
   const closedIn = new Map();
   for (const cal of cals) for (const d of cal.days) if (d.kind === 'closed') closedIn.set(d.date, [(closedIn.get(d.date) || [0, ''])[0] + 1, (closedIn.get(d.date) || [0, ''])[1] || d.note || '']);
   for (const [date, [n, note]] of closedIn) if (!seen.has(date) && n === cals.length) seen.set(date, note);
-  return [...seen].map(([date, note]) => ({ date, note })).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const all = [...[...seen].map(([date, note]) => ({ date, note })), ...grouped.map((g) => ({ date: g.date, note: g.note, group: g.group }))];
+  return all.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.group || '') < (b.group || '') ? -1 : 1));
 }
 export const withClosures = (setup) => ({ ...setup, closures: closureList(setup) });
 

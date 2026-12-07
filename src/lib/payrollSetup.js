@@ -68,7 +68,8 @@ export function validateSetup(setup) {
         );
       // the school's closure list is the source of truth: a closure date must not be a work day in the calendar
       const work = new Set(cal.days.filter((d) => WORK_KINDS.includes(d.kind)).map((d) => d.date));
-      for (const c of setup.closures) if (work.has(c.date)) out.push(chk('warn', 'closure-is-work-day', `${where}: ${c.date} (${c.note || 'closure'}) is on the closure list but is a work day`));
+      const mine = (c) => !c.group || [ct.name, ct.id, ct.payCalendar, ct.employeeGroup].some((x) => x && String(x).trim().toLowerCase() === c.group.toLowerCase());
+      for (const c of setup.closures) if (mine(c) && work.has(c.date)) out.push(chk('warn', 'closure-is-work-day', `${where}: ${c.date} (${c.note || 'closure'}) is on the closure list but is a work day`));
     }
     if (!ct.payCalendar) out.push(chk('stop', 'no-pay-calendar', `${where} has no pay calendar`));
     else if (!pays.includes(ct.payCalendar)) out.push(chk('stop', 'unknown-pay-calendar', `${where}: pay calendar "${ct.payCalendar}" is not in the pay schedule`));
@@ -94,7 +95,7 @@ export function validateSetup(setup) {
 // to the business day before), and rule.exceptions = [{ date, note }] are pay dates that are fine as they are (e.g. the last day of school before winter break). It only checks the typed schedule: a date that differs (a holiday-week exception) is a warning, never a stop.
 const dayIso = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 export function expectedPayDates(rule, holidays, year) {
-  const hol = new Set((holidays || []).map((h) => h.date));
+  const hol = new Set((holidays || []).filter((h) => !h.group).map((h) => h.date));
   const out = new Set();
   for (let m = 0; m < 12; m++)
     for (const d of rule.payDays || []) {

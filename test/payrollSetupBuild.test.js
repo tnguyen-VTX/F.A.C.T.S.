@@ -109,3 +109,18 @@ describe('pay rule check', () => {
     expect(e.has('2026-12-25')).toBe(false);
   });
 });
+
+describe('closures for one group only', () => {
+  it('a "(Teacher)" closure is checked against the Teacher calendar only, and never counts as a school closure or a pay-date holiday', async () => {
+    const { expectedPayDates } = await import('../src/lib/payrollSetup.js');
+    let s = newPayrollSetup('x', 'FY2027');
+    const cal = { days: [{ date: '2026-11-24', kind: 'instructional' }, { date: '2026-11-25', kind: 'instructional' }] };
+    s = { ...s, contractTypes: [{ id: 'teacher', name: 'Teacher', payCalendar: 'Teacher' }, { id: 'admin', name: 'Admin', payCalendar: 'Admin' }], calendars: { teacher: cal, admin: cal } };
+    s = applyPaySchedule(s, { periods: [], holidays: [{ date: '2026-11-24', note: 'School Closed/Holiday (Teacher)', group: 'Teacher' }] });
+    expect(s.closures).toEqual([{ date: '2026-11-24', note: 'School Closed/Holiday (Teacher)', group: 'Teacher' }]);
+    const w = validateSetup(s).filter((c) => c.id === 'closure-is-work-day');
+    expect(w).toHaveLength(1);
+    expect(w[0].text).toContain('Teacher');
+    expect(expectedPayDates({ payDays: [24] }, s.paySchedule.holidays, 2026).has('2026-11-24')).toBe(true);
+  });
+});

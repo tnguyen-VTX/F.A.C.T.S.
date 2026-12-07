@@ -137,3 +137,7 @@ Reference file `fixtures/gsc-prorated-salary-fy27.xlsm` (git-ignored). Its emplo
 - **Daily rate rounded to cents** (`ROUND(salary / contract days, 2)`), then multiplied by the days: setup option `rules.roundDailyRate` (off for RGS).
 - **Dock pay typed in dollars** (3,022.16), not hours; contract days typed per tab (one tab typed 186 where the calendar total is 198). Not built yet.
 - Calendar colors mean different things per tab (yellow on Admin/Teacher July = before the group's contract starts). A date is now a school closure only when every calendar marks it closed.
+
+## The FY27 Closures tab (12/7/2026)
+
+Both schools' pay schedule workbooks now carry an "FY27 Closures" tab (date, name); the reader accepts "Holidays" or "Closures". RGS: 12 school-wide closures. GSC: the same 12 plus 38 rows named "School Closed/Holiday (Teacher)": a name ending in "(Group)" is a closure for that group only. It is kept with its group, checked only against the matching contract type's calendar (name, id, pay calendar or employee group), and is not a school closure or a pay-date holiday. Checking the GSC calendars against it flags real calendar questions: Director has 7/3 and 6/18 as work days, and Admin and Teacher have 5/31 (Memorial Day) as a work day.

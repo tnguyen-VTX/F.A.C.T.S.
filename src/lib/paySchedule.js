@@ -92,7 +92,11 @@ export function readHolidays(ws, afterRow = -1) {
   for (let r = Math.max(range.s.r, afterRow + 1); r <= range.e.r; r++) {
     const date = toIso(ws[XLSX.utils.encode_cell({ r, c: 0 })]?.v);
     const note = ws[XLSX.utils.encode_cell({ r, c: 1 })]?.v;
-    if (date && typeof note === 'string' && note.trim()) out.push({ date, note: note.trim() });
+    // "School Closed/Holiday (Teacher)": a closure for one group only, not the whole school
+    if (date && typeof note === 'string' && note.trim()) {
+      const g = note.trim().match(/\(([^)]+)\)\s*$/);
+      out.push(g ? { date, note: note.trim(), group: g[1].trim() } : { date, note: note.trim() });
+    }
   }
   return out;
 }
@@ -104,7 +108,7 @@ export function readPayScheduleWorkbook(wb) {
     const m = name.trim().match(/^FY\s?(\d{2,4})\s+Pay Schedule$/i);
     if (!m) continue;
     const yy = m[1].length === 2 ? 2000 + Number(m[1]) : Number(m[1]);
-    const hol = wb.SheetNames.find((n) => new RegExp(`^FY\\s?${m[1]}\\s+Holidays$`, 'i').test(n.trim()));
+    const hol = wb.SheetNames.find((n) => new RegExp(`^FY\\s?${m[1]}\\s+(Holidays|Closures)$`, 'i').test(n.trim()));
     const schedule = readPaySchedule(wb.Sheets[name], hol ? wb.Sheets[hol] : null);
     if (schedule) out.push({ sheet: name, fiscalYear: `FY${yy}`, schedule });
   }
