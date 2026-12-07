@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest';
+import * as XLSX from 'xlsx';
+import { weekdaysOfYear, parseKind, buildTemplateWorkbook, readTemplateWorkbook, TEMPLATE_READ_OPTS } from '../src/lib/calendarTemplate.js';
+import { applyTemplateTypes, newManualType, markRange } from '../src/lib/payrollSetupBuild.js';
+import { newPayrollSetup, validateSetup } from '../src/lib/payrollSetup.js';
+import { calendarTotal, countWorkDays } from '../src/lib/prorate.js';
+
+// write to bytes and read back, as a file the user saved and opened
+const roundTrip = (wb) => XLSX.read(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true }), TEMPLATE_READ_OPTS);
+
+describe('calendar template', () => {
+  it('lists the weekdays of a fiscal year', () => {
+    const d = weekdaysOfYear('FY2027');
+    expect([d.length, d[0], d.at(-1)]).toEqual([261, '2026-07-01', '2027-06-30']);
+    expect(weekdaysOfYear('nonsense')).toEqual([]);
+  });
+  it('understands the words people type', () => {
+    expect(['Instructional', 'instr', 'I', 'Non-instructional', 'non', 'NI', 'Closed', 'holiday', 'Break', 'Admin'].map(parseKind)).toEqual(['instructional', 'instructional', 'instructional', 'non-instructional', 'non-instructional', 'non-instructional', 'closed', 'closed', 'closed', 'admin']);
+    expect(parseKind('')).toBeNull();
+    expect(parseKind('maybe')).toBeNull();
+  });
+  it('a blank template, filled in by hand, reads back and ties to the contract days', () => {
+    const wb = roundTrip(buildTemplateWorkbook({ fiscalYear: 'FY2027', schoolName: 'Made Up', types: [{ name: 'Teachers', declaredDays: 259 }] }));
+    expect(wb.SheetNames).toEqual(['How to fill', 'Contract types', 'Teachers']);
+    // the user closes Labor Day and marks a PD day, in the sheet
+    const ws = wb.Sheets.Teachers;
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, cellDates: true });
+    const at = (iso) => rows.findIndex((r) => r[0] instanceof Date && r[0].toISOString().slice(0, 10) === iso);
+    ws['B' + (at('2026-09-07') + 1)] = { t: 's', v: 'Closed' };
+    ws['C' + (at('2026-09-07') + 1)] = { t: 's', v: 'Labor Day' };
+    ws['B' + (at('2026-08-03') + 1)] = { t: 's', v: 'non-instructional' };
+    const r = readTemplateWorkbook(wb, { fiscalYear: 'FY2027' });
+    expect(r.problems).toEqual([]);
+    const t = r.types[0];
+    expect(t.counts).toEqual({ instructional: 259, 'non-instructional': 1, admin: 0, closed: 1 });
+    expect(t.declaredDays).toBe(259);
+    const s = applyTemplateTypes(newPayrollSetup('x', 'FY2027'), r.types);
+    expect(calendarTotal(s.calendars.teachers)).toBe(260);
+    expect(s.closures).toEqual([{ date: '2026-09-07', note: 'Labor Day' }]);
+    expect(validateSetup(s).some((c) => c.id === 'calendar-total' && c.level === 'stop')).toBe(true); // 260 work days, 259 declared: the screen says so
+  });
+  it('does not guess: blank kinds, bad dates, duplicates and weekends are reported and left out', () => {
+    const ws = XLSX.utils.aoa_to_sheet([['Date', 'Kind', 'Note'], ['2026-08-03', 'Instructional'], ['2026-08-04', ''], ['soon', 'Closed'], ['2026-08-05', 'Instructional'], ['2026-08-05', 'Closed'], ['2026-08-08', 'Instructional']]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Staff');
+    const r = readTemplateWorkbook(wb, { fiscalYear: '' });
+    expect(r.types[0].calendar.days.map((d) => d.date)).toEqual(['2026-08-03', '2026-08-05']);
+    expect(r.problems.map((p) => p.id).sort()).toEqual(['bad-date', 'bad-kind', 'dup-date', 'weekend']);
+  });
+  it('is not fooled by a workbook with no calendar tabs', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['a', 'b']]), 'Other');
+    expect(readTemplateWorkbook(wb)).toBeNull();
+  });
+});
+
+describe('building a calendar by hand on the screen', () => {
+  const days = weekdaysOfYear('FY2027');
+  it('starts all instructional, then ranges are marked', () => {
+    let { setup, error } = newManualType(newPayrollSetup('x', 'FY2027'), 'Teachers', days);
+    expect(error).toBeUndefined();
+    expect(calendarTotal(setup.calendars.teachers)).toBe(261);
+    let r = markRange(setup, 'teachers', '2026-12-21', '2027-01-01', 'closed', 'Winter Break');
+    expect(r.count).toBe(10); // 12/21 to 1/1 has 10 weekdays
+    setup = markRange(r.setup, 'teachers', '2026-09-07', '', 'closed', 'Labor Day').setup;
+    expect(calendarTotal(setup.calendars.teachers)).toBe(261 - 11);
+    expect(setup.calendars.teachers.days.find((d) => d.date === '2026-09-07')).toMatchObject({ kind: 'closed', note: 'Labor Day' });
+  });
+  it('refuses a missing or repeated name; weekends are not marked as work days', () => {
+    const base = newManualType(newPayrollSetup('x', 'FY2027'), 'Teachers', days).setup;
+    expect(newManualType(base, '  ', days).error).toMatch(/name/);
+    expect(newManualType(base, 'teachers', days).error).toMatch(/already/);
+    const r = markRange(base, 'teachers', '2026-08-08', '2026-08-09', 'instructional'); // a Saturday and Sunday
+    expect(r.count).toBe(0);
+  });
+});

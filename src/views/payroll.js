@@ -8,7 +8,8 @@ import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
 import { FILLER_FIELDS, STIPEND_FIELDS, suggestColumns } from '../lib/contractFiller.js';
 import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
-import { applyCalendarTab, applyPaySchedule, colorChecks, colorMapFor, markDay, removeContractType, setContractType, withClosures } from '../lib/payrollSetupBuild.js';
+import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, withClosures } from '../lib/payrollSetupBuild.js';
+import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
 
@@ -28,7 +29,7 @@ export function pay() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pay || UI.pay.key !== key) {
     const saved = loadSetup(storage, PF.active, fyKey());
-    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', kind: 'closed', note: '' } };
+    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', tplMsg: '' };
   }
   return UI.pay;
 }
@@ -101,16 +102,22 @@ function calendarsHTML(p) {
     : '';
   const mk = p.mark;
   const fix = s.contractTypes.length
-    ? `<h3>Fix a day by hand</h3><p class="muted">If the file is wrong (a closure with no color, say), correct the day here. It is recorded on the day and goes into the shared setup file.</p>
+    ? `<h3>Mark days by hand</h3><p class="muted">Mark one day or a range (Winter Break, a PD week), or correct the file where it is wrong (a closure with no color, say). Weekends are skipped. Each change is recorded on the day and goes into the shared setup file.</p>
     <div class="filters"><label>Contract type<select data-in="payMark" data-k="type"><option value="">Choose…</option>${s.contractTypes.map((c) => `<option value="${esc(c.id)}"${mk.type === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-    <label>Date<input type="date" data-in="payMark" data-k="date" value="${esc(mk.date)}"></label>
+    <label>From<input type="date" data-in="payMark" data-k="date" value="${esc(mk.date)}"></label>
+    <label>To (optional)<input type="date" data-in="payMark" data-k="to" value="${esc(mk.to)}"></label>
     <label>Make it<select data-in="payMark" data-k="kind">${DAY_KINDS.map((k) => `<option value="${k}"${mk.kind === k ? ' selected' : ''}>${esc(KIND_LABEL[k] || k)}</option>`).join('')}</select></label>
     <label>Why<input type="text" data-in="payMark" data-k="note" value="${esc(mk.note)}" placeholder="Memorial Day" size="18"></label>
-    <button class="btn" data-act="payMarkGo"${mk.type && mk.date ? '' : ' disabled'}>Change the day</button></div>`
+    <button class="btn" data-act="payMarkGo"${mk.type && mk.date ? '' : ' disabled'}>Mark ${mk.to ? 'these days' : 'the day'}</button></div>`
     : '';
+  const manual = `<h3>No calendar file? Make it by hand</h3>
+  <p class="muted">Two ways. <b>Template:</b> download a blank calendar, mark each day as Instructional, Non-instructional, Admin or Closed (holidays, breaks, school closed days), then open it here. <b>On this screen:</b> add a contract type (every weekday starts as an instructional day), then mark date ranges below.</p>
+  <div class="toolbar"><button class="btn" data-act="payTplDownload">Download the blank calendar template</button> <label class="btn">Open a filled-in template…<input type="file" accept=".xlsx,.xlsm" data-in="payTplFile" hidden></label></div>
+  <div class="filters"><label>New contract type<input type="text" data-in="payNewType" value="${esc(p.newType)}" placeholder="Teachers" size="18"></label><button class="btn" data-act="payNewType">Add it with every weekday as instructional</button></div>
+  ${p.tplMsg ? `<p class="${/could not|no calendar|nothing/i.test(p.tplMsg) ? 'warn' : 'muted'}">${esc(p.tplMsg)}</p>` : ''}`;
   return `<section class="panel"><h2>Work calendars</h2>
   <div class="toolbar"><label class="btn">Choose the work calendar workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payCalFile" hidden></label> <span class="muted">One tab per contract type. Read in this browser; nothing is uploaded.</span></div>
-  ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${tabs}${types}${fix}</section>`;
+  ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${tabs}${manual}${types}${fix}</section>`;
 }
 
 function scheduleHTML(p) {
@@ -196,8 +203,33 @@ export const PAY_ACT = {
     const p = pay();
     const m = p.mark;
     if (!m.type || !m.date) return;
-    p.setup = withClosures(markDay(p.setup, m.type, m.date, m.kind, m.note.trim()));
-    p.calMsg = `${m.date} is now "${m.kind}" in ${p.setup.contractTypes.find((c) => c.id === m.type)?.name || m.type}.`;
+    const r = markRange(p.setup, m.type, m.date, m.to, m.kind, m.note.trim());
+    p.setup = withClosures(r.setup);
+    const name = p.setup.contractTypes.find((c) => c.id === m.type)?.name || m.type;
+    p.calMsg = r.count ? `${r.count} day(s) in ${name} are now "${m.kind}"${m.note.trim() ? ' (' + m.note.trim() + ')' : ''}.` : 'Nothing was changed: that range holds only weekend days.';
+    refresh();
+  },
+  payTplDownload: () => {
+    const p = pay();
+    const s = p.setup;
+    const types = s.contractTypes.map((c) => ({ name: c.name, declaredDays: c.declaredDays, hoursPerDay: c.hoursPerDay, payCalendar: c.payCalendar }));
+    const calendars = Object.fromEntries(s.contractTypes.map((c) => [c.name, s.calendars[c.id]]).filter(([, v]) => v));
+    const wb = buildTemplateWorkbook({ fiscalYear: fyKey(), schoolName: PF.profiles[PF.active]?.name || '', types, calendars });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `${PF.active}-work-calendar-template-${fyKey()}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  payNewType: () => {
+    const p = pay();
+    const r = newManualType(p.setup, p.newType, weekdaysOfYear(fyKey()));
+    if (r.error) p.tplMsg = r.error;
+    else {
+      p.setup = withClosures(r.setup);
+      p.tplMsg = `Added "${p.newType.trim()}" with every weekday of ${fyKey()} as an instructional day. Mark the closed days and non-instructional days below, then set its contract days.`;
+      p.newType = '';
+    }
     refresh();
   },
   payUseSched: () => {
@@ -276,6 +308,24 @@ export const PAY_IN = {
   payMark: (t) => {
     pay().mark[t.dataset.k] = t.value;
     if (t.dataset.k !== 'note') viewPayroll();
+  },
+  payNewType: (t) => {
+    pay().newType = t.value;
+  },
+  payTplFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    try {
+      const r = readTemplateWorkbook(XLSX.read(await buf(t), TEMPLATE_READ_OPTS), { fiscalYear: fyKey() });
+      if (!r) p.tplMsg = 'No calendar tabs were found in that file (each contract type needs a tab with Date and Kind columns). Nothing was loaded.';
+      else {
+        p.setup = applyTemplateTypes(p.setup, r.types);
+        p.tplMsg = `Loaded ${r.types.map((t) => `${t.name}: ${t.counts.instructional + t.counts['non-instructional'] + t.counts.admin} work days`).join('; ')}.${r.problems.length ? ' ' + r.problems.length + ' problem(s): ' + r.problems.slice(0, 5).map((x) => x.text).join(' ') + (r.problems.length > 5 ? ' (and more)' : '') : ''}`;
+      }
+    } catch (e) {
+      p.tplMsg = 'That file could not be read as a workbook.';
+    }
+    refresh();
   },
   payPayFile: async (t) => {
     const p = pay();

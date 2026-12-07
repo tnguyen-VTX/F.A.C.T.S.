@@ -79,3 +79,31 @@ describe('payroll setup screen', () => {
     expect(JSON.parse(localStorage.getItem('barbuilder.payroll.v1')).setups['gilbert-l-sena/FY' + new Date().getFullYear()] ?? JSON.parse(localStorage.getItem('barbuilder.payroll.v1')).setups[Object.keys(JSON.parse(localStorage.getItem('barbuilder.payroll.v1')).setups)[0]]).toBeTruthy();
   });
 });
+
+describe('payroll setup by hand (no calendar file)', () => {
+  it('adds a contract type, marks a range closed, and the work-day count follows', () => {
+    input($('input[data-in="payNewType"]'), 'Teachers');
+    click($('button[data-act="payNewType"]'));
+    expect($('#main').textContent).toMatch(/Added "Teachers"/);
+    expect($('#main').textContent).toMatch(/Work days in calendar/);
+    expect($('tr td input[data-k="name"][value="Teachers"]')).not.toBeNull();
+    expect($('tr td.num').textContent).toMatch(/261/);
+    input($('select[data-in="payMark"][data-k="type"]'), 'teachers');
+    input($('input[data-in="payMark"][data-k="date"]'), '2026-12-21');
+    input($('input[data-in="payMark"][data-k="to"]'), '2027-01-01');
+    input($('input[data-in="payMark"][data-k="note"]'), 'Winter Break');
+    click($('button[data-act="payMarkGo"]'));
+    expect($('#main').textContent).toMatch(/10 day\(s\) in Teachers are now "closed" \(Winter Break\)/);
+    expect($('tr td.num').textContent).toMatch(/251/);
+    input($('input[data-k="declaredDays"]'), '260');
+    expect($('#paychecks').textContent).toMatch(/calendar has 251 work days but the type says 260/);
+  });
+  it('refuses a repeated name and a non-calendar template file', async () => {
+    input($('input[data-in="payNewType"]'), 'teachers');
+    click($('button[data-act="payNewType"]'));
+    expect($('#main').textContent).toMatch(/already a contract type/);
+    pick($('input[data-in="payTplFile"]'), file(payWb(), 'notatemplate.xlsx'));
+    await flush();
+    expect($('#main').textContent).toMatch(/No calendar tabs were found in that file \(each contract type/);
+  });
+});

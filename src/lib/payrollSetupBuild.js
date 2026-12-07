@@ -113,3 +113,53 @@ export function removeContractType(setup, id) {
   const { [id]: _drop, ...rest } = setup.calendars;
   return { ...setup, contractTypes: setup.contractTypes.filter((c) => c.id !== id), calendars: rest };
 }
+
+// ---- The manual route (no calendar file) -----------------------------------------------------------------------------
+
+// Contract types and calendars from a filled-in template (calendarTemplate.js readTemplateWorkbook).
+// A type already in the setup keeps its pay calendar and hours unless the template gives them.
+export function applyTemplateTypes(setup, types) {
+  let s = setup;
+  for (const t of types) {
+    const id = slug(t.name);
+    const old = s.contractTypes.find((c) => c.id === id);
+    const work = t.calendar.days.filter((d) => WORK_KINDS.includes(d.kind)).map((d) => d.date).sort();
+    const ct = {
+      id, name: t.name, declaredDays: t.declaredDays ?? old?.declaredDays ?? null, firstDay: old?.firstDay || work[0] || '', lastDay: old?.lastDay || work[work.length - 1] || '',
+      payCalendar: t.payCalendar || old?.payCalendar || '', hoursPerDay: t.hoursPerDay ?? old?.hoursPerDay ?? null, employeeGroup: old?.employeeGroup || '',
+    };
+    s = { ...s, contractTypes: old ? s.contractTypes.map((c) => (c.id === id ? ct : c)) : [...s.contractTypes, ct], calendars: { ...s.calendars, [id]: t.calendar } };
+  }
+  return withClosures(s);
+}
+
+const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+// A new contract type built by hand: every weekday of the year starts as an instructional day, and the user then marks the
+// closed days, non-instructional days and so on (markRange). `weekdays` is the year's weekday list (calendarTemplate.weekdaysOfYear).
+export function newManualType(setup, name, weekdays) {
+  const id = slug(name);
+  if (!String(name).trim() || setup.contractTypes.some((c) => c.id === id)) return { setup, error: !String(name).trim() ? 'Give the contract type a name.' : `There is already a contract type "${name}".` };
+  const days = weekdays.map((date) => ({ date, kind: 'instructional' }));
+  const ct = { id, name: String(name).trim(), declaredDays: null, firstDay: weekdays[0] || '', lastDay: weekdays[weekdays.length - 1] || '', payCalendar: '', hoursPerDay: null, employeeGroup: '' };
+  return { setup: { ...setup, contractTypes: [...setup.contractTypes, ct], calendars: { ...setup.calendars, [id]: { days } } } };
+}
+
+// Marks every weekday from `from` to `to` (inclusive) with a kind and a note; a single date when `to` is empty.
+// Dates not in the calendar are added. Weekend dates are skipped unless the kind is closed (a weekend is never a work day).
+export function markRange(setup, typeId, from, to, kind, note = '') {
+  const cal = setup.calendars[typeId];
+  if (!cal || !from) return { setup, count: 0 };
+  const end = to && to >= from ? to : from;
+  const map = new Map(cal.days.map((d) => [d.date, d]));
+  let count = 0;
+  for (let t = Date.parse(from + 'T00:00:00Z'); t <= Date.parse(end + 'T00:00:00Z'); t += 86400000) {
+    const date = isoDay(t);
+    const dow = new Date(t).getUTCDay();
+    if ((dow === 0 || dow === 6) && kind !== 'closed') continue;
+    if (dow === 0 || dow === 6) { if (!map.has(date)) continue; } // a weekend already off needs no entry
+    map.set(date, { ...(map.get(date) || {}), date, kind, note: note || map.get(date)?.note || (map.has(date) ? 'changed by hand' : 'added by hand') });
+    count++;
+  }
+  const days = [...map.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  return { setup: { ...setup, calendars: { ...setup.calendars, [typeId]: { days } } }, count };
+}
