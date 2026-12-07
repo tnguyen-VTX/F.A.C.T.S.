@@ -124,4 +124,4 @@ Like the calendar, the contract has a manual path when there is nothing to uploa
 
 AptaFund has three: **Lump Sum**, **Paid Evenly over N Periods**, and **Paid Evenly over N Periods with Balloon date**. Balloon dates exist only on some schools' pay calendars: a calendar has a balloon only when 2 or more of its periods share the balloon pay date. RGS's Director/240-day calendar has none, so it is paid evenly over N periods (the workbook's Henry tab counts one of the 13 as a balloon; the engine does not, same dollars). `planName()` in `proratedCalc.js` picks the schedule: 1 period = Lump Sum; balloon periods > 0 = Balloon; else Evenly. A final payout is always Lump Sum.
 
-Open: on a calendar with summer rows that have no dates (RGS 9-month), a contract that ends in August still counts those rows as periods; confirm with a real case.
+A balloon means the summer payrolls are all paid on the last pay date (the balloon date). The undated summer rows count toward a contract only when it runs into the calendar's last dated period (`payPlan` in `prorate.js`); a contract that ends earlier, such as one ending in August, is paid evenly with no balloon.

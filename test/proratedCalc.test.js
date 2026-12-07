@@ -126,6 +126,10 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup',
   it('the three AptaFund schedules: balloon where the calendar has one, even for the Director calendar, lump sum for a single period', () => {
     const nineR = calculate(setup, { mode: 'newHire', contract: nine({}) });
     expect(nineR.aptafund.paymentPlan.name).toBe('Evenly Over N Periods - Balloon');
+    const aug = calculate(setup, { mode: 'newHire', contract: nine({ start: '2026-08-03', end: '2026-08-14' }) });
+    expect([aug.plan.balloonPeriods, aug.aptafund.paymentPlan.lumpSumDate]).toEqual([0, null]); // ends before the summer: no summer pay
+    expect(aug.plan.periods).toBeLessThan(5);
+    expect(calculate(setup, { mode: 'newHire', contract: nine({}) }).plan.balloonPeriods).toBe(5); // runs to May: summer paid on the balloon date
     expect([planName({ periods: 1, balloonPeriods: 0 }), planName({ periods: 13, balloonPeriods: 0 }), planName({ periods: 17, balloonPeriods: 5 })]).toEqual(['Lump Sum', 'Evenly Over N Periods', 'Evenly Over N Periods - Balloon']);
     expect(calculate(setup, { mode: 'finalPayout', contract: nine({ salary: 15660, start: '2026-08-03' }), lastDay: '2026-10-30', paid: { dollars: 3262.5 } }).aptafund.newJob.plan).toBe('Lump Sum');
   });
