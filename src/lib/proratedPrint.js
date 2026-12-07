@@ -62,7 +62,7 @@ export function printModel(r, ctx) {
     ];
     model.distribution = r.distribution.map((d) => ({ period: d.kind === 'balloon' ? `Balloon (${d.periods} periods)` : String(d.no ?? ''), thru: usDate(d.thru), payDate: usDate(d.payDate), amount: money(d.cents) }));
   } else if (r.finalPlan) {
-    model.payout = [['Paid as', 'One lump sum'], ['Lump sum date (end of the pay period holding the last day)', usDate(r.finalPlan.lumpSumDate)], ['Pay date', usDate(r.finalPlan.payDate)], ['Amount', money(r.balanceCents)]];
+    model.payout = [['Paid as', 'One lump sum'], ['Lump sum date (end of the pay period holding the last day)', usDate(r.finalPlan.lumpSumDate)], ['Pay date', usDate(r.finalPlan.payDate)], ['Amount', money(r.balanceCents)], ...(r.originalPlan ? [['Original contract plan', `${r.originalPlan.periods} pay periods${r.originalPlan.balloonPeriods ? `, ${r.originalPlan.balloonPeriods} of them paid on the balloon date (summer periods included)` : ''}`]] : [])];
   }
   const acct = (j) => j.accounts.map((x) => `${x.code}  ${money(x.cents)}`).join('; ');
   if (a?.kind === 'newHire') {

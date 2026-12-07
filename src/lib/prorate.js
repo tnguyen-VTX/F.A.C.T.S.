@@ -87,11 +87,11 @@ export function balance({ proratedCents, paidYtd = 0, dock = 0 }) {
 
 export function payPlan(schedule, payCalendar, start, end) {
   const mine = (schedule.periods || []).filter((p) => p.calendars?.includes(payCalendar));
-  // Summer rows have no dates; they are paid on the balloon date, so they belong to a contract only when it runs into the
-  // calendar's last dated period. A contract that ends earlier is not paid for the summer.
-  const lastDated = [...mine].reverse().find((p) => p.from && p.thru);
-  const reachesSummer = !lastDated || end >= lastDated.from;
-  const counted = mine.filter((p) => (p.from && p.thru ? p.thru >= start && p.from <= end : reachesSummer));
+  const dated = mine.filter((p) => p.from && p.thru);
+  // Summer rows (no dates) belong to the contract only when it runs into the last regular period; a contract that ends earlier leaves them out.
+  const lastFrom = dated.length ? dated[dated.length - 1].from : null;
+  const withSummer = !lastFrom || end >= lastFrom;
+  const counted = mine.filter((p) => (p.from && p.thru ? p.thru >= start && p.from <= end : withSummer));
   const balloonDate = schedule.balloonPayDate;
   // Periods paid together on the balloon pay date. One period alone is just a regular period (no balloon).
   const onBalloon = counted.filter((p) => balloonDate && p.payDate === balloonDate).length;

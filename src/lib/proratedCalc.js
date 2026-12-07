@@ -153,6 +153,8 @@ export function calculate(setup, input) {
         if (plan.balloonPeriods > 0 && !plan.lumpSumDate) checks.push(chk('warn', 'no-lump-date', 'No balloon date could be found from the pay schedule; check the setup.'));
       }
     } else {
+      // The original contract's plan (summer rows included when the contract ran through the year); the prorated amount is by work days to the last day.
+      if (c.start && c.end) res.originalPlan = payPlan(sched, type.payCalendar, c.start, c.end);
       const fp = finalPayoutPlan(sched, type.payCalendar, input.lastDay, b.balanceCents);
       if (!fp.ok) stop('no-period', fp.error);
       else {

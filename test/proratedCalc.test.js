@@ -133,6 +133,19 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup',
     expect([planName({ periods: 1, balloonPeriods: 0 }), planName({ periods: 13, balloonPeriods: 0 }), planName({ periods: 17, balloonPeriods: 5 })]).toEqual(['Lump Sum', 'Evenly Over N Periods', 'Evenly Over N Periods - Balloon']);
     expect(calculate(setup, { mode: 'finalPayout', contract: nine({ salary: 15660, start: '2026-08-03' }), lastDay: '2026-10-30', paid: { dollars: 3262.5 } }).aptafund.newJob.plan).toBe('Lump Sum');
   });
+  it('summer rows: left out of a new hire that ends early; kept in the original plan of a final payout', () => {
+    const early = calculate(setup, { mode: 'newHire', contract: nine({ start: '2026-08-03', end: '2026-08-14' }) });
+    expect(early.stops).toEqual([]);
+    expect(early.plan.balloonPeriods).toBe(0);
+    expect(early.plan.periods).toBeLessThan(5);
+    expect(early.aptafund.paymentPlan.name).not.toMatch(/Balloon/);
+    expect(early.distribution.every((d) => d.kind === 'regular')).toBe(true);
+    const full = calculate(setup, { mode: 'newHire', contract: nine({}) });
+    expect([full.plan.periods, full.plan.balloonPeriods]).toEqual([17, 5]);
+    const fin = calculate(setup, { mode: 'finalPayout', contract: nine({ salary: 15660, start: '2026-08-03', end: '2027-05-28' }), lastDay: '2026-10-30', paid: { dollars: 3262.5 } });
+    expect(fin.balanceCents).toBe(193003);
+    expect(fin.originalPlan.balloonPeriods).toBe(5);
+  });
   it('nothing is kept: no employee value reaches any storage', () => {
     const before = JSON.stringify(globalThis.localStorage?.getItem?.('x') ?? null);
     calculate(setup, { mode: 'newHire', contract: nine({}) });
