@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
 import { existsSync, readFileSync } from 'node:fs';
-import { readContractFiller, readStipendFiller, readFillerWorkbook, dateOf } from '../src/lib/contractFiller.js';
+import { readContractFiller, readStipendFiller, readFillerWorkbook, dateOf, suggestColumns } from '../src/lib/contractFiller.js';
 
 const H = ['EE Name', 'Salary', 'Account Code', 'Account Code 2', 'Position', 'Job Class', 'Calendar', 'Work Days', 'Start Date', 'End Date', 'First Install', 'Last Install', '# of Installments', 'Hours/Day', 'FTE 1', 'FTE 2', 'Salary 1', 'Salary 2', 'Total FTE'];
 const row = (o) => H.map((h) => o[h] ?? null);
@@ -34,6 +34,20 @@ describe('contract filler', () => {
   it('skips total and blank rows; refuses a sheet that is not a filler', () => {
     expect(readContractFiller(ws([base, { Salary: 40000 }])).employees).toHaveLength(1);
     expect(readContractFiller(XLSX.utils.aoa_to_sheet([['a', 'b']]))).toBeNull();
+  });
+});
+
+describe('another school\'s headers', () => {
+  const sh = XLSX.utils.aoa_to_sheet([['Staff', 'Annual Pay', 'Account Code', 'Start Date', 'End Date', 'Contract Days'], ['Roe, Rick', 52000, '11000-1000-51100-1010-000002-1411-00000', '08/03/2026', '05/28/2027', 185]]);
+  it('does not read a sheet whose headers are unknown until the school names them', () => {
+    expect(readContractFiller(sh)).toBeNull();
+    expect(suggestColumns(sh).missing).toEqual(expect.arrayContaining(['name', 'salary']));
+  });
+  it('reads it once the school setup names the headers', () => {
+    const columns = { name: 'Staff', salary: 'Annual Pay', workDays: 'Contract Days' };
+    expect(suggestColumns(sh, 'contract', columns).missing).toEqual([]);
+    const r = readContractFiller(sh, { columns });
+    expect(r.employees[0]).toMatchObject({ name: 'Roe, Rick', salary: 52000, workDays: 185, start: '2026-08-03' });
   });
 });
 

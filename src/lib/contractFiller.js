@@ -42,13 +42,34 @@ const FILLER = {
   add2: { names: ['Additional Pay Amount 2'] }, addD2: { names: ['Additional Pay Description 2'] }, addC2: { names: ['Additional Pay 2 Account Code'] },
 };
 
+// Each school's filler has its own headers. A school's setup can name the header for any field ({ salary: 'Annual Pay' });
+// that name is tried first, then the RGS names. The screen shows what was matched and the user confirms it.
+function withColumns(spec, columns = {}) {
+  const out = {};
+  for (const [k, d] of Object.entries(spec)) out[k] = { ...d, names: columns[k] ? [columns[k], ...d.names] : d.names };
+  return out;
+}
+export const FILLER_FIELDS = Object.keys(FILLER);
+// What each field matched in this sheet's header row (null = not found), so a new school's file can be mapped and confirmed.
+export function suggestColumns(ws, kind = 'contract', columns = {}) {
+  const spec = withColumns(kind === 'stipend' ? STIPEND : FILLER, columns);
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+  const hr = findHeaderRow(rows, spec);
+  if (hr < 0) return { headerRow: -1, headers: [], matched: {}, missing: Object.entries(spec).filter(([, d]) => d.required).map(([k]) => k) };
+  const { map, missing } = findColumns(rows[hr], spec);
+  const matched = {};
+  for (const k of Object.keys(spec)) matched[k] = map[k] == null ? null : text(rows[hr][map[k]]);
+  return { headerRow: hr + 1, headers: rows[hr].map(text).filter(Boolean), matched, missing };
+}
+
 // ws: the filler sheet. Returns { employees, warnings } or null when the sheet has no filler header row.
-export function readContractFiller(ws) {
+export function readContractFiller(ws, { columns } = {}) {
   if (!ws || !ws['!ref']) return null;
   const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
-  const hr = findHeaderRow(rows, FILLER);
+  const spec = withColumns(FILLER, columns);
+  const hr = findHeaderRow(rows, spec);
   if (hr < 0) return null;
-  const { map: c, missing } = findColumns(rows[hr], FILLER);
+  const { map: c, missing } = findColumns(rows[hr], spec);
   if (missing.length) return null;
   const get = (r, k) => (c[k] == null ? null : r[c[k]]);
   const warnings = [];
@@ -113,12 +134,13 @@ const STIPEND = {
 };
 
 // Returns { stipends, warnings }. kind: 'one-time' | 'continuous' | 'hourly' | '' (when the schedule text is not one of those).
-export function readStipendFiller(ws) {
+export function readStipendFiller(ws, { columns } = {}) {
   if (!ws || !ws['!ref']) return null;
   const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
-  const hr = findHeaderRow(rows, STIPEND);
+  const spec = withColumns(STIPEND, columns);
+  const hr = findHeaderRow(rows, spec);
   if (hr < 0) return null;
-  const { map: c } = findColumns(rows[hr], STIPEND);
+  const { map: c } = findColumns(rows[hr], spec);
   const get = (r, k) => (c[k] == null ? null : r[c[k]]);
   const warnings = [];
   const stipends = [];
@@ -147,9 +169,10 @@ export function readStipendFiller(ws) {
 }
 
 // First sheet of the workbook that reads as the wanted kind.
-export function readFillerWorkbook(buf, kind = 'contract') {
+export function readFillerWorkbook(buf, kind = 'contract', opts = {}) {
   const wb = XLSX.read(buf, READ_OPTS);
   const read = kind === 'stipend' ? readStipendFiller : readContractFiller;
-  for (const n of wb.SheetNames) { const r = read(wb.Sheets[n]); if (r) return { sheet: n, ...r }; }
+  for (const n of wb.SheetNames) { const r = read(wb.Sheets[n], opts); if (r) return { sheet: n, ...r }; }
   return null;
 }
+export const STIPEND_FIELDS = Object.keys(STIPEND);

@@ -105,3 +105,10 @@ Use made-up names and round numbers only; no real employee data in this file.
 ## Calendar workbook conventions (decided 12/05/2026)
 - Closed days and holidays use ONE color across all tabs. The reader warns when two colors in a workbook are confirmed as the same kind, or when a legend swatch differs from the color its days actually use (the PD gold #FFC000 vs the legend's orange). Day colors are always confirmed by the user before use, and each month is tied to the sheet's typed instructional / non-instructional counts.
 - The FY2027 190-day tab did not color 5/31 (Memorial Day) as closed: 19 instructional days from colors vs 18 typed. User will fix the workbook; the test expects a clean tie once the corrected file is in `fixtures/rgs-work-calendars-fy2027.xlsx`.
+
+## Everything varies by school (user, step 3 review)
+Each school has its own work calendars and color coding, number of contract / work / instructional / non-instructional days, contract and stipend fillers, and contract wording and format. So nothing RGS-specific may live in code. Where each piece goes:
+- Calendar colors and day counts: confirmed per upload and stored in the school's payroll setup (already so).
+- Filler headers: the school's setup names the header for each field (`columns` option of `readContractFiller` / `readStipendFiller`, `suggestColumns` shows what matched). RGS names are only the first guess.
+- Contract PDF wording and layout: `contractPdf.js` knows only the RGS Certified Employee Contract and Additional Services form. Another school's wording reads as "unknown" and is typed in; per-school patterns come later, from a real contract of that school. Scans stay hand-typed.
+- Pay calendars, contract-type mapping and balloon rules: from the school's pay schedule and setup.
