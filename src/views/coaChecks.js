@@ -6,6 +6,7 @@ import { $, esc } from '../lib/format.js';
 import { D, FY, PF, profile } from '../state.js';
 import { IDB } from '../lib/idb.js';
 import { makePedCheck, mergeKept, pedYear } from '../lib/pedListing.js';
+import { makePackedPedCheck, packedYear } from '../lib/pedChart.js';
 import { readPedFile } from '../lib/pedZip.js';
 import { checkChartReport, parseChart } from '../lib/chartOfAccounts.js';
 
@@ -29,7 +30,11 @@ export async function ensureChart() {
 }
 // The PED Chart Line Listing for this year (statewide, so not tied to a school), restored from storage.
 const pedKey = () => `ped:${FY.value}`;
+// The packed PED chart that ships with the app (the PED Uniform 2026-2027 listing): used when no listing has been loaded for
+// a fund, and only for the year it is for. Loaded on first use so it stays out of the first paint.
+let packed = null;
 export async function ensurePed() {
+  packed ??= (await import('../data/ped-chart.json')).default;
   if (D.pedData?.key === pedKey()) return;
   D.pedData = null;
   try {
@@ -39,12 +44,19 @@ export async function ensurePed() {
     /* none stored */
   }
 }
+export const builtinPed = () => (packed && packedYear(packed) === +FY.value ? packed : null);
 let pedCache = null;
+// (code) => true | false | null. A listing the user loaded wins for the funds it has; the built-in chart covers the rest.
 export function pedCheck() {
-  if (!D.pedData) return null;
-  const id = `${D.pedData.key}|${D.pedData.at}|${PF.active}`;
-  if (pedCache?.id !== id)
-    pedCache = { id, fn: makePedCheck(new Map(Object.entries(D.pedData.funds)), profile().segments) };
+  const built = builtinPed();
+  if (!D.pedData && !built) return null;
+  const id = `${D.pedData?.key}|${D.pedData?.at}|${PF.active}|${!!built}`;
+  if (pedCache?.id !== id) {
+    const segs = profile().segments;
+    const loaded = D.pedData ? makePedCheck(new Map(Object.entries(D.pedData.funds)), segs) : () => null;
+    const base = built ? makePackedPedCheck(built, segs) : () => null;
+    pedCache = { id, fn: (code) => loaded(code) ?? base(code) };
+  }
   return pedCache.fn;
 }
 // What the BAR and journal checks use: { ped: (code) => true|false|null, chart }.
@@ -127,13 +139,22 @@ export async function loadPedFile(t, say, extraFunds = []) {
   t.value = '';
 }
 
+// What the UCOA check is using, in words.
+export function pedStatus() {
+  const b = builtinPed(),
+    d = D.pedData;
+  const mine = d ? `<b>PED listing loaded</b> · FY${FY.value} · funds ${esc(Object.keys(d.funds).sort().join(', '))}` : '';
+  const built = b ? `<b>Built-in PED UCOA</b> · ${esc(b.coa)} (listing of ${esc(b.built)}), expenditure strings; revenue lines are not checked against it` : '';
+  if (mine && built) return `${mine}<br>${built}, for the other funds`;
+  return mine || built || `No PED Chart Line Listing is loaded for FY${FY.value} and none is built in: lines are not checked against the UCOA.`;
+}
 // The "Account checks" panel of the BAR Builder: what is loaded and the two load buttons.
 export function coaPanelHTML({ chartMsg = '', pedMsg = '', id = 'bbcoa' } = {}) {
   const c = D.chart;
   return `<div class="coa" id="${id}"><h3>Account checks (UCOA)</h3>
   <p class="muted">Every line is checked against the PED Chart Line Listing, the statewide list of allowable account strings: OBMS rejects a line that is not on it (Invalid COA Line). Lines are also checked against the school's AptaFund Chart Of Accounts report.</p>
-  <p class="${D.pedData ? 'loaded' : 'muted'}">${D.pedData ? `<b>PED listing loaded</b> · FY${FY.value} · funds ${esc(Object.keys(D.pedData.funds).sort().join(', '))}` : `No PED Chart Line Listing loaded for FY${FY.value}: lines are not checked against the UCOA.`}</p>
-  <label class="btn">Load the PED Chart Line Listing (zip or CSVs)…<input type="file" accept=".zip,.csv" multiple data-in="bbPedFile" hidden></label> <span class="muted" id="${id}ped">${esc(pedMsg)}</span>
+  <p class="${D.pedData || builtinPed() ? 'loaded' : 'muted'}">${pedStatus()}</p>
+  <label class="btn">Load a newer PED Chart Line Listing (zip or CSVs)…<input type="file" accept=".zip,.csv" multiple data-in="bbPedFile" hidden></label> <span class="muted" id="${id}ped">${esc(pedMsg)}</span>
   <p class="${c ? 'loaded' : 'muted'}">${c ? `<b>Chart loaded</b> · ${esc(c.school)} · FY${esc(String(c.fiscalYear))} · ${c.codes.size.toLocaleString()} account codes` : 'No chart of accounts loaded for this school and year.'}</p>
   <label class="btn">Load the chart of accounts…<input type="file" accept=".xlsx,.xls" data-in="bbChartFile" hidden></label> ${esc(chartMsg)}</div>`;
 }

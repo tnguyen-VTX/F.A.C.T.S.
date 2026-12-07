@@ -235,7 +235,6 @@ describe('BAR Builder screen', () => {
     expect($('button[data-act="bbUndoAdd"]')).toBeNull();
   });
   it('loads the PED listing here and stops a line that is not in it', async () => {
-    expect($('#bbsum').textContent).toContain('not checked');
     const H2 =
       'ChartOfAccountsName,AccountType,FundCode,FundName,FunctionCode,FunctionName,ObjectCode,ObjectName,ProgramCode,ProgramName,JobClassCode,JobClassName';
     const csv = [H2, 'PED Uniform 2026-2027,Expenditure,11000,Op,9999,Other,99999,Other,0000,None,0000,None'].join('\n');

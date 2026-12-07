@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 import { $, esc, fmtD, fmtM, missingMsg, num, r2 } from '../lib/format.js';
 import { D, FY, S, UI, profile, saveStore } from '../state.js';
 import { bankCode, barJE, checkJE, jeTotals } from '../lib/je.js';
-import { ensureChart, ensurePed, loadChartFile, loadPedFile, pedCheck, readRows } from './coaChecks.js';
+import { builtinPed, ensureChart, ensurePed, loadChartFile, loadPedFile, pedCheck, pedStatus, readRows } from './coaChecks.js';
 import {
   DIMS,
   FILTER_KEYS,
@@ -129,8 +129,8 @@ function chartPanel() {
   <p class="muted">Every account code in an entry is checked against the school's AptaFund Chart Of Accounts report, so you know which strings to add in AptaFund first. Codes are also checked against the PED Chart Line Listing (bank accounts are not in it, so they are checked against the school's chart only).</p>
   <p class="${c ? 'loaded' : 'muted'}">${c ? `<b>Chart loaded</b> · ${esc(c.school)} · FY${esc(String(c.fiscalYear))} · ${c.codes.size.toLocaleString()} account codes` : 'No chart loaded for this school and year.'}</p>
   <label class="btn">Load the chart of accounts…<input type="file" accept=".xlsx,.xls" data-in="jemChartFile" hidden></label> ${esc(jem().msg)}
-  <p class="${D.pedData ? 'loaded' : 'muted'}">${D.pedData ? `<b>PED listing loaded</b> · FY${FY.value} · funds ${esc(Object.keys(D.pedData.funds).sort().join(', '))}` : `No PED Chart Line Listing loaded for FY${FY.value}.`}</p>
-  <label class="btn">Load the PED Chart Line Listing (zip or CSVs)…<input type="file" accept=".zip,.csv" multiple data-in="jemPedFile" hidden></label> <span class="muted" id="jempedmsg">${esc(jem().pedMsg || '')}</span></section>`;
+  <p class="${D.pedData || builtinPed() ? 'loaded' : 'muted'}">${pedStatus()}</p>
+  <label class="btn">Load a newer PED Chart Line Listing (zip or CSVs)…<input type="file" accept=".zip,.csv" multiple data-in="jemPedFile" hidden></label> <span class="muted" id="jempedmsg">${esc(jem().pedMsg || '')}</span></section>`;
 }
 function body() {
   const el = $('#jembody'),
