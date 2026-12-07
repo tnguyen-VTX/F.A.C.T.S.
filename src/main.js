@@ -38,6 +38,8 @@ import {
   bbBuildAll,
   bbAddTransfer,
   bbDeficits,
+  bbCoaChart,
+  bbCoaPed,
   bbDraft,
   bbFile,
   bbStartEmpty,
@@ -548,6 +550,8 @@ const saveBar = () => {
 };
 const IN = {
   ...JEM_IN,
+  bbChartFile: (t) => bbCoaChart(t),
+  bbPedFile: (t) => bbCoaPed(t),
   ...SL_IN,
   file: (t) => t.files[0] && handleFile(t.files[0]),
   overOnly: (t) => {

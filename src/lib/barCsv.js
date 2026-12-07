@@ -83,8 +83,8 @@ export function safeFileName(text) {
 }
 
 // The file, or the reasons there is none. The file is never made while a check says stop.
-export function makeBarFile(bar, { profile, asr, fiscalYear }) {
-  const checks = validateBar(bar, { profile, asr });
+export function makeBarFile(bar, { profile, asr, fiscalYear, coa }) {
+  const checks = validateBar(bar, { profile, asr, coa });
   if (!canDownload(checks)) return { ok: false, checks, csv: '', name: '' };
   return {
     ok: true,

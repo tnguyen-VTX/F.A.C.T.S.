@@ -234,6 +234,29 @@ describe('BAR Builder screen', () => {
     expect(st.UI.bb.draft.lines.length).toBe(n);
     expect($('button[data-act="bbUndoAdd"]')).toBeNull();
   });
+  it('loads the PED listing here and stops a line that is not in it', async () => {
+    expect($('#bbsum').textContent).toContain('not checked');
+    const H2 =
+      'ChartOfAccountsName,AccountType,FundCode,FundName,FunctionCode,FunctionName,ObjectCode,ObjectName,ProgramCode,ProgramName,JobClassCode,JobClassName';
+    const csv = [H2, 'PED Uniform 2026-2027,Expenditure,11000,Op,9999,Other,99999,Other,0000,None,0000,None'].join('\n');
+    const f = new File([csv], 'listing.csv');
+    f.stream = () =>
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode(csv));
+          c.close();
+        },
+      });
+    const el = $('input[data-in="bbPedFile"]');
+    Object.defineProperty(el, 'files', { value: [f], configurable: true });
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush(300);
+    expect($('#bbcoawrap').textContent).toContain('PED listing loaded');
+    expect($('#bbsum').textContent).toContain('Not in the PED UCOA');
+    expect($('button[data-act="bbDownload"]').disabled).toBe(true);
+    st.D.pedData = null; // later tests run without the listing
+    click($('button[data-act="bbDiscard"]')?.closest('div') ? $('button[data-act="bbUndoAdd"]') || document.body : document.body);
+  });
   it('saves the BAR and lists it with a log', () => {
     click($('button[data-act="bbSave"]'));
     expect(st.S().bars).toHaveLength(1);

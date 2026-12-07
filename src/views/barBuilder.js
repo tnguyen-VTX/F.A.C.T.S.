@@ -12,6 +12,7 @@ import {
   planRestore,
   saveBar,
 } from '../lib/barLog.js';
+import { coaContext, coaPanelHTML, coaPedSay, ensureChart, ensurePed, loadChartFile, loadPedFile } from './coaChecks.js';
 import { newProfile, SEGMENT_KEYS, SEGMENT_LABELS } from '../lib/profile.js';
 import { saveProfile } from '../lib/profileStore.js';
 import {
@@ -91,7 +92,7 @@ export const keep = () => {
   S().bbDraft = b.draft;
   saveStore();
 };
-const ctx = () => ({ profile: profile(), asr: D.asr, fiscalYear: FY.value });
+const ctx = () => ({ profile: profile(), asr: D.asr, fiscalYear: FY.value, coa: coaContext() });
 const descOf = (code) => {
   for (const f of D.asr?.funds.values() || []) for (const l of f.lines) if (l.code === code) return l.desc;
   return '';
@@ -420,7 +421,15 @@ export function bbDraft() {
   }</tbody><tfoot id="bbfoot"></tfoot></table></div>
   ${addLineHTML(b)}
   <label class="fld"><span>File name for the OBMS upload (leave empty for the suggested name)</span><input type="text" size="48" data-in="bbField" data-k="fileName" value="${esc(bar.fileName || '')}" placeholder="${esc(barFileName(p, bar, FY.value))}"></label>
+  <div id="bbcoawrap">${coaPanelHTML({ chartMsg: b.coaChartMsg, pedMsg: b.coaPedMsg })}</div>
   <div id="bbsum"></div></section>`;
+  Promise.all([ensureChart(), ensurePed()]).then(() => {
+    const w = $('#bbcoawrap');
+    if (w && bb().draft === bar) {
+      w.innerHTML = coaPanelHTML({ chartMsg: b.coaChartMsg, pedMsg: b.coaPedMsg });
+      bbSummary();
+    }
+  });
   const saved = entryOf(bar.savedId);
   if (saved && isFrozen(saved)) {
     el.querySelectorAll('input, textarea, select').forEach((x) => (x.disabled = true));
@@ -429,6 +438,24 @@ export function bbDraft() {
     ).forEach((x) => (x.disabled = true));
   }
   bbSummary();
+}
+
+// Loading the UCOA lists (shared with the Journal Entry Maker): the checks run again once they are in.
+export async function bbCoaChart(t) {
+  bb().coaChartMsg = await loadChartFile(t);
+  bbDraft();
+}
+export async function bbCoaPed(t) {
+  const b = bb();
+  await loadPedFile(
+    t,
+    (m) => {
+      b.coaPedMsg = m;
+      coaPedSay()(m);
+    },
+    b.draft ? [b.draft.fund] : [],
+  );
+  bbDraft();
 }
 
 // Totals, checks and the download button: redrawn on every edit, without touching the inputs.

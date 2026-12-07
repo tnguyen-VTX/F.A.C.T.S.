@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { barLine, barTotals, canDownload, newBar, parseAmount, parsePastedLines, validateBar } from '../src/lib/bar.js';
 import { newProfile } from '../src/lib/profile.js';
+import { makePedCheck } from '../src/lib/pedListing.js';
 import { makeAsr } from './helpers/makeAsr.js';
 
 const seg = (key, len) => ({ key, len });
@@ -623,5 +624,31 @@ describe('pasted account lines', () => {
       { code: '24154-1000-52111-1010-512001-1411-00000', amount: 0 },
     ]);
     expect(r.bad.map((x) => x.row)).toEqual(['24154-1000-52112-1010-512001-1411\t($143.00)'.replace('\t', '\t'), 'total\t5']);
+  });
+});
+
+describe('UCOA checks (PED listing and the school chart)', () => {
+  const p = school();
+  const lines = (...codes) => ({ ...newBar('T', '11000'), lines: codes.map((c) => barLine(p, c, 1)) });
+  const GOOD = '11000-2300-51100-1010-707-1411';
+  const BAD = '11000-2300-51300-0000-707-1211';
+  const ped = makePedCheck(new Map([['11000', ['2300|51100|1010|1411']]]), p.segments);
+  it('stops a line that is not on the PED listing, naming it', () => {
+    const r = validateBar(lines(GOOD, BAD), { profile: p, coa: { ped, chart: null } });
+    const stop = r.find((c) => c.level === 'stop' && c.msg.includes('PED UCOA'));
+    expect(stop.msg).toContain(BAD);
+    expect(stop.msg).not.toContain(GOOD);
+  });
+  it('is quiet when every line is allowed, and warns when the school chart lacks one', () => {
+    const chart = { codes: new Map([[GOOD, { enabled: true }]]) };
+    const ok = validateBar(lines(GOOD), { profile: p, coa: { ped, chart } });
+    expect(ok.some((c) => /UCOA|chart/.test(c.msg) && c.level !== 'info')).toBe(false);
+    const warn = validateBar(lines(GOOD, BAD), { profile: p, coa: { ped: null, chart } });
+    expect(warn.some((c) => c.level === 'warn' && c.msg.includes(BAD))).toBe(true);
+  });
+  it('says the lines were not checked when nothing is loaded, and does nothing without a context', () => {
+    const none = validateBar(lines(GOOD), { profile: p, coa: { ped: null, chart: null } });
+    expect(none.some((c) => c.level === 'info' && c.msg.includes('PED Chart Line Listing'))).toBe(true);
+    expect(validateBar(lines(GOOD), { profile: p }).some((c) => /UCOA|PED/.test(c.msg))).toBe(false);
   });
 });
