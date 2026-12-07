@@ -103,7 +103,7 @@ export function markDay(setup, typeId, date, kind, note = '') {
 }
 
 export function applyPaySchedule(setup, schedule) {
-  return withClosures({ ...setup, paySchedule: { balloonPayDate: schedule.balloonPayDate || '', periods: schedule.periods, holidays: schedule.holidays || [] } });
+  return withClosures({ ...setup, paySchedule: { ...(setup.paySchedule?.rule ? { rule: setup.paySchedule.rule } : {}), balloonPayDate: schedule.balloonPayDate || '', periods: schedule.periods, holidays: schedule.holidays || [] } });
 }
 
 export function setContractType(setup, id, patch) {

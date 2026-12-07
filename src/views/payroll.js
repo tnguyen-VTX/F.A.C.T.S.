@@ -131,7 +131,8 @@ function scheduleHTML(p) {
     : '';
   const cur = ps.periods.length
     ? `<p>In use: <b>${ps.periods.length}</b> rows · pay calendars: ${esc(payCalendarNames(p.setup).join(', ') || 'none')} · ${ps.holidays.length} holidays.</p>
-    <div class="filters"><label>Balloon pay date<input type="date" data-in="payBalloon" value="${esc(ps.balloonPayDate)}"></label><span class="muted">The one pay date the summer installments share. Choose it yourself if the file has more than one.</span></div>`
+    <div class="filters"><label>Balloon pay date<input type="date" data-in="payBalloon" value="${esc(ps.balloonPayDate)}"></label><span class="muted">The one pay date the summer installments share. Choose it yourself if the file has more than one.</span></div>
+    <div class="filters"><label>Periods per pay calendar<input type="number" min="0" step="1" style="width:5em" data-in="payRule" data-k="periodsPerYear" value="${esc(ps.rule?.periodsPerYear ?? '')}"></label><label>Pay days of the month<input type="text" style="width:8em" data-in="payRule" data-k="payDays" placeholder="10, 25" value="${esc((ps.rule?.payDays || []).join(', '))}"></label><span class="muted">Optional check for this school (RGS: 24 periods, paid on the 10th and 25th, the business day before when that is a weekend or holiday). A pay date that differs is a warning, not a stop. Leave empty for a school with another schedule.</span></div>`
     : '<p class="muted">No pay schedule yet.</p>';
   return `<section class="panel"><h2>Pay schedule</h2>
   <div class="toolbar"><label class="btn">Choose the pay schedule workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payPayFile" hidden></label> <span class="muted">One tab per year, named like "FY27 Pay Schedule".</span></div>
@@ -355,6 +356,17 @@ export const PAY_IN = {
   paySchedPick: (t) => {
     pay().schedPick = t.value;
     viewPayroll();
+  },
+  payRule: (t) => {
+    const p = pay();
+    const rule = { ...(p.setup.paySchedule.rule || {}) };
+    if (t.dataset.k === 'periodsPerYear') rule.periodsPerYear = t.value === '' ? 0 : Number(t.value);
+    else rule.payDays = t.value.split(/[ ,;]+/).map(Number).filter((n) => n >= 1 && n <= 31);
+    const empty = !(rule.periodsPerYear > 0) && !(rule.payDays || []).length;
+    const { rule: _old, ...rest } = p.setup.paySchedule;
+    p.setup = { ...p.setup, paySchedule: empty ? rest : { ...rest, rule } };
+    persist();
+    $('#paychecks').innerHTML = checksHTML(p);
   },
   payBalloon: (t) => {
     const p = pay();

@@ -90,3 +90,20 @@ describe.skipIf(!existsSync(cal) || !existsSync(pay))('real RGS setup, end to en
     expect(setup.contractTypes.map((c) => c.declaredDays)).toEqual([240, 225, 205, 190]);
   });
 });
+
+describe('pay rule check', () => {
+  const real = existsSync('fixtures/rgs-pay-schedule.xlsx');
+  it.skipIf(!real)('RGS: 24 periods per calendar and the 10th/25th rule; only the Christmas-week date is flagged', async () => {
+    const { payRuleChecks } = await import('../src/lib/payrollSetup.js');
+    const sch = readPayScheduleWorkbook(XLSX.read(readFileSync('fixtures/rgs-pay-schedule.xlsx'), PAY_OPTS)).find((x) => x.fiscalYear === 'FY2027').schedule;
+    expect(payRuleChecks({ ...sch, rule: { periodsPerYear: 24, payDays: [10, 25] } }).map((c) => c.id + ' ' + c.text.slice(0, 24))).toEqual(['pay-rule-date Pay date 2026-12-18 (p']);
+    expect(payRuleChecks({ ...sch, rule: { periodsPerYear: 26 } })).toHaveLength(4);
+    expect(payRuleChecks(sch)).toEqual([]);
+  });
+  it('moves a weekend or holiday pay day to the business day before', async () => {
+    const { expectedPayDates } = await import('../src/lib/payrollSetup.js');
+    const e = expectedPayDates({ payDays: [10, 25] }, [{ date: '2026-12-25' }], 2026);
+    expect(['2026-07-24', '2026-10-09', '2026-10-23', '2026-12-24'].every((d) => e.has(d))).toBe(true);
+    expect(e.has('2026-12-25')).toBe(false);
+  });
+});

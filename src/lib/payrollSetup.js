@@ -80,10 +80,47 @@ export function validateSetup(setup) {
     if (real && (!isIso(p.from) || !isIso(p.thru) || p.from > p.thru)) out.push(chk('stop', 'period-dates', `Pay period ${p.no ?? '?'}: From and Thru are missing or out of order`));
     if (!isIso(p.payDate)) out.push(chk('stop', 'period-pay-date', `Pay period ${p.no ?? 'summer row'}: no pay date`));
   }
+  out.push(...payRuleChecks(ps));
   // periods of one pay calendar must not overlap
   for (const cal of pays) {
     const rows = ps.periods.filter((p) => p.calendars?.includes(cal) && p.from && p.thru).sort((a, b) => (a.from < b.from ? -1 : 1));
     for (let i = 1; i < rows.length; i++) if (rows[i].from <= rows[i - 1].thru) out.push(chk('stop', 'period-overlap', `Pay calendar ${cal}: period ${rows[i - 1].no} and ${rows[i].no} overlap`));
+  }
+  return out;
+}
+// Optional per-school pay rule: ps.rule = { periodsPerYear, payDays: [10, 25] } (pay on those days of the month; a weekend or a school holiday moves it
+// to the business day before). It only checks the typed schedule: a date that differs (a holiday-week exception) is a warning, never a stop.
+const dayIso = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+export function expectedPayDates(rule, holidays, year) {
+  const hol = new Set((holidays || []).map((h) => h.date));
+  const out = new Set();
+  for (let m = 0; m < 12; m++)
+    for (const d of rule.payDays || []) {
+      let t = Date.UTC(year, m, d);
+      while ([0, 6].includes(new Date(t).getUTCDay()) || hol.has(new Date(t).toISOString().slice(0, 10))) t -= 86400000;
+      out.add(new Date(t).toISOString().slice(0, 10));
+    }
+  return out;
+}
+export function payRuleChecks(ps) {
+  const rule = ps?.rule, out = [];
+  if (!rule || !ps.periods?.length) return out;
+  if (rule.periodsPerYear > 0) {
+    const cals = new Set(ps.periods.flatMap((p) => p.calendars || []));
+    for (const c of cals) {
+      const n = ps.periods.filter((p) => p.calendars?.includes(c)).length;
+      if (n !== Number(rule.periodsPerYear)) out.push(chk('warn', 'pay-rule-count', `Pay calendar ${c} has ${n} periods; this school's rule says ${rule.periodsPerYear}.`));
+    }
+  }
+  if ((rule.payDays || []).length) {
+    const years = [...new Set(ps.periods.filter((p) => isIso(p.payDate)).map((p) => +p.payDate.slice(0, 4)))];
+    const ok = new Set(years.flatMap((y) => [...expectedPayDates(rule, ps.holidays, y)]));
+    const seen = new Set();
+    for (const p of ps.periods) {
+      if (!p.from || !isIso(p.payDate) || seen.has(p.payDate)) continue;
+      seen.add(p.payDate);
+      if (!ok.has(p.payDate)) out.push(chk('warn', 'pay-rule-date', `Pay date ${p.payDate} (period ${p.no}) is not a ${rule.payDays.join('th / ')}th pay day, moved back for a weekend or holiday. Fine if it is a known exception.`));
+    }
   }
   return out;
 }
