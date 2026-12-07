@@ -83,7 +83,7 @@ import { jeList, jeResults, viewJE } from './views/journal.js';
 import { viewRfR } from './views/reimbursements.js';
 import { txResults, viewTx } from './views/transactions.js';
 
-import { barOnly, homeScreen, pageScreens, pageTitle } from './mode.js';
+import { barOnly, homeScreen, noReports, pageScreens, pageTitle } from './mode.js';
 import { JEM_ACT, JEM_IN, viewJEM } from './views/jem.js';
 import { SL_ACT, SL_IN, viewSchoolLevel } from './views/schoolLevel.js';
 import { PAY_ACT, PAY_IN, viewPayroll } from './views/payroll.js';
@@ -126,7 +126,7 @@ const wbKey = () => 'workbook:' + PF.active;
 const LEGACY_KEY = 'workbook';
 export function render() {
   const app = $('#app');
-  if (barOnly() && !pageScreens().has(UI.view)) UI.view = D.loaded ? homeScreen() : 'import';
+  if (barOnly() && !pageScreens().has(UI.view)) UI.view = D.loaded || noReports() ? homeScreen() : 'import';
   if (!D.loaded && !LITE.has(UI.view)) UI.view = 'import';
   if (barOnly()) document.title = pageTitle();
   const mode = D.loaded ? 'full' : 'lite';

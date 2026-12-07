@@ -165,7 +165,7 @@ function stipHTML(p) {
     <td><button class="btn" data-act="prStipDel" data-i="${i}">Remove</button></td></tr>`)
     .join('');
   const matched = (p.stipRows || []).filter((s) => sameName(s.name, p.contract.name));
-  return `<h3>Stipends and additional pay</h3><p class="muted">One-time: paid in full in the pay period of its first installment date. Continuous: paid like the contract over its own dates. Hourly: information only.</p>
+  return `<h3>Stipends and additional pay</h3><p class="muted">One-time: a lump sum, paid in full in the pay period of its pay date. Continuous: like an annual contract; type the full-year amount and it is prorated by work days (start and end default to the contract's) and paid over the pay periods. Hourly: like an hourly contract; type the rate for an estimate, paid as hours come in.</p>
   ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Description</th><th>Kind</th><th>Amount</th><th>Start</th><th>End</th><th>Pay date</th><th>Account code</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
   <div class="toolbar"><button class="btn" data-act="prStipAdd">Add a stipend</button> <label class="btn">Stipend filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prStipFile" hidden></label> ${p.stipMsg ? `<span class="muted">${esc(p.stipMsg)}</span>` : ''}</div>
   ${matched.length ? `<ul class="plain">${matched.map((s) => `<li>${esc(s.description)} (${esc(s.kind || s.schedule)}, ${dollars(s.amount)}) <button class="btn" data-act="prStipFrom" data-i="${p.stipRows.indexOf(s)}">Add</button></li>`).join('')}</ul>` : ''}`;

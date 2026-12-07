@@ -25,14 +25,21 @@ export function allocate(cents, lines) {
 
 // One stipend or additional pay. kind: 'one-time' | 'continuous' | 'hourly'.
 // one-time: paid in full in the pay period its first installment date falls in; prorated if the last day comes earlier.
-// continuous: the same payout as a contract over the stipend's own dates (an installment plan); prorated by work days at a final payout.
-// hourly: paid as hours come in, so information only.
-export function stipendResult(s, { setup, cal, payCalendar, lastDay }) {
+// continuous: like an annual contract. The amount is the full-year amount; the pay is amount x work days in the stipend's dates
+//   (default: the contract's dates, ending at the last day at a final payout) / the contract type's days, as an installment plan.
+// hourly: like an hourly contract. Rate x hours per day x work days in its dates is an estimate; it is paid as hours come in, so no balance is set up.
+export function stipendResult(s, { setup, cal, payCalendar, lastDay, contractDays, hoursPerDay, contractStart, contractEnd }) {
   const sched = setup.paySchedule;
   const out = { description: s.description || 'Stipend', kind: s.kind, code: s.code || '', amountCents: s.amount != null ? toCents(s.amount) : 0, notes: [], checks: [] };
   if (s.kind === 'hourly') {
     out.informationOnly = true;
-    out.notes.push(`Hourly${s.rate ? ' at $' + Number(s.rate).toFixed(2) : ''}: paid as hours come in. No balance is set up.`);
+    const rate = Number(s.rate) || 0, hpd = Number(s.hoursPerDay) || hoursPerDay || 0;
+    const hs = s.start || contractStart, he0 = s.end || contractEnd, he = lastDay && he0 && lastDay < he0 ? lastDay : he0;
+    if (rate > 0 && hpd > 0 && hs && he) {
+      const days = countWorkDays(cal, hs, he);
+      out.estimateCents = toCents(rate * hpd * days);
+      out.notes.push(`Hourly at $${rate.toFixed(2)}: paid as hours come in. About ${money(out.estimateCents)} if worked every day (${days} work days x ${hpd} hours). No balance is set up.`);
+    } else out.notes.push(`Hourly${rate ? ' at $' + rate.toFixed(2) : ''}: paid as hours come in. No balance is set up.`);
     return out;
   }
   if (!(out.amountCents > 0)) { out.checks.push(chk('stop', 'stipend-amount', `${out.description}: no amount.`)); return out; }
@@ -48,20 +55,23 @@ export function stipendResult(s, { setup, cal, payCalendar, lastDay }) {
     return out;
   }
   // continuous
-  if (!s.start || !s.end) { out.checks.push(chk('stop', 'stipend-dates', `${out.description}: a continuous stipend needs its own start and end dates.`)); return out; }
-  const end = lastDay && lastDay < s.end ? lastDay : s.end;
-  const total = countWorkDays(cal, s.start, s.end), worked = countWorkDays(cal, s.start, end);
-  const cents = lastDay && lastDay < s.end && total > 0 ? toCents((s.amount * worked) / total) : out.amountCents;
-  out.payCents = cents;
-  const plan = payPlan(sched, payCalendar, s.start, end);
-  if (lastDay && lastDay < s.end) {
+  const cs = s.start || contractStart, ce = s.end || contractEnd;
+  if (!cs || !ce) { out.checks.push(chk('stop', 'stipend-dates', `${out.description}: a continuous stipend needs start and end dates.`)); return out; }
+  const end = lastDay && lastDay < ce ? lastDay : ce;
+  const worked = countWorkDays(cal, cs, end);
+  const cents = contractDays > 0 ? toCents((s.amount * worked) / contractDays) : 0;
+  out.annualCents = out.amountCents; out.payCents = cents;
+  const share = `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
+  if (!(cents > 0)) { out.checks.push(chk('stop', 'stipend-days', `${out.description}: no work days fall in ${cs} to ${end}.`)); return out; }
+  const plan = payPlan(sched, payCalendar, cs, end);
+  if (lastDay && lastDay < ce) {
     out.lumpSumDate = periodContaining(sched, payCalendar, lastDay)?.thru || '';
-    out.notes.push(`Paid ${money(cents)} (${worked} of ${total} work days) as one lump sum in the pay period holding ${lastDay}.`);
+    out.notes.push(`Paid ${money(cents)} (${share}) as one lump sum in the pay period holding ${lastDay}.`);
   } else if (plan.periods > 0) {
     const inst = installments(cents, plan.periods, plan.balloonPeriods);
     out.plan = plan; out.installments = inst;
-    out.notes.push(`${plan.periods} pay periods, ${money(inst.each)} each${plan.balloonPeriods ? `, balloon ${money(inst.balloonCents)}` : ''}.`);
-  } else out.checks.push(chk('stop', 'stipend-plan', `${out.description}: no pay periods on the ${payCalendar || 'assigned'} pay calendar fall in ${s.start} to ${end}.`));
+    out.notes.push(`${money(cents)} (${share}): ${plan.periods} pay periods, ${money(inst.each)} each${plan.balloonPeriods ? `, balloon ${money(inst.balloonCents)}` : ''}.`);
+  } else out.checks.push(chk('stop', 'stipend-plan', `${out.description}: no pay periods on the ${payCalendar || 'assigned'} pay calendar fall in ${cs} to ${end}.`));
   return out;
 }
 
@@ -157,7 +167,7 @@ export function calculate(setup, input) {
       }
     }
   }
-  const ctx = { setup, cal, payCalendar: type.payCalendar, lastDay: mode === 'finalPayout' ? input.lastDay : null };
+  const ctx = { setup, cal, payCalendar: type.payCalendar, contractDays, hoursPerDay, contractStart: start, contractEnd: c.end, lastDay: mode === 'finalPayout' ? input.lastDay : null };
   res.stipends = (input.stipends || []).map((s) => stipendResult(s, ctx));
   for (const s of res.stipends) checks.push(...s.checks);
   return finish(res);

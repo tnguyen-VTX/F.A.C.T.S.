@@ -98,6 +98,28 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup',
     const cont = calculate(setup, { mode: 'newHire', contract: nine({ start: '2026-08-03' }), stipends: [{ kind: 'continuous', description: 'Club', amount: 1200, start: '2026-08-03', end: '2027-05-28', code: 'X' }] });
     expect(cont.stipends[0].installments.totalCents).toBe(120000);
   });
+  it('Henry (newest tab): continuous stipends are annual amounts prorated over the 240 contract days; hourly is an estimate', () => {
+    const d = (o) => contract({ contractTypeId: '240-day-12-month', salary: 80000, start: '2026-12-06', end: '2027-06-30', ...o });
+    const st = [
+      { kind: 'continuous', description: 'a', amount: 1500, start: '2026-12-06', end: '2027-05-28', code: 'X' },
+      { kind: 'continuous', description: 'b', amount: 2000, start: '2026-12-06', end: '2027-05-28', code: 'X' },
+      { kind: 'hourly', description: 'tutor', rate: 20, start: '2026-12-07', end: '2026-12-11' },
+    ];
+    const r = calculate(setup, { mode: 'newHire', contract: d(), hoursPerDay: 7.5, stipends: st });
+    expect(r.stops).toEqual([]);
+    expect([r.workDays, r.proratedCents, r.installments.each, r.plan.totalChecks]).toEqual([137, 4566667, 351282, 13]);
+    expect(r.stipends.map((s) => s.payCents)).toEqual([73125, 97500, undefined]);
+    expect(r.stipends[0].installments.totalCents).toBe(73125);
+    expect(r.stipends[2]).toMatchObject({ informationOnly: true, estimateCents: 20 * 7.5 * 5 * 100 });
+  });
+  it('Kinnas (newest final payout): 33 days of 190, balance 3,569.85, one lump sum; a continuous stipend is prorated to the last day', () => {
+    const k = contract({ contractTypeId: '190-day-9-month', salary: 52174.73684210526, start: '2026-10-28', end: '2027-05-28' });
+    const r = calculate(setup, { mode: 'finalPayout', contract: k, hoursPerDay: 7.5, lastDay: '2026-12-18', paid: { dollars: 5492.08 }, stipends: [{ kind: 'continuous', description: 'Club', amount: 1900, code: 'X' }] });
+    expect([r.workDays, r.proratedCents, r.balanceCents]).toEqual([33, 906193, 356985]);
+    expect(r.aptafund.newJob).toMatchObject({ plan: 'Lump Sum', salary: 3569.85, lumpSumDate: '2026-12-31' });
+    expect(r.stipends[0].payCents).toBe(33 * 1000);
+    expect(r.stipends[0].lumpSumDate).toBe('2026-12-31');
+  });
   it('nothing is kept: no employee value reaches any storage', () => {
     const before = JSON.stringify(globalThis.localStorage?.getItem?.('x') ?? null);
     calculate(setup, { mode: 'newHire', contract: nine({}) });

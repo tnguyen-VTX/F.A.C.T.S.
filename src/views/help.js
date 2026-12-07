@@ -4,7 +4,17 @@ import { $ } from '../lib/format.js';
 const go = (v, label) => `<button class="linkbtn" data-act="nav" data-v="${v}">${label}</button>`;
 
 // Plain-language steps for business managers. No user text goes into this page.
+const proSection = (n) => `<section class="panel"><h2>${n}Prorated salary</h2><ol>
+  <li>Open ${go('payroll', 'Payroll setup')} once per school and year: load the work calendars (or fill in the calendar template), confirm what each color means, set the pay schedule and the balloon pay date, and assign each contract type its pay calendar. The setup holds no employee data.</li>
+  <li>Open ${go('prorated', 'Prorated salary')} and choose New hire or Final payout. Load the contract filler or a signed contract PDF, or type the contract; each value shows where it came from.</li>
+  <li>For a final payout, load the Payment Distribution Summary for Paid YTD and type the last day worked.</li>
+  <li>Stipends: <b>Continuous</b> works like an annual contract (type the full-year amount; it is prorated by work days and paid over the pay periods), <b>One-time</b> is a lump sum paid in full, <b>Hourly</b> works like an hourly contract (an estimate; it is paid as hours come in).</li>
+  <li>A red Stop means the numbers cannot be trusted yet and no AptaFund values are shown. Otherwise copy the AptaFund values and print or save the page as PDF: nothing is stored, the PDF is the record.</li></ol></section>`;
 export function viewHelp() {
+  if (barOnly() && pageScreens().has('prorated')) {
+    $('#main').innerHTML = `<header class="ph"><h1>How to use the Prorated Salary Calculator</h1><p class="sub">Set up a school once, then calculate each new hire or final payout.</p></header>${proSection('')}`;
+    return;
+  }
   $('#main').innerHTML =
     `<header class="ph"><h1>How to use FACTS</h1><p class="sub">From a new school to an uploaded BAR, in seven steps.</p></header>
   <section class="panel"><h2>1. First time: add your school</h2><ol>
@@ -48,5 +58,5 @@ ${
   <li>Load the school's AptaFund Chart Of Accounts report and PED's Chart Line Listing (the zip or its CSVs) once per year; FACTS then lists any account strings you must add in AptaFund first and stops codes PED does not allow.</li>
   <li>Copy the lines or download the Excel, key the entry into AptaFund, then save it here and add its status and AptaFund number. Expenditures you already reclassed are not offered twice. FACTS does not make Encumbrance entries; AptaFund does those.</li></ol></section>`
     : ''
-}`;
+}${!barOnly() ? proSection('9. ') : ''}`;
 }

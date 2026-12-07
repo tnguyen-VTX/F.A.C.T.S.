@@ -14,7 +14,9 @@
     "test": "vitest run",
     "format": "prettier --write \"src/**/*.{js,css}\" \"test/**/*.js\" index.html",
     "dev:jem": "vite --mode jem",
-    "build:jem": "vite build --mode jem --outDir dist-jem"
+    "build:jem": "vite build --mode jem --outDir dist-jem",
+    "dev:prorate": "vite --mode prorate",
+    "build:prorate": "vite build --mode prorate --outDir dist-prorate"
   },
   "dependencies": {
     "fflate": "0.8.2",
