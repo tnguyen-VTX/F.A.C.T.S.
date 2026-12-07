@@ -107,9 +107,9 @@ describe.skipIf(!fs.existsSync(real))('RGS FY2027 work calendars (real file)', (
       expect(r.check).toEqual([]);
     }
   });
-  it('the 190-day sheet disagrees with itself in May 2027 (5/31 Memorial Day has no closed color)', () => {
+  it('the corrected 190-day sheet (5/31 Memorial Day colored closed) ties to the typed counts', () => {
     const r = run('190-Day');
     expect(r.problems).toEqual([]);
-    expect(r.check).toEqual([{ month: '2027-05', kind: 'instructional', got: 19, typed: 18 }]);
+    expect(r.check).toEqual([]);
   });
 });
