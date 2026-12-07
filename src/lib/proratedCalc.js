@@ -1,0 +1,171 @@
+// The Prorated Salary Calculator's engine: a contract and the school's payroll setup in, a result out (pure: no DOM, no storage).
+// Two kinds: a NEW HIRE (what to put as the prorated contract amount, with the installment plan) and a FINAL PAYOUT (an employee
+// leaves early: the balance goes out as one lump sum in the pay period holding the last day). Every number comes from prorate.js
+// rules; every stop or warning is listed, and a result with a stop is not clean. Employee data is only used, never kept.
+import {
+  WORK_KINDS, balance, calendarChecks, calendarTotal, countWorkDays, dailyRate, datesChecks, dockPay, finalPayoutPlan, fromCents,
+  hourlyRate, installments, monthCounts, nextWorkDay, payChecks, payPlan, periodContaining, prorate, stipendOneTime, toCents,
+} from './prorate.js';
+import { validateContract } from './contractRecord.js';
+import { validateSetup } from './payrollSetup.js';
+
+const chk = (level, id, text) => ({ level, id, text });
+const money = (c) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Splits cents over account lines by percent; the leftover cent(s) go on the largest line so the lines add up exactly.
+export function allocate(cents, lines) {
+  const out = lines.map((l) => ({ ...l, cents: Math.round((cents * (Number(l.percent) || 0)) / 100) }));
+  const diff = cents - out.reduce((s, l) => s + l.cents, 0);
+  if (diff && out.length) {
+    const big = out.reduce((a, b, i) => (b.cents > out[a].cents ? i : a), 0);
+    out[big].cents += diff;
+  }
+  return out;
+}
+
+// One stipend or additional pay. kind: 'one-time' | 'continuous' | 'hourly'.
+// one-time: paid in full in the pay period its first installment date falls in; prorated if the last day comes earlier.
+// continuous: the same payout as a contract over the stipend's own dates (an installment plan); prorated by work days at a final payout.
+// hourly: paid as hours come in, so information only.
+export function stipendResult(s, { setup, cal, payCalendar, lastDay }) {
+  const sched = setup.paySchedule;
+  const out = { description: s.description || 'Stipend', kind: s.kind, code: s.code || '', amountCents: s.amount != null ? toCents(s.amount) : 0, notes: [], checks: [] };
+  if (s.kind === 'hourly') {
+    out.informationOnly = true;
+    out.notes.push(`Hourly${s.rate ? ' at $' + Number(s.rate).toFixed(2) : ''}: paid as hours come in. No balance is set up.`);
+    return out;
+  }
+  if (!(out.amountCents > 0)) { out.checks.push(chk('stop', 'stipend-amount', `${out.description}: no amount.`)); return out; }
+  if (s.kind === 'one-time') {
+    const per = s.firstInstall ? (sched.periods || []).find((p) => p.calendars?.includes(payCalendar) && p.payDate === s.firstInstall) : null;
+    const thru = per?.thru || s.end || s.firstInstall;
+    if (s.firstInstall && !per) out.checks.push(chk('warn', 'stipend-period', `${out.description}: ${s.firstInstall} is not a pay date on the ${payCalendar || 'assigned'} pay calendar; its pay period could not be found.`));
+    const r = stipendOneTime({ amount: s.amount, periodThru: thru, lastDay, start: s.start, end: s.end, cal });
+    out.payCents = r.cents;
+    out.payDate = r.prorated ? periodContaining(sched, payCalendar, lastDay)?.payDate || '' : s.firstInstall || '';
+    out.prorated = !!r.prorated;
+    out.notes.push(r.prorated ? `Paid ${money(r.cents)} (${r.worked} of ${r.total} work days) on ${out.payDate}: the last day comes before its pay period.` : `Paid in full (${money(r.cents)}) on ${out.payDate || 'its pay date'}.`);
+    return out;
+  }
+  // continuous
+  if (!s.start || !s.end) { out.checks.push(chk('stop', 'stipend-dates', `${out.description}: a continuous stipend needs its own start and end dates.`)); return out; }
+  const end = lastDay && lastDay < s.end ? lastDay : s.end;
+  const total = countWorkDays(cal, s.start, s.end), worked = countWorkDays(cal, s.start, end);
+  const cents = lastDay && lastDay < s.end && total > 0 ? toCents((s.amount * worked) / total) : out.amountCents;
+  out.payCents = cents;
+  const plan = payPlan(sched, payCalendar, s.start, end);
+  if (lastDay && lastDay < s.end) {
+    out.lumpSumDate = periodContaining(sched, payCalendar, lastDay)?.thru || '';
+    out.notes.push(`Paid ${money(cents)} (${worked} of ${total} work days) as one lump sum in the pay period holding ${lastDay}.`);
+  } else if (plan.periods > 0) {
+    const inst = installments(cents, plan.periods, plan.balloonPeriods);
+    out.plan = plan; out.installments = inst;
+    out.notes.push(`${plan.periods} pay periods, ${money(inst.each)} each${plan.balloonPeriods ? `, balloon ${money(inst.balloonCents)}` : ''}.`);
+  } else out.checks.push(chk('stop', 'stipend-plan', `${out.description}: no pay periods on the ${payCalendar || 'assigned'} pay calendar fall in ${s.start} to ${end}.`));
+  return out;
+}
+
+// input: { mode: 'newHire' | 'finalPayout', contract, hoursPerDay, paid: { cents?, dollars?, paidThrough?, source? },
+//          dockHours, lastDay, extraSegments: [{ salary, fte, start, end }], daysOverride, stipends: [], fileHourlyRate, isCode }
+export function calculate(setup, input) {
+  const { mode, contract: c } = input;
+  const checks = [];
+  const stop = (id, text) => checks.push(chk('stop', id, text));
+  const res = { mode, ok: false, checks, inputs: [], contract: c };
+  const type = (setup.contractTypes || []).find((t) => t.id === c.contractTypeId);
+  const cal = type ? setup.calendars[type.id] : null;
+  for (const v of validateSetup(setup).filter((x) => x.level === 'stop')) stop('setup-' + v.id, `Payroll setup: ${v.text}`);
+  for (const v of validateContract(c, setup, { isCode: input.isCode })) checks.push(v);
+  if (mode === 'finalPayout' && !input.lastDay) stop('last-day', 'Type the last day worked.');
+  if (!type || !cal) return finish(res);
+
+  const contractDays = calendarTotal(cal);
+  const hoursPerDay = Number(input.hoursPerDay ?? c.hoursPerDay ?? type.hoursPerDay) || null;
+  const start = c.start;
+  const end = mode === 'finalPayout' ? input.lastDay : c.end;
+  const hasOverride = input.daysOverride != null && input.daysOverride !== '';
+  if (mode === 'finalPayout' && input.lastDay && start && input.lastDay < start) stop('last-before-start', 'The last day is before the contract start date.');
+  if (mode === 'finalPayout' && input.lastDay && c.end && input.lastDay > c.end) checks.push(chk('warn', 'last-after-end', `The last day is after the contract end date (${c.end}); this is not a leave before the contract ends.`));
+  checks.push(...calendarChecks(cal, { declaredDays: type.declaredDays, firstDay: type.firstDay, lastDay: type.lastDay }));
+  if (start && end) checks.push(...datesChecks(cal, { start, end, firstDay: type.firstDay, lastDay: type.lastDay }));
+  if (!start || !end) return finish(res);
+
+  // segments: the contract's own, then any mid-year change (its own dates, salary and FTE)
+  const segIn = [{ salary: Number(c.salary), fte: c.fte, start, end }, ...(input.extraSegments || [])].filter((s) => s.salary > 0);
+  const segs = segIn.map((s, i) => {
+    const counted = countWorkDays(cal, s.start, s.end);
+    const workDays = hasOverride && segIn.length === 1 ? Number(input.daysOverride) : counted;
+    return { ...s, label: segIn.length > 1 ? `Segment ${i + 1}` : '', contractDays, workDays, counted };
+  });
+  if (!segs.length) return finish(res);
+  const p = prorate(segs.map((s) => ({ salary: s.salary, contractDays, workDays: s.workDays, fte: s.fte })));
+  res.segments = segs.map((s, i) => ({ ...s, daily: p.parts[i].daily, grossCents: toCents(p.parts[i].gross) }));
+  const daily = res.segments[0].daily;
+  const hourly = hourlyRate(daily, hoursPerDay);
+  const hours = Number(input.dockHours) || 0;
+  const dock = dockPay(hours, hourly);
+  if (hours > 0 && hourly == null) stop('dock-needs-hours', 'Dock pay needs the hours per day.');
+  const paidDollars = input.paid?.cents != null ? fromCents(input.paid.cents) : Number(input.paid?.dollars) || 0;
+  const b = balance({ proratedCents: p.proratedCents, paidYtd: paidDollars, dock });
+  checks.push(...payChecks({ paidOverProrated: b.paidOverProrated, balanceCents: b.balanceCents, daysOverride: hasOverride }));
+  if (input.fileHourlyRate != null && hourly != null && Math.abs(input.fileHourlyRate - hourly) > 0.01)
+    checks.push(chk('warn', 'rate-differs', `The contract data shows an hourly rate of ${Number(input.fileHourlyRate).toFixed(2)}; salary / contract days / hours gives ${hourly.toFixed(2)}.`));
+  if (c.salary && counted(segs) > 0) {
+    const simple = (Number(c.salary) / contractDays);
+    if (Math.abs(simple - daily) > 1e-9) checks.push(chk('warn', 'rate-formula', 'The daily rate is not salary / contract days.'));
+  }
+  Object.assign(res, {
+    type, cal, contractDays, hoursPerDay, daily, hourly, dockCents: b.dockCents, dockHours: hours, paidCents: b.paidCents, paid: input.paid || null,
+    proratedCents: b.proratedCents, balanceCents: b.balanceCents, months: monthCounts(cal, start, end),
+    workDays: segs.reduce((a, s) => a + s.workDays, 0), start, end,
+    firstWorkDay: nextWorkDay(cal, start),
+  });
+  const sched = setup.paySchedule;
+  const lines = (c.lines || []).filter((l) => l.code);
+  if (!b.paidOverProrated && b.balanceCents >= 0) {
+    if (mode === 'newHire') {
+      const plan = payPlan(sched, type.payCalendar, start, end);
+      if (plan.periods < 1) stop('no-periods', `No pay periods on the ${type.payCalendar} calendar fall between ${start} and ${end}.`);
+      else {
+        const inst = installments(b.balanceCents, plan.periods, plan.balloonPeriods);
+        const regular = plan.counted.filter((q) => !(plan.balloonPeriods > 0 && q.payDate === sched.balloonPayDate));
+        res.plan = plan;
+        res.installments = inst;
+        res.distribution = [
+          ...regular.map((q, i) => ({ no: q.no, thru: q.thru, payDate: q.payDate, cents: inst.checks[i].cents, kind: 'regular' })),
+          ...(plan.balloonPeriods > 0 ? [{ no: null, thru: plan.lumpSumDate, payDate: sched.balloonPayDate, cents: inst.balloonCents, kind: 'balloon', periods: plan.balloonPeriods }] : []),
+        ];
+        res.aptafund = {
+          kind: 'newHire',
+          addJob: { startDate: start, endDate: end, workDays: res.workDays, salary: fromCents(p.proratedCents), fte: Number(c.fte), hoursPerDay, accounts: allocate(p.proratedCents, lines) },
+          paymentPlan: { name: plan.balloonPeriods > 0 ? 'Evenly Over N Periods - Balloon' : 'Evenly Over N Periods', beginDate: plan.beginDate, numberOfPeriods: plan.periods, lumpSumDate: plan.lumpSumDate, multiplier: plan.multiplier || null },
+        };
+        if (plan.balloonPeriods > 0 && !plan.lumpSumDate) checks.push(chk('warn', 'no-lump-date', 'No balloon date could be found from the pay schedule; check the setup.'));
+      }
+    } else {
+      const fp = finalPayoutPlan(sched, type.payCalendar, input.lastDay, b.balanceCents);
+      if (!fp.ok) stop('no-period', fp.error);
+      else {
+        res.finalPlan = fp;
+        res.aptafund = {
+          kind: 'finalPayout',
+          closeOriginal: { status: 'Closed', endDate: input.lastDay },
+          newJob: { startDate: start, endDate: input.lastDay, workDays: res.workDays, salary: fromCents(b.balanceCents), fte: Number(c.fte), hoursPerDay, accounts: allocate(b.balanceCents, lines), plan: 'Lump Sum', comment: 'Final Payout.', lumpSumDate: fp.lumpSumDate },
+          terminationDate: input.lastDay,
+          payDate: fp.payDate,
+        };
+      }
+    }
+  }
+  const ctx = { setup, cal, payCalendar: type.payCalendar, lastDay: mode === 'finalPayout' ? input.lastDay : null };
+  res.stipends = (input.stipends || []).map((s) => stipendResult(s, ctx));
+  for (const s of res.stipends) checks.push(...s.checks);
+  return finish(res);
+}
+const counted = (segs) => segs.reduce((a, s) => a + s.workDays, 0);
+function finish(res) {
+  res.ok = !res.checks.some((x) => x.level === 'stop');
+  res.stops = res.checks.filter((x) => x.level === 'stop');
+  res.warnings = res.checks.filter((x) => x.level === 'warn');
+  return res;
+}
