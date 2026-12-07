@@ -118,3 +118,10 @@ A school may have no work calendar file to upload. The Payroll setup screen ther
 
 ## Manual route for contracts (user, step 4)
 Like the calendar, the contract has a manual path when there is nothing to upload. One contract record (`lib/contractRecord.js`) holds the fields (name, position, contract type, FULL-YEAR salary, FTE, contract start and end, contract days, hours per day, installments, first installment, account codes with percents) and remembers each field's source: typed by hand, the school's filler, or a text PDF. Typed fields print as "entered by hand". Checks stop on: no name, no full-year salary, FTE outside 0 to 1, no or unknown contract type, missing or reversed dates, account percents not adding to 100; they warn on dates outside the contract type's window, contract days that differ from the setup's, and a code outside the school's layout. A PDF never supplies the full-year salary (it states the prorated one); a filler's Calendar label only suggests a contract type, the user confirms. The Payroll setup screen downloads a blank contract filler or stipend filler (the school's own header names where set). The Prorated Salary screen (step 5) has the same fields as a typed form.
+
+
+## AptaFund payment schedules (user, 12/7/2026)
+
+AptaFund has three: **Lump Sum**, **Paid Evenly over N Periods**, and **Paid Evenly over N Periods with Balloon date**. Balloon dates exist only on some schools' pay calendars: a calendar has a balloon only when 2 or more of its periods share the balloon pay date. RGS's Director/240-day calendar has none, so it is paid evenly over N periods (the workbook's Henry tab counts one of the 13 as a balloon; the engine does not, same dollars). `planName()` in `proratedCalc.js` picks the schedule: 1 period = Lump Sum; balloon periods > 0 = Balloon; else Evenly. A final payout is always Lump Sum.
+
+Open: on a calendar with summer rows that have no dates (RGS 9-month), a contract that ends in August still counts those rows as periods; confirm with a real case.

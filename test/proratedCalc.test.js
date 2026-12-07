@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
-import { calculate, allocate, stipendResult } from '../src/lib/proratedCalc.js';
+import { calculate, allocate, planName, stipendResult } from '../src/lib/proratedCalc.js';
 import { newContract, setField } from '../src/lib/contractRecord.js';
 import { newPayrollSetup } from '../src/lib/payrollSetup.js';
 import { readCalendarWorkbook, READ_OPTS } from '../src/lib/calendarFile.js';
@@ -108,6 +108,9 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup',
     const r = calculate(setup, { mode: 'newHire', contract: d(), hoursPerDay: 7.5, stipends: st });
     expect(r.stops).toEqual([]);
     expect([r.workDays, r.proratedCents, r.installments.each, r.plan.totalChecks]).toEqual([137, 4566667, 351282, 13]);
+    expect(r.plan.balloonPeriods).toBe(0);
+    expect(r.distribution.every((x) => x.kind === 'regular')).toBe(true);
+    expect(r.aptafund.paymentPlan).toMatchObject({ name: 'Evenly Over N Periods', numberOfPeriods: 13, multiplier: null });
     expect(r.stipends.map((s) => s.payCents)).toEqual([73125, 97500, undefined]);
     expect(r.stipends[0].installments.totalCents).toBe(73125);
     expect(r.stipends[2]).toMatchObject({ informationOnly: true, estimateCents: 20 * 7.5 * 5 * 100 });
@@ -119,6 +122,12 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup',
     expect(r.aptafund.newJob).toMatchObject({ plan: 'Lump Sum', salary: 3569.85, lumpSumDate: '2026-12-31' });
     expect(r.stipends[0].payCents).toBe(33 * 1000);
     expect(r.stipends[0].lumpSumDate).toBe('2026-12-31');
+  });
+  it('the three AptaFund schedules: balloon where the calendar has one, even for the Director calendar, lump sum for a single period', () => {
+    const nineR = calculate(setup, { mode: 'newHire', contract: nine({}) });
+    expect(nineR.aptafund.paymentPlan.name).toBe('Evenly Over N Periods - Balloon');
+    expect([planName({ periods: 1, balloonPeriods: 0 }), planName({ periods: 13, balloonPeriods: 0 }), planName({ periods: 17, balloonPeriods: 5 })]).toEqual(['Lump Sum', 'Evenly Over N Periods', 'Evenly Over N Periods - Balloon']);
+    expect(calculate(setup, { mode: 'finalPayout', contract: nine({ salary: 15660, start: '2026-08-03' }), lastDay: '2026-10-30', paid: { dollars: 3262.5 } }).aptafund.newJob.plan).toBe('Lump Sum');
   });
   it('nothing is kept: no employee value reaches any storage', () => {
     const before = JSON.stringify(globalThis.localStorage?.getItem?.('x') ?? null);

@@ -148,7 +148,7 @@ export function calculate(setup, input) {
         res.aptafund = {
           kind: 'newHire',
           addJob: { startDate: start, endDate: end, workDays: res.workDays, salary: fromCents(p.proratedCents), fte: Number(c.fte), hoursPerDay, accounts: allocate(p.proratedCents, lines) },
-          paymentPlan: { name: plan.balloonPeriods > 0 ? 'Evenly Over N Periods - Balloon' : 'Evenly Over N Periods', beginDate: plan.beginDate, numberOfPeriods: plan.periods, lumpSumDate: plan.lumpSumDate, multiplier: plan.multiplier || null },
+          paymentPlan: { name: planName(plan), beginDate: plan.beginDate, numberOfPeriods: plan.periods, lumpSumDate: plan.lumpSumDate, multiplier: plan.multiplier || null },
         };
         if (plan.balloonPeriods > 0 && !plan.lumpSumDate) checks.push(chk('warn', 'no-lump-date', 'No balloon date could be found from the pay schedule; check the setup.'));
       }
@@ -172,6 +172,8 @@ export function calculate(setup, input) {
   for (const s of res.stipends) checks.push(...s.checks);
   return finish(res);
 }
+// AptaFund's three payment schedules. A pay calendar has a balloon only when 2 or more of its periods share the balloon pay date (RGS Director has none).
+export const planName = (plan) => (plan.periods === 1 ? 'Lump Sum' : plan.balloonPeriods > 0 ? 'Evenly Over N Periods - Balloon' : 'Evenly Over N Periods');
 const counted = (segs) => segs.reduce((a, s) => a + s.workDays, 0);
 function finish(res) {
   res.ok = !res.checks.some((x) => x.level === 'stop');
