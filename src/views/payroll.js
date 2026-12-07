@@ -1,0 +1,346 @@
+// Payroll setup screen (for the Prorated Salary Calculator): one setup per school and fiscal year.
+// Upload the school's work calendars and pay schedule, confirm what the colors mean, set each contract type's pay calendar,
+// map the school's filler headers, then save or share the setup file. Nothing is uploaded anywhere; no employee data is kept.
+import * as XLSX from 'xlsx';
+import { $, esc } from '../lib/format.js';
+import { FY, PF, UI, storage } from '../state.js';
+import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile.js';
+import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
+import { FILLER_FIELDS, STIPEND_FIELDS, suggestColumns } from '../lib/contractFiller.js';
+import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
+import { applyCalendarTab, applyPaySchedule, colorChecks, colorMapFor, markDay, removeContractType, setContractType, withClosures } from '../lib/payrollSetupBuild.js';
+import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
+import { calendarTotal } from '../lib/prorate.js';
+
+const fyKey = () => `FY${FY.value}`;
+const KIND_LABEL = { instructional: 'Instructional day', 'non-instructional': 'Non-instructional work day', admin: 'Administrative contract day', closed: 'Closed (holiday, break)', unknown: 'Choose…' };
+const PICK_KINDS = ['instructional', 'non-instructional', 'admin', 'closed'];
+const FIELD_LABEL = {
+  name: 'Employee name', salary: 'Full-year salary', start: 'Start date', end: 'End date', first: 'First name', last: 'Last name', middle: 'Middle name', position: 'Position', masterPosition: 'Master position', calendar: 'Calendar / contract type',
+  workDays: 'Contract (work) days', teachingDays: 'Teaching days', nonTeachingDays: 'Non-teaching days', firstInstall: 'First installment', lastInstall: 'Last installment', installments: 'Number of installments', hoursDay: 'Hours per day', hoursWeek: 'Hours per week',
+  hourlyRate: 'Hourly rate', totalFte: 'Total FTE', code1: 'Account code', code2: 'Account code 2', code3: 'Account code 3', jc1: 'Job class', jc2: 'Job class 2', jc3: 'Job class 3', fte1: 'FTE 1', fte2: 'FTE 2', fte3: 'FTE 3', sal1: 'Salary 1', sal2: 'Salary 2', sal3: 'Salary 3',
+  add1: 'Additional pay amount 1', addD1: 'Additional pay description 1', addC1: 'Additional pay account code 1', add2: 'Additional pay amount 2', addD2: 'Additional pay description 2', addC2: 'Additional pay account code 2',
+  description: 'Description', report: 'Reporting description', rate: 'Rate', qty: 'Quantity', schedule: 'Payout schedule', code: 'Account code',
+};
+
+// The state of this screen. The saved setup is the truth; uploaded workbooks are only kept while the screen is open.
+export function pay() {
+  const key = `${PF.active}/${fyKey()}`;
+  if (!UI.pay || UI.pay.key !== key) {
+    const saved = loadSetup(storage, PF.active, fyKey());
+    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', kind: 'closed', note: '' } };
+  }
+  return UI.pay;
+}
+const persist = () => {
+  const p = pay();
+  p.setup = { ...p.setup, schoolId: PF.active, fiscalYear: fyKey() };
+  p.isNew = !saveSetup(storage, p.setup) && p.isNew;
+};
+const unconfirmed = (p) => Object.values(p.setup.colorMap).some((m) => m.kind === 'unknown' || !m.confirmed);
+const levelMark = { stop: '⛔', warn: '⚠️', ok: '✓', info: 'ℹ' };
+
+function checksHTML(p) {
+  const list = [...validateSetup(p.setup).filter((c) => c.level !== 'ok'), ...(p.reads.length ? colorChecks(p.reads, p.setup.colorMap) : [])];
+  const stops = list.filter((c) => c.level === 'stop');
+  const rest = list.filter((c) => c.level !== 'stop');
+  const row = (c) => `<li>${levelMark[c.level] || ''} ${esc(c.text)}</li>`;
+  return `<section class="panel"><h2>Checks</h2>${
+    stops.length
+      ? `<div class="warn"><b>This setup cannot be used yet:</b><ul>${stops.map(row).join('')}</ul></div>`
+      : '<p class="muted">✓ Nothing stops this setup from being used.</p>'
+  }${rest.length ? `<ul class="plain">${rest.map(row).join('')}</ul>` : ''}</section>`;
+}
+
+function colorsHTML(p) {
+  const m = p.setup.colorMap;
+  const rgbs = Object.keys(m);
+  if (!rgbs.length) return '';
+  const counts = {};
+  for (const r of p.reads) for (const c of r.read.colors) counts[c.rgb] = (counts[c.rgb] || 0) + c.count;
+  const legendFor = (rgb) => {
+    const names = new Set();
+    for (const r of p.reads) for (const l of r.read.legend) if (l.rgb === rgb) names.add(l.name);
+    return [...names].join(', ');
+  };
+  const rows = rgbs
+    .map(
+      (rgb) => `<tr><td><span class="swatch" style="display:inline-block;width:22px;height:22px;border:1px solid var(--line);border-radius:4px;vertical-align:middle;background:#${esc(rgb)}"></span> <span class="code">#${esc(rgb)}</span></td>
+    <td class="num">${counts[rgb] ?? '—'}</td><td class="muted">${esc(legendFor(rgb) || (m[rgb].suggestion ? 'near: ' + (m[rgb].candidates || []).join(' / ') : ''))}</td>
+    <td><select data-in="payColor" data-rgb="${esc(rgb)}" aria-label="What #${esc(rgb)} means">${[...PICK_KINDS, 'unknown'].map((k) => `<option value="${k}"${m[rgb].kind === k ? ' selected' : ''}>${esc(KIND_LABEL[k])}</option>`).join('')}</select></td>
+    <td><label class="chk"><input type="checkbox" data-in="payColorOk" data-rgb="${esc(rgb)}"${m[rgb].confirmed ? ' checked' : ''}${m[rgb].kind === 'unknown' ? ' disabled' : ''}> Confirmed</label></td></tr>`,
+    )
+    .join('');
+  return `<h3>What each color means</h3><p class="muted">The calendar's day types are only cell colors. Each one is a proposal from the file's legend until you confirm it; nothing is guessed. Uncolored weekdays count as instructional days. Weekends never count.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Color</th><th>Days</th><th>Legend says</th><th>Means</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function calendarsHTML(p) {
+  const s = p.setup;
+  const tabs = p.reads.length
+    ? `<p class="muted">${p.reads.length} calendar tab(s) in the file: ${p.reads.map((r) => esc(r.sheet)).join(', ')}.</p>${colorsHTML(p)}
+    <div class="toolbar"><button class="btn" data-act="payApplyCals"${unconfirmed(p) ? ' disabled title="Confirm every color first"' : ''}>Build the work calendars from this file</button>${unconfirmed(p) ? ' <span class="muted">Confirm every color first.</span>' : ''}</div>`
+    : '';
+  const types = s.contractTypes.length
+    ? `<h3>Contract types</h3><div class="scroll"><table class="t"><thead><tr><th>Name</th><th>Contract days (declared)</th><th>Work days in calendar</th><th>First day</th><th>Last day</th><th>Pay calendar</th><th>Hours/day</th><th></th></tr></thead><tbody>${s.contractTypes
+        .map((c) => {
+          const total = calendarTotal(s.calendars[c.id]);
+          const pays = payCalendarNames(s);
+          const bad = c.declaredDays != null && total !== Number(c.declaredDays);
+          return `<tr><td><input type="text" data-in="payCt" data-id="${esc(c.id)}" data-k="name" value="${esc(c.name)}" size="18"></td>
+          <td><input type="number" min="1" data-in="payCt" data-id="${esc(c.id)}" data-k="declaredDays" value="${c.declaredDays ?? ''}" style="width:5em"></td>
+          <td class="num${bad ? ' bad' : ''}">${total}${bad ? ' ≠' : ''}</td>
+          <td><input type="date" data-in="payCt" data-id="${esc(c.id)}" data-k="firstDay" value="${esc(c.firstDay)}"></td>
+          <td><input type="date" data-in="payCt" data-id="${esc(c.id)}" data-k="lastDay" value="${esc(c.lastDay)}"></td>
+          <td><select data-in="payCt" data-id="${esc(c.id)}" data-k="payCalendar"><option value="">Choose…</option>${pays.map((n) => `<option${c.payCalendar === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></td>
+          <td><input type="number" min="0" step="0.25" data-in="payCt" data-id="${esc(c.id)}" data-k="hoursPerDay" value="${c.hoursPerDay ?? ''}" style="width:5em"></td>
+          <td><button class="btn" data-act="payCtDel" data-id="${esc(c.id)}">Remove</button></td></tr>`;
+        })
+        .join('')}</tbody></table></div>
+      <p class="muted">The declared days are what the school calls the contract (for example 190). The calendar's own count must match them. The pay calendar comes from the pay schedule; pick it for each type.</p>`
+    : '';
+  const mk = p.mark;
+  const fix = s.contractTypes.length
+    ? `<h3>Fix a day by hand</h3><p class="muted">If the file is wrong (a closure with no color, say), correct the day here. It is recorded on the day and goes into the shared setup file.</p>
+    <div class="filters"><label>Contract type<select data-in="payMark" data-k="type"><option value="">Choose…</option>${s.contractTypes.map((c) => `<option value="${esc(c.id)}"${mk.type === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label>Date<input type="date" data-in="payMark" data-k="date" value="${esc(mk.date)}"></label>
+    <label>Make it<select data-in="payMark" data-k="kind">${DAY_KINDS.map((k) => `<option value="${k}"${mk.kind === k ? ' selected' : ''}>${esc(KIND_LABEL[k] || k)}</option>`).join('')}</select></label>
+    <label>Why<input type="text" data-in="payMark" data-k="note" value="${esc(mk.note)}" placeholder="Memorial Day" size="18"></label>
+    <button class="btn" data-act="payMarkGo"${mk.type && mk.date ? '' : ' disabled'}>Change the day</button></div>`
+    : '';
+  return `<section class="panel"><h2>Work calendars</h2>
+  <div class="toolbar"><label class="btn">Choose the work calendar workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payCalFile" hidden></label> <span class="muted">One tab per contract type. Read in this browser; nothing is uploaded.</span></div>
+  ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${tabs}${types}${fix}</section>`;
+}
+
+function scheduleHTML(p) {
+  const ps = p.setup.paySchedule;
+  const found = p.sched.length
+    ? `<div class="filters"><label>Pay schedule tab<select data-in="paySchedPick">${p.sched.map((x) => `<option value="${esc(x.sheet)}"${p.schedPick === x.sheet ? ' selected' : ''}>${esc(x.sheet)} (${esc(x.fiscalYear)})</option>`).join('')}</select></label>
+    <button class="btn" data-act="payUseSched">Use this pay schedule</button></div>${(() => {
+      const x = p.sched.find((s) => s.sheet === p.schedPick);
+      return x ? `<p class="muted">${x.schedule.periods.length} rows, balloon pay date ${esc(x.schedule.balloonPayDate || 'not found')}, ${x.schedule.holidays.length} holidays.${x.schedule.warnings?.length ? ' ' + esc(x.schedule.warnings.map((w) => w.text || w).join(' ')) : ''}</p>` : '';
+    })()}`
+    : '';
+  const cur = ps.periods.length
+    ? `<p>In use: <b>${ps.periods.length}</b> rows · pay calendars: ${esc(payCalendarNames(p.setup).join(', ') || 'none')} · ${ps.holidays.length} holidays.</p>
+    <div class="filters"><label>Balloon pay date<input type="date" data-in="payBalloon" value="${esc(ps.balloonPayDate)}"></label><span class="muted">The one pay date the summer installments share. Choose it yourself if the file has more than one.</span></div>`
+    : '<p class="muted">No pay schedule yet.</p>';
+  return `<section class="panel"><h2>Pay schedule</h2>
+  <div class="toolbar"><label class="btn">Choose the pay schedule workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payPayFile" hidden></label> <span class="muted">One tab per year, named like "FY27 Pay Schedule".</span></div>
+  ${p.schedMsg ? `<p class="${/no pay schedule tab/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}</section>`;
+}
+
+function fillersHTML(p) {
+  const f = p.fill;
+  const body = f
+    ? (() => {
+        const fields = f.kind === 'stipend' ? STIPEND_FIELDS : FILLER_FIELDS;
+        const cols = p.setup.fillerColumns[f.kind] || {};
+        const sug = suggestColumns(f.ws, f.kind, cols);
+        const must = f.kind === 'stipend' ? ['name', 'description', 'salary'] : ['name', 'salary', 'start', 'end'];
+        return `<p class="muted">${esc(f.name)}: ${sug.headers.length} headers${sug.missing.length ? '. <b>Still missing: ' + esc(sug.missing.map((k) => FIELD_LABEL[k] || k).join(', ')) + '</b>' : '. Every required field is matched.'}</p>
+        <div class="scroll"><table class="t"><thead><tr><th>Field</th><th>Header in this school's file</th></tr></thead><tbody>${fields
+          .map(
+            (k) => `<tr><td>${esc(FIELD_LABEL[k] || k)}${must.includes(k) ? ' <span class="muted">(required)</span>' : ''}</td><td><select data-in="payFillCol" data-kind="${f.kind}" data-k="${esc(k)}"><option value="">${sug.matched[k] && !cols[k] ? esc(sug.matched[k]) + ' (matched by name)' : 'None'}</option>${sug.headers.map((h) => `<option${cols[k] === h ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select></td></tr>`,
+          )
+          .join('')}</tbody></table></div>`;
+      })()
+    : '';
+  return `<section class="panel"><h2>Contract and stipend fillers</h2><p class="muted">Every school's filler spreadsheet has its own headers. Choose a sample file and say which header holds each field; this is saved with the school's setup.</p>
+  <div class="filters"><label>This file is a<select data-in="payFillKind"><option value="contract"${(f?.kind || 'contract') === 'contract' ? ' selected' : ''}>contract filler</option><option value="stipend"${f?.kind === 'stipend' ? ' selected' : ''}>stipend filler</option></select></label>
+  <label class="btn">Choose a sample filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payFillFile" hidden></label></div>${p.fillMsg ? `<p class="muted">${esc(p.fillMsg)}</p>` : ''}${body}</section>`;
+}
+
+function shareHTML(p) {
+  const plan = p.plan;
+  return `<section class="panel"><h2>Save and share</h2><p class="muted">Saved in this browser for ${esc(PF.profiles[PF.active]?.name || PF.active)}, ${esc(fyKey())}${p.isNew ? ' (not saved yet)' : ''}. The setup file has no employee information, so it can go on SharePoint for the rest of the team.</p>
+  <div class="toolbar"><button class="btn" data-act="payExport">Download the setup file</button> <label class="btn">Open a setup file…<input type="file" accept=".json,application/json" data-in="payImportFile" hidden></label></div>
+  ${p.msg ? `<p class="${/not|cannot|refus/i.test(p.msg) ? 'warn' : 'muted'}">${esc(p.msg)}</p>` : ''}
+  ${plan ? `<div class="warn notice"><b>This file would replace the setup in this browser:</b><ul>${plan.diffs.map((d) => `<li>${esc(d)}</li>`).join('')}</ul><button class="btn" data-act="payImportOk">Replace it</button> <button class="btn" data-act="payImportNo">Cancel</button></div>` : ''}</section>`;
+}
+
+export function viewPayroll() {
+  const p = pay();
+  const school = PF.profiles[PF.active]?.name || PF.active;
+  $('#main').innerHTML = `<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
+  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${fillersHTML(p)}${shareHTML(p)}`;
+}
+const refresh = () => {
+  persist();
+  viewPayroll();
+};
+const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());
+
+export const PAY_ACT = {
+  payApplyCals: () => {
+    const p = pay();
+    if (unconfirmed(p)) return;
+    let s = p.setup;
+    const msgs = [];
+    for (const r of p.reads) {
+      const x = applyCalendarTab(s, r, s.colorMap);
+      s = x.setup;
+      msgs.push(`${r.sheet}: ${x.total} work days${x.problems.length ? `, ${x.problems.length} day(s) with no confirmed color` : ''}${x.check.length ? `, ${x.check.length} month(s) differ from the counts typed on the sheet (${x.check.map((c) => `${c.month} ${c.kind} ${c.got} vs ${c.typed}`).join('; ')})` : ', every month matches the counts typed on the sheet'}`);
+    }
+    p.setup = withClosures(s);
+    p.calMsg = msgs.join('. ') + '.';
+    refresh();
+  },
+  payCtDel: (t) => {
+    const p = pay();
+    p.setup = withClosures(removeContractType(p.setup, t.dataset.id));
+    refresh();
+  },
+  payMarkGo: () => {
+    const p = pay();
+    const m = p.mark;
+    if (!m.type || !m.date) return;
+    p.setup = withClosures(markDay(p.setup, m.type, m.date, m.kind, m.note.trim()));
+    p.calMsg = `${m.date} is now "${m.kind}" in ${p.setup.contractTypes.find((c) => c.id === m.type)?.name || m.type}.`;
+    refresh();
+  },
+  payUseSched: () => {
+    const p = pay();
+    const x = p.sched.find((s) => s.sheet === p.schedPick);
+    if (!x) return;
+    p.setup = applyPaySchedule(p.setup, x.schedule);
+    p.schedMsg = `Using "${x.sheet}".`;
+    refresh();
+  },
+  payExport: () => {
+    const p = pay();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([exportSetup(p.setup)], { type: 'application/json' }));
+    a.download = `${PF.active}-payroll-setup-${fyKey()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  payImportOk: () => {
+    const p = pay();
+    if (!p.plan) return;
+    p.setup = p.plan.setup;
+    p.plan = null;
+    p.msg = 'Replaced with the file you opened.';
+    p.reads = [];
+    refresh();
+  },
+  payImportNo: () => {
+    pay().plan = null;
+    pay().msg = 'Nothing was changed.';
+    viewPayroll();
+  },
+};
+
+export const PAY_IN = {
+  payCalFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    try {
+      const wb = XLSX.read(await buf(t), CAL_OPTS);
+      const reads = readCalendarWorkbook(wb);
+      if (!reads.length) {
+        p.calMsg = 'No calendar tabs were found in that file (a calendar tab has the weekday header Su Mo Tu...). Nothing was loaded.';
+      } else {
+        p.reads = reads;
+        p.setup = { ...p.setup, colorMap: colorMapFor(reads, p.setup.colorMap) };
+        p.calMsg = `Read ${reads.length} calendar tab(s). Confirm what each color means, then build the calendars.`;
+      }
+    } catch (e) {
+      p.calMsg = 'That file could not be read as a workbook.';
+    }
+    refresh();
+  },
+  payColor: (t) => {
+    const p = pay();
+    const k = t.dataset.rgb;
+    p.setup = { ...p.setup, colorMap: { ...p.setup.colorMap, [k]: { ...p.setup.colorMap[k], kind: t.value, confirmed: false } } };
+    refresh();
+  },
+  payColorOk: (t) => {
+    const p = pay();
+    const k = t.dataset.rgb;
+    p.setup = { ...p.setup, colorMap: { ...p.setup.colorMap, [k]: { ...p.setup.colorMap[k], confirmed: t.checked } } };
+    refresh();
+  },
+  payCt: (t) => {
+    const p = pay();
+    const k = t.dataset.k;
+    const v = k === 'declaredDays' || k === 'hoursPerDay' ? (t.value === '' ? null : Number(t.value)) : t.value;
+    p.setup = setContractType(p.setup, t.dataset.id, { [k]: v });
+    persist();
+    const c = $('#paychecks');
+    if (c) c.innerHTML = checksHTML(p);
+    if (k === 'declaredDays' || k === 'payCalendar') viewPayroll();
+  },
+  payMark: (t) => {
+    pay().mark[t.dataset.k] = t.value;
+    if (t.dataset.k !== 'note') viewPayroll();
+  },
+  payPayFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    try {
+      p.sched = readPayScheduleWorkbook(XLSX.read(await buf(t), PAY_OPTS));
+      const mine = p.sched.find((x) => x.fiscalYear === fyKey());
+      p.schedPick = (mine || p.sched[0])?.sheet || '';
+      p.schedMsg = p.sched.length ? (mine ? `Found ${fyKey()}.` : `${fyKey()} is not in this file; pick a tab.`) : 'No pay schedule tab was found (a tab is named like "FY27 Pay Schedule"). Nothing was loaded.';
+    } catch (e) {
+      p.sched = [];
+      p.schedMsg = 'That file could not be read as a workbook.';
+    }
+    viewPayroll();
+  },
+  paySchedPick: (t) => {
+    pay().schedPick = t.value;
+    viewPayroll();
+  },
+  payBalloon: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, paySchedule: { ...p.setup.paySchedule, balloonPayDate: t.value } };
+    persist();
+    $('#paychecks').innerHTML = checksHTML(p);
+  },
+  payFillKind: (t) => {
+    const p = pay();
+    if (p.fill) p.fill.kind = t.value;
+    viewPayroll();
+  },
+  payFillFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    try {
+      const wb = XLSX.read(await buf(t), { cellDates: true });
+      const kind = $('select[data-in="payFillKind"]')?.value || 'contract';
+      const pick = wb.SheetNames.find((n) => suggestColumns(wb.Sheets[n], kind, p.setup.fillerColumns[kind]).headerRow > 0) || wb.SheetNames[0];
+      p.fill = { kind, name: `${t.files[0].name} (${pick})`, ws: wb.Sheets[pick] };
+      p.fillMsg = '';
+    } catch (e) {
+      p.fill = null;
+      p.fillMsg = 'That file could not be read as a workbook.';
+    }
+    viewPayroll();
+  },
+  payFillCol: (t) => {
+    const p = pay();
+    const kind = t.dataset.kind;
+    const cols = { ...(p.setup.fillerColumns[kind] || {}) };
+    if (t.value) cols[t.dataset.k] = t.value;
+    else delete cols[t.dataset.k];
+    p.setup = { ...p.setup, fillerColumns: { ...p.setup.fillerColumns, [kind]: cols } };
+    refresh();
+  },
+  payImportFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    const r = parseSetupFile(await t.files[0].text(), { schoolId: PF.active, fiscalYear: fyKey() });
+    if (!r.ok) {
+      p.msg = r.error;
+      p.plan = null;
+    } else {
+      p.plan = { setup: r.setup, diffs: compareSetups(p.isNew ? null : p.setup, r.setup) };
+      p.msg = '';
+    }
+    viewPayroll();
+  },
+};

@@ -54,9 +54,16 @@ export const FILLER_FIELDS = Object.keys(FILLER);
 export function suggestColumns(ws, kind = 'contract', columns = {}) {
   const spec = withColumns(kind === 'stipend' ? STIPEND : FILLER, columns);
   const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
-  const hr = findHeaderRow(rows, spec);
-  if (hr < 0) return { headerRow: -1, headers: [], matched: {}, missing: Object.entries(spec).filter(([, d]) => d.required).map(([k]) => k) };
-  const { map, missing } = findColumns(rows[hr], spec);
+  let hr = findHeaderRow(rows, spec);
+  if (hr < 0) {
+    // A new school's file: the names are not known yet, so offer the first row that looks like headers (3 or more text cells)
+    // and let the user say which header is which.
+    const look = rows.slice(0, 30).findIndex((r) => (r || []).filter((v) => typeof v === 'string' && v.trim()).length >= 3);
+    if (look < 0) return { headerRow: -1, headers: [], matched: {}, missing: Object.entries(spec).filter(([, d]) => d.required).map(([k]) => k) };
+    hr = look;
+  }
+  const { map } = findColumns(rows[hr], spec);
+  const missing = Object.entries(spec).filter(([k, d]) => d.required && map[k] == null).map(([k]) => k);
   const matched = {};
   for (const k of Object.keys(spec)) matched[k] = map[k] == null ? null : text(rows[hr][map[k]]);
   return { headerRow: hr + 1, headers: rows[hr].map(text).filter(Boolean), matched, missing };

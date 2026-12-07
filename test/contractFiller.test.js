@@ -41,7 +41,9 @@ describe('another school\'s headers', () => {
   const sh = XLSX.utils.aoa_to_sheet([['Staff', 'Annual Pay', 'Account Code', 'Start Date', 'End Date', 'Contract Days'], ['Roe, Rick', 52000, '11000-1000-51100-1010-000002-1411-00000', '08/03/2026', '05/28/2027', 185]]);
   it('does not read a sheet whose headers are unknown until the school names them', () => {
     expect(readContractFiller(sh)).toBeNull();
-    expect(suggestColumns(sh).missing).toEqual(expect.arrayContaining(['name', 'salary']));
+    const sg = suggestColumns(sh);
+    expect(sg.missing).toEqual(expect.arrayContaining(['name', 'salary']));
+    expect(sg.headers).toContain('Annual Pay'); // offered so the user can map it
   });
   it('reads it once the school setup names the headers', () => {
     const columns = { name: 'Staff', salary: 'Annual Pay', workDays: 'Contract Days' };
