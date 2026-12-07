@@ -97,6 +97,8 @@ describe('pay rule check', () => {
     const { payRuleChecks } = await import('../src/lib/payrollSetup.js');
     const sch = readPayScheduleWorkbook(XLSX.read(readFileSync('fixtures/rgs-pay-schedule.xlsx'), PAY_OPTS)).find((x) => x.fiscalYear === 'FY2027').schedule;
     expect(payRuleChecks({ ...sch, rule: { periodsPerYear: 24, payDays: [10, 25] } }).map((c) => c.id + ' ' + c.text.match(/\d{4}-\d{2}-\d{2}/)[0])).toEqual(['pay-rule-date 2026-12-18']);
+    const withEx = payRuleChecks({ ...sch, rule: { periodsPerYear: 24, payDays: [10, 25], exceptions: [{ date: '2026-12-18', note: 'winter break' }] } });
+    expect(withEx).toEqual([]);
     expect(payRuleChecks({ ...sch, rule: { periodsPerYear: 26 } })).toHaveLength(4);
     expect(payRuleChecks(sch)).toEqual([]);
   });

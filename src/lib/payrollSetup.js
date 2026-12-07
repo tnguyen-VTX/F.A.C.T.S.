@@ -89,7 +89,7 @@ export function validateSetup(setup) {
   return out;
 }
 // Optional per-school pay rule: ps.rule = { periodsPerYear, payDays: [10, 25] } (pay on those days of the month; a weekend or a school holiday moves it
-// to the business day before). It only checks the typed schedule: a date that differs (a holiday-week exception) is a warning, never a stop.
+// to the business day before), and rule.exceptions = [{ date, note }] are pay dates that are fine as they are (e.g. the last day of school before winter break). It only checks the typed schedule: a date that differs (a holiday-week exception) is a warning, never a stop.
 const dayIso = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 export function expectedPayDates(rule, holidays, year) {
   const hol = new Set((holidays || []).map((h) => h.date));
@@ -114,12 +114,12 @@ export function payRuleChecks(ps) {
   }
   if ((rule.payDays || []).length) {
     const years = [...new Set(ps.periods.filter((p) => isIso(p.payDate)).map((p) => +p.payDate.slice(0, 4)))];
-    const ok = new Set(years.flatMap((y) => [...expectedPayDates(rule, ps.holidays, y)]));
+    const ok = new Set([...years.flatMap((y) => [...expectedPayDates(rule, ps.holidays, y)]), ...(rule.exceptions || []).map((e) => e.date)]);
     const seen = new Set();
     for (const p of ps.periods) {
       if (!p.from || !isIso(p.payDate) || seen.has(p.payDate)) continue;
       seen.add(p.payDate);
-      if (!ok.has(p.payDate)) out.push(chk('warn', 'pay-rule-date', `Pay date ${p.payDate} (period ${p.no}) is not a ${rule.payDays.join('th / ')}th pay day, moved back for a weekend or holiday. Fine if it is a known exception.`));
+      if (!ok.has(p.payDate)) out.push(chk('warn', 'pay-rule-date', `Pay date ${p.payDate} (period ${p.no}) is not a ${rule.payDays.join('th / ')}th pay day, moved back for a weekend or holiday. If it is a known exception (the last day before a break), add it under Exception pay dates.`));
     }
   }
   return out;
