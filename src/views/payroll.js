@@ -132,6 +132,7 @@ function scheduleHTML(p) {
   const cur = ps.periods.length
     ? `<p>In use: <b>${ps.periods.length}</b> rows · pay calendars: ${esc(payCalendarNames(p.setup).join(', ') || 'none')} · ${ps.holidays.length} holidays.</p>
     <div class="filters"><label>Balloon pay date<input type="date" data-in="payBalloon" value="${esc(ps.balloonPayDate)}"></label><span class="muted">The one pay date the summer installments share. Choose it yourself if the file has more than one.</span></div>
+    <div class="filters"><label class="chk"><input type="checkbox" data-in="payRound"${p.setup.rules?.roundDailyRate ? ' checked' : ''}> Round the daily rate to cents before multiplying by the days</label><span class="muted">Some schools' workbooks do (daily rate = salary / contract days, rounded to the cent); RGS's does not. It changes the prorated dollars.</span></div>
     <div class="filters"><label>Periods per pay calendar<input type="number" min="0" step="1" style="width:5em" data-in="payRule" data-k="periodsPerYear" value="${esc(ps.rule?.periodsPerYear ?? '')}"></label><label>Pay days of the month<input type="text" style="width:8em" data-in="payRule" data-k="payDays" placeholder="10, 25" value="${esc((ps.rule?.payDays || []).join(', '))}"></label><span class="muted">Optional check for this school (RGS: 24 periods, paid on the 10th and 25th, the business day before when that is a weekend or holiday). A pay date that differs is a warning, not a stop. Leave empty for a school with another schedule.</span></div>
     <div class="filters"><label>Exception pay dates<input type="text" style="width:26em" data-in="payRule" data-k="exceptions" placeholder="2026-12-18 winter break, 2027-03-26 spring break" value="${esc((ps.rule?.exceptions || []).map((e) => e.date + (e.note ? ' ' + e.note : '')).join(', '))}"></label><span class="muted">Pay dates that are right even though they break the rule, such as the last day of school before a break. Type each as year-month-day, then an optional note.</span></div>`
     : '<p class="muted">No pay schedule yet.</p>';
@@ -357,6 +358,12 @@ export const PAY_IN = {
   paySchedPick: (t) => {
     pay().schedPick = t.value;
     viewPayroll();
+  },
+  payRound: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), roundDailyRate: !!t.checked } };
+    persist();
+    $('#paychecks').innerHTML = checksHTML(p);
   },
   payRule: (t) => {
     const p = pay();

@@ -80,3 +80,19 @@ describe.skipIf(!fs.existsSync(real))('RGS pay schedule (real file)', () => {
     }
   });
 });
+
+import { existsSync as _ex } from 'node:fs';
+describe.skipIf(!_ex('fixtures/gsc-prorated-salary-fy27.xlsm'))('a different layout (Payroll Period / Period Begin Date / Period End Date, biweekly)', () => {
+  it('reads 29 rows, three staggered pay calendars of 26 periods each, no balloon, no holidays in the file', () => {
+    const [x] = readPayScheduleWorkbook(XLSX.read(fs.readFileSync('fixtures/gsc-prorated-salary-fy27.xlsm'), READ_OPTS));
+    const s = x.schedule;
+    expect(s.periods).toHaveLength(29);
+    expect(s.calendars).toEqual(['Director', 'Admin', 'Teacher']);
+    for (const c of s.calendars) expect(s.periods.filter((p) => p.calendars.includes(c))).toHaveLength(26);
+    expect(s.periods[0]).toMatchObject({ no: 1, from: '2026-07-01', thru: '2026-07-11', payDate: '2026-07-17', calendars: ['Director'] });
+    expect(s.periods[24]).toMatchObject({ from: '2027-05-30', thru: '2027-06-12', payDate: '2027-06-17' });
+    expect(s.balloonPayDate).toBe('');
+    expect(s.holidays).toEqual([]);
+    expect(s.warnings).toEqual([]);
+  });
+});

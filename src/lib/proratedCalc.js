@@ -108,7 +108,8 @@ export function calculate(setup, input) {
     return { ...s, label: segIn.length > 1 ? `Segment ${i + 1}` : '', contractDays, workDays, counted };
   });
   if (!segs.length) return finish(res);
-  const p = prorate(segs.map((s) => ({ salary: s.salary, contractDays, workDays: s.workDays, fte: s.fte })));
+  const roundDaily = !!setup.rules?.roundDailyRate;
+  const p = prorate(segs.map((s) => ({ salary: s.salary, contractDays, workDays: s.workDays, fte: s.fte })), { roundDaily });
   res.segments = segs.map((s, i) => ({ ...s, daily: p.parts[i].daily, grossCents: toCents(p.parts[i].gross) }));
   const daily = res.segments[0].daily;
   const hourly = hourlyRate(daily, hoursPerDay);
@@ -122,7 +123,7 @@ export function calculate(setup, input) {
     checks.push(chk('warn', 'rate-differs', `The contract data shows an hourly rate of ${Number(input.fileHourlyRate).toFixed(2)}; salary / contract days / hours gives ${hourly.toFixed(2)}.`));
   if (c.salary && counted(segs) > 0) {
     const simple = (Number(c.salary) / contractDays);
-    if (Math.abs(simple - daily) > 1e-9) checks.push(chk('warn', 'rate-formula', 'The daily rate is not salary / contract days.'));
+    if (Math.abs(simple - daily) > (roundDaily ? 0.005 + 1e-9 : 1e-9)) checks.push(chk('warn', 'rate-formula', 'The daily rate is not salary / contract days.'));
   }
   Object.assign(res, {
     type, cal, contractDays, hoursPerDay, daily, hourly, dockCents: b.dockCents, dockHours: hours, paidCents: b.paidCents, paid: input.paid || null,

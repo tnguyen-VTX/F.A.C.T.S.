@@ -57,9 +57,11 @@ export const dockPay = (hours, hourly) => (hours > 0 && hourly != null ? hours *
 
 // segments: [{ salary, contractDays, workDays, fte }] (a mid-year FTE or salary change is a second segment).
 // Each segment keeps its unrounded amount; the total is rounded once.
-export function prorate(segments) {
+// opts.roundDaily: the school rounds the daily rate to cents before multiplying (some schools' workbooks do; RGS does not).
+export function prorate(segments, opts = {}) {
   const parts = segments.map((s) => {
-    const daily = dailyRate(s.salary, s.contractDays);
+    const raw = dailyRate(s.salary, s.contractDays);
+    const daily = opts.roundDaily && raw != null ? roundCents(raw) : raw;
     const fte = s.fte == null || s.fte === '' ? 1 : Number(s.fte);
     const gross = daily == null ? 0 : daily * (s.workDays || 0) * fte;
     return { ...s, fte, daily, gross };

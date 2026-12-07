@@ -146,6 +146,16 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup',
     expect(fin.balanceCents).toBe(193003);
     expect(fin.originalPlan.balloonPeriods).toBe(5);
   });
+  it('a school that rounds the daily rate to cents (as the CCCS workbook does): 36,000 / 190 = 189.47 x 75 days = 14,210.25, not 14,210.53', () => {
+    const rounded = { ...setup, rules: { roundDailyRate: true } };
+    const c = nine({ salary: 36000, start: '2026-08-03', end: '2026-12-04' });
+    const on = calculate(rounded, { mode: 'newHire', contract: { ...c, contractTypeId: '190-day-9-month' }, daysOverride: 75 });
+    expect(on.stops).toEqual([]);
+    expect(on.daily).toBe(189.47);
+    expect(on.proratedCents).toBe(75 * 18947);
+    const off = calculate(setup, { mode: 'newHire', contract: c, daysOverride: 75 });
+    expect(off.proratedCents).toBe(1421053);
+  });
   it('nothing is kept: no employee value reaches any storage', () => {
     const before = JSON.stringify(globalThis.localStorage?.getItem?.('x') ?? null);
     calculate(setup, { mode: 'newHire', contract: nine({}) });

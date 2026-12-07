@@ -129,3 +129,11 @@ A balloon means the summer payrolls are all paid on the last pay date (the ballo
 ## Pay schedule is per school (user, 12/7/2026)
 
 RGS: every pay calendar has 24 periods per the FY27 Pay Schedule (dated rows, plus undated summer rows on the 9, 11 and 225-day calendars), paid semi-monthly on the 10th and 25th, or the business day before when that is a weekend or holiday. Other schools have other periods and pay dates, so none of this is in code: the schedule comes from the school's pay schedule file and the optional pay rule on the Payroll setup screen (`paySchedule.rule`: periods per calendar, pay days of the month; `payRuleChecks`). A date that breaks the rule is a warning (RGS's 12/18/2026 Christmas-week date is flagged as a known exception), never a stop. Exceptions (`rule.exceptions`: date + note, e.g. the last day of school before winter break) are accepted as they are.
+
+## A second school's workbook (the "GSC" file, 12/7/2026)
+
+Reference file `fixtures/gsc-prorated-salary-fy27.xlsm` (git-ignored). Its employee tabs say Cesar Chavez Community School and use FY25 dates; its calendar tabs (Director, Admin, Teacher) and pay schedule are titled Gilbert L. Sena High School. Differences from RGS that the tool must take from the school's setup, not from code:
+- **Pay schedule layout:** columns Payroll Period / Period Begin Date / Period End Date / Pay Date / Work Days / one 1-flag column per pay calendar (the reader now finds these by name). Biweekly: 29 rows, three pay calendars with staggered starts (Director 7/1, Admin 7/20, Teacher 7/24) of 26 periods each; pay date = the Friday a week after the period ends; late-June rows are paid in July and August ("Process earlier"); no balloon date; the holiday list is an external link, so it is not in the file.
+- **Daily rate rounded to cents** (`ROUND(salary / contract days, 2)`), then multiplied by the days: setup option `rules.roundDailyRate` (off for RGS).
+- **Dock pay typed in dollars** (3,022.16), not hours; contract days typed per tab (one tab typed 186 where the calendar total is 198). Not built yet.
+- Calendar colors mean different things per tab (yellow on Admin/Teacher July = before the group's contract starts). A date is now a school closure only when every calendar marks it closed.

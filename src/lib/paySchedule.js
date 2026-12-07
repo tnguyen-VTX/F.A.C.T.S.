@@ -23,31 +23,33 @@ export function readPaySchedule(ws, holidaysWs = null) {
   const range = XLSX.utils.decode_range(ws['!ref']);
   const at = (r, c) => ws[XLSX.utils.encode_cell({ r, c })];
   const val = (r, c) => at(r, c)?.v;
-  // header row: '#' in column A and 'From' in column B
-  let hr = -1;
-  for (let r = range.s.r; r <= Math.min(range.e.r, 30); r++) if (String(val(r, 0) ?? '').trim() === '#' && /^from$/i.test(String(val(r, 1) ?? '').trim())) hr = r;
-  if (hr < 0) return null;
-  const col = (re) => {
-    for (let c = 0; c <= range.e.c; c++) if (re.test(String(val(hr, c) ?? '').trim())) return c;
-    return -1;
-  };
-  const cFrom = 1, cThru = col(/^thru$/i), cMonth = col(/benefit month/i), cPay = col(/^pay date$/i), cVs = col(/thru date vs/i);
-  if (cThru < 0 || cPay < 0) return null;
-  // pay calendars: every non-empty header cell after the "Thru Date vs. Pay Date" column
+  // header row: RGS has '#' in column A and 'From' in column B; other schools name them (Payroll Period, Period Begin Date, Period End Date, Pay Date)
+  const txt = (r, c) => String(val(r, c) ?? '').trim();
+  const find = (r, re) => { for (let c = 0; c <= range.e.c; c++) if (re.test(txt(r, c))) return c; return -1; };
+  let hr = -1, cNo = 0, cFrom = 1, cThru = -1, cPay = -1, cVs = -1, cMonth = -1, calFrom = -1;
+  for (let r = range.s.r; r <= Math.min(range.e.r, 30); r++) if (txt(r, 0) === '#' && /^from$/i.test(txt(r, 1))) hr = r;
+  if (hr >= 0) {
+    cThru = find(hr, /^thru$/i); cMonth = find(hr, /benefit month/i); cPay = find(hr, /^pay date$/i); cVs = find(hr, /thru date vs/i);
+    calFrom = (cVs >= 0 ? cVs : cPay) + 1;
+  } else {
+    for (let r = range.s.r; r <= Math.min(range.e.r, 30); r++) {
+      const f = find(r, /^(period begin date|begin date|period start|start date)$/i), t = find(r, /^(period end date|end date)$/i), p = find(r, /^pay date$/i);
+      if (f >= 0 && t >= 0 && p >= 0) { hr = r; cFrom = f; cThru = t; cPay = p; cNo = find(r, /^(payroll period|period|#)$/i); cMonth = find(r, /benefit month/i); const w = find(r, /^work days$/i); calFrom = Math.max(p, w) + 1; break; }
+    }
+  }
+  if (hr < 0 || cThru < 0 || cPay < 0) return null;
+  // pay calendars: every non-empty header cell after the pay date (and work days / "Thru Date vs. Pay Date") column
   const calCols = [];
-  for (let c = (cVs >= 0 ? cVs : cPay) + 1; c <= range.e.c; c++) {
-    const name = String(val(hr, c) ?? '').trim();
+  for (let c = calFrom; c <= range.e.c; c++) {
+    const name = txt(hr, c);
     if (name) calCols.push({ c, name });
   }
   const periods = [];
   const warnings = [];
   let totalRow = -1;
   for (let r = hr + 1; r <= range.e.r; r++) {
-    const a = val(r, 0);
-    if (String(a ?? '').trim().toLowerCase() === 'total') {
-      totalRow = r;
-      break;
-    }
+    const a = val(r, cNo >= 0 ? cNo : 0);
+    if (String(val(r, 0) ?? '').trim().toLowerCase() === 'total' || String(a ?? '').trim().toLowerCase() === 'total') { totalRow = r; break; }
     const from = toIso(val(r, cFrom));
     const thru = toIso(val(r, cThru));
     const payDate = toIso(val(r, cPay));

@@ -82,12 +82,16 @@ export function applyCalendarTab(setup, { sheet, read }, colorMap, over = {}) {
   return { setup: next, problems, check: monthCheck(calendar, read.typed), total: calendarTotal(calendar) };
 }
 
-// Closures: every date any calendar marks closed, plus the pay schedule's holiday list. The school's own closure list is the
+// Closures: every date every calendar marks closed, plus the pay schedule's holiday list. The school's own closure list is the
 // source of truth for non-work days (validateSetup warns when a calendar has a work day on one).
 export function closureList(setup) {
   const seen = new Map();
   for (const h of setup.paySchedule?.holidays || []) seen.set(h.date, h.note || '');
-  for (const cal of Object.values(setup.calendars)) for (const d of cal.days) if (d.kind === 'closed' && !seen.has(d.date)) seen.set(d.date, d.note || '');
+  // a day closed on only some calendars is not a school closure (e.g. before a group's contract starts); it is just not a work day for that group
+  const cals = Object.values(setup.calendars);
+  const closedIn = new Map();
+  for (const cal of cals) for (const d of cal.days) if (d.kind === 'closed') closedIn.set(d.date, [(closedIn.get(d.date) || [0, ''])[0] + 1, (closedIn.get(d.date) || [0, ''])[1] || d.note || '']);
+  for (const [date, [n, note]] of closedIn) if (!seen.has(date) && n === cals.length) seen.set(date, note);
   return [...seen].map(([date, note]) => ({ date, note })).sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 export const withClosures = (setup) => ({ ...setup, closures: closureList(setup) });
