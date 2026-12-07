@@ -90,7 +90,7 @@ describe('prorated salary screen', () => {
     pick($('input[data-in="prSumFile"]'), file(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), 'sum.xlsx'));
     await flush();
     expect($('#main').textContent).toMatch(/paid YTD 500\.00/);
-    expect($('#prresult').textContent).toMatch(/Payment Distribution Summary \(Teacher/);
+    expect($('#prresult').textContent).toMatch(/Payment Distribution Summary sum.xlsx.*Teacher 1/);
   });
 });
 
@@ -104,5 +104,32 @@ describe('prorated salary without a setup', () => {
     expect($('#main button[data-v="payroll"]')).not.toBeNull();
     expect($('#prresult')).toBeNull();
     st.setFiscalYear(2027);
+  });
+});
+
+describe('printing the result', () => {
+  it('the print button is off while there is a stop, on when clean, and prints only the page', () => {
+    click($('.nav button[data-v="payroll"]'));
+    click($('.nav button[data-v="prorated"]'));
+    // a fresh screen state has no name: not clean
+    expect($('button[data-act="prPrint"]')?.disabled ?? true).toBe(true);
+    expect($('#prprint').textContent).toBe('');
+    input($('input[data-k="name"]'), 'Doe, Jane');
+    input($('select[data-k="contractTypeId"]'), 'teachers');
+    input($('input[data-k="salary"]'), '40000');
+    input($('input[data-k="start"]'), '2026-09-01');
+    input($('input[data-k="end"]'), '2026-10-30');
+    input($('input[data-in="prLine"][data-i="0"][data-k="code"]'), '11000-1000-51100-1010-000001-1411-00000');
+    input($('input[data-in="prLine"][data-i="0"][data-k="percent"]'), '100');
+    expect($('button[data-act="prPrint"]').disabled).toBe(false);
+    expect($('#prprint .pp h2').textContent).toBe('Prorated Salary Calculation');
+    expect($('#prprint').textContent).toMatch(/Doe, Jane/);
+    let during = null;
+    window.print = () => { during = { cls: document.body.classList.contains('printing-pr'), title: document.title }; };
+    click($('button[data-act="prPrint"]'));
+    expect(during.cls).toBe(true);
+    expect(during.title).toMatch(/- Doe Jane - Prorated Salary Calculation - FY27$/);
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.body.classList.contains('printing-pr')).toBe(false);
   });
 });

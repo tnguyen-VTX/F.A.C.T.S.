@@ -12,6 +12,8 @@ import { readContractFiller, readStipendFiller } from '../lib/contractFiller.js'
 import { readContractLines, sameName } from '../lib/contractPdf.js';
 import { READ_OPTS as SUM_OPTS, readPaymentSummaryWorkbook } from '../lib/paymentSummary.js';
 import { fromCents } from '../lib/prorate.js';
+import { abbrevOf } from '../lib/profile.js';
+import { printFileName, printHTML, printModel } from '../lib/proratedPrint.js';
 
 const fyKey = () => `FY${FY.value}`;
 const SRC = { hand: 'typed', filler: 'from the filler', pdf: 'from the PDF' };
@@ -23,7 +25,7 @@ export function pr() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pr || UI.pr.key !== key) {
     UI.pr = { key, setup: loadSetup(storage, PF.active, fyKey()), mode: 'newHire', contract: newContract(), hours: '', dock: '', lastDay: '', paidTyped: '', days: '', extra: [], stipends: [],
-      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '' };
+      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', files: {} };
   }
   return UI.pr;
 }
@@ -33,7 +35,7 @@ const fld = (label, inner, hint = '') => `<label class="fld"><span>${label}</spa
 function paidOf(p) {
   if (p.mode !== 'finalPayout') return p.paidTyped === '' ? null : { dollars: Number(p.paidTyped), source: 'typed' };
   const job = selectedJob(p);
-  if (job) return { cents: job.paidYtdCents, paidThrough: job.paidThrough, source: `Payment Distribution Summary (${job.job || 'job'} ${job.ordinal ?? ''})` };
+  if (job) return { cents: job.paidYtdCents, paidThrough: job.paidThrough, source: `Payment Distribution Summary${p.files?.summary ? ' ' + p.files.summary : ''}${p.summary?.createdOn ? ', run ' + p.summary.createdOn : ''}, ${job.job || 'job'} ${job.ordinal ?? ''}`.trim() };
   return p.paidTyped === '' ? null : { dollars: Number(p.paidTyped), source: 'typed' };
 }
 const jobChoices = (p) => (p.summary ? p.summary.jobs.filter((j) => sameName(j.employee, p.contract.name)) : []);
@@ -53,6 +55,13 @@ function compute(p) {
   });
 }
 
+const todayIso = () => new Date().toISOString().slice(0, 10);
+function printCtx(p) {
+  const prof = PF.profiles[PF.active] || {};
+  const f = p.files || {};
+  const contractSrc = [p.contract.source && Object.values(p.contract.source).includes('filler') && `filler${f.filler ? ' (' + f.filler + ')' : ''}`, Object.values(p.contract.source || {}).includes('pdf') && `PDF${f.pdf ? ' (' + f.pdf + ')' : ''}`, Object.values(p.contract.source || {}).includes('hand') && 'typed'].filter(Boolean).join(', ');
+  return { school: prof.name || PF.active, abbrev: abbrevOf(prof), fiscalYear: fyKey(), preparedOn: todayIso(), balloonPayDate: p.setup?.paySchedule?.balloonPayDate || '', sources: { contract: contractSrc || 'typed', setupSavedAt: p.setup?.savedAt } };
+}
 function resultHTML(p) {
   const r = compute(p);
   if (!r) return '';
@@ -101,7 +110,9 @@ function resultHTML(p) {
     : '';
   const hand = handFields(p.contract);
   const how = hand.length ? `<p class="muted">Entered by hand: ${esc(hand.join(', '))}.</p>` : '';
-  return head + `<section class="panel"><h2>Result</h2>${how}${seg}${months}${inst}${apta}${stip}</section>`;
+  const model = printModel(r, printCtx(p));
+  const printBar = `<div class="toolbar"><button class="btn" data-act="prPrint"${model ? '' : ' disabled'}>Print or save as PDF</button> <span class="muted">${model ? 'One page for payroll. Save it as the record: ' + esc(model.fileName) : 'There is no clean page to print while there is a stop.'}</span></div>`;
+  return head + `<section class="panel"><h2>Result</h2>${how}${seg}${months}${inst}${apta}${stip}${printBar}</section>`;
 }
 const setupBalloon = (p) => p.setup?.paySchedule?.balloonPayDate || '';
 
@@ -174,21 +185,44 @@ export function viewProrated() {
   <label class="chk"><input type="radio" name="prmode" data-in="prMode" value="finalPayout"${p.mode === 'finalPayout' ? ' checked' : ''}> Final payout (leaving before the contract ends)</label></div>
   ${uploadsHTML(p)}<div id="prform">${contractForm(p)}</div>${p.mode === 'newHire' ? '' : ''}${payHTML(p)}${p.mode === 'newHire' ? extraHTML(p) : ''}${stipHTML(p)}
   <label class="fld"><span>Contract days typed by hand (exception)</span><input type="number" min="0" data-in="prDays" value="${esc(p.days)}" style="width:6em"><span class="muted hint">Leave empty: the days are counted from the calendar. A typed number is marked on the result.</span></label></section>
-  <div id="prresult">${resultHTML(p)}</div>`;
+  <div id="prresult">${resultHTML(p)}</div><div id="prprint">${printSection(p)}</div>`;
 }
 function extraHTML(p) {
   return `<h3>A change during the year <span class="muted">(optional)</span></h3><p class="muted">If the FTE or salary changes, add a second segment with its own dates. The contract above covers the first.</p>${p.extra
     .map((s, i) => `<div class="filters"><label>Salary<input type="number" step="0.01" data-in="prExtra" data-i="${i}" data-k="salary" value="${esc(s.salary)}" style="width:8em"></label><label>FTE<input type="number" step="0.001" max="1" data-in="prExtra" data-i="${i}" data-k="fte" value="${esc(s.fte)}" style="width:6em"></label><label>From<input type="date" data-in="prExtra" data-i="${i}" data-k="start" value="${esc(s.start)}"></label><label>To<input type="date" data-in="prExtra" data-i="${i}" data-k="end" value="${esc(s.end)}"></label><button class="btn" data-act="prExtraDel" data-i="${i}">Remove</button></div>`)
     .join('')}<div class="toolbar"><button class="btn" data-act="prExtraAdd">Add a segment</button></div>`;
 }
+function printSection(p) {
+  const r = compute(p);
+  return printHTML(printModel(r, printCtx(p)));
+}
 const redraw = () => viewProrated();
 const live = () => {
   const el = $('#prresult');
   if (el) el.innerHTML = resultHTML(pr());
+  const pp = $('#prprint');
+  if (pp) pp.innerHTML = printSection(pr());
 };
 const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());
 
 export const PR_ACT = {
+  prPrint: () => {
+    const p = pr();
+    const r = compute(p);
+    const model = printModel(r, printCtx(p));
+    if (!model) return;
+    // the file name the browser offers when saving as PDF comes from the page title
+    const old = document.title;
+    document.title = printFileName({ abbrev: printCtx(p).abbrev, name: p.contract.name, fiscalYear: fyKey(), mode: p.mode });
+    document.body.classList.add('printing-pr');
+    const done = () => {
+      document.body.classList.remove('printing-pr');
+      document.title = old;
+      window.removeEventListener('afterprint', done);
+    };
+    window.addEventListener('afterprint', done);
+    window.print();
+  },
   prUseFiller: () => {
     const p = pr();
     const e = p.filler?.employees[Number(p.fillerPick)];
@@ -289,6 +323,7 @@ export const PR_IN = {
       let r = null;
       for (const n of wb.SheetNames) { r = readContractFiller(wb.Sheets[n], { columns: cols }); if (r) break; }
       p.filler = r;
+      p.files.filler = t.files[0].name;
       p.fillerPick = '';
       p.fillerMsg = r ? `${r.employees.length} employee row(s) read.` : 'This file does not match this school\'s contract filler headers. Map the headers on the Payroll setup screen, or type the contract.';
     } catch (e) {
@@ -308,6 +343,7 @@ export const PR_IN = {
       else workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
       const lines = await pdfToLines(await buf(t), { workerSrc });
       p.pdf = readContractLines(lines);
+      p.files.pdf = t.files[0].name;
       p.pdfMsg = p.pdf.warnings.join(' ');
     } catch (e) {
       p.pdf = null;
@@ -320,6 +356,7 @@ export const PR_IN = {
     if (!t.files?.[0]) return;
     try {
       p.summary = readPaymentSummaryWorkbook(await buf(t));
+      p.files.summary = t.files[0].name;
       p.sumPick = '';
       p.sumMsg = p.summary ? `${p.summary.jobs.length} job(s) in the report (${p.summary.cycle}).` : 'This does not look like a Payment Distribution Summary Report. Nothing was loaded.';
     } catch (e) {

@@ -1,0 +1,113 @@
+// The one-page printed result of a prorated salary calculation: what payroll gets as support to enter into AptaFund, and the record
+// the business office keeps (as a PDF the user saves). Pure: a result in, a page model and its HTML out. A result with a stop has
+// no clean page. Employee data is only in this page; nothing is saved.
+import { fromCents } from './prorate.js';
+import { handFields } from './contractRecord.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const usDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}/${iso.slice(0, 4)}` : iso || '');
+export const money = (c) => (c == null ? '' : fromCents(c).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const dollars = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
+// File name people use for these: "SCHOOL - Last Name First Name - Prorated Salary Calculation - FY27"
+export function printFileName({ abbrev, name, fiscalYear, mode }) {
+  const person = String(name || '').includes(',') ? String(name).split(',').map((x) => x.trim()).filter(Boolean).join(' ') : String(name || 'Employee').trim();
+  const fy = `FY${String(fiscalYear).replace(/\D/g, '').slice(-2)}`;
+  return `${abbrev || 'School'} - ${person} - ${mode === 'finalPayout' ? 'Final Payout' : 'Prorated Salary Calculation'} - ${fy}`.replace(/[\\/:*?"<>|]/g, '');
+}
+
+// ctx: { school, abbrev, fiscalYear ('FY2027'), preparedOn (ISO date), sources: { contract, summary, setupSavedAt } }
+// Returns null while the result has a stop: there is no clean page to print.
+export function printModel(r, ctx) {
+  if (!r || !r.ok || !r.proratedCents) return null;
+  const c = r.contract;
+  const final = r.mode === 'finalPayout';
+  const a = r.aptafund;
+  const model = {
+    title: final ? 'Final Payout Calculation' : 'Prorated Salary Calculation',
+    school: ctx.school, fiscalYear: ctx.fiscalYear, preparedOn: ctx.preparedOn,
+    fileName: printFileName({ abbrev: ctx.abbrev, name: c.name, fiscalYear: ctx.fiscalYear, mode: r.mode }),
+    employee: c.name, position: c.position || '', contractType: r.type.name, payCalendar: r.type.payCalendar,
+    fullTime: [
+      ['Full-year salary (full time)', dollars(c.salary)], ['Contract days (calendar)', r.contractDays], ['Daily rate', r.daily.toFixed(4)],
+      ['Hours per day', r.hoursPerDay ?? ''], ['Hourly rate', r.hourly == null ? '' : r.hourly.toFixed(4)],
+    ],
+    actual: r.segments.map((s) => ({
+      label: s.label || (final ? 'Start to last day' : 'Contract dates'), start: usDate(s.start), end: usDate(s.end), workDays: s.workDays, typed: s.workDays !== s.counted, fte: s.fte, salary: dollars(s.salary), prorated: money(s.grossCents),
+    })),
+    months: r.months.map((m) => ({ label: monthLabel(m.month), days: m.days })),
+    totalDays: r.workDays,
+    balance: [
+      ['Pro-rated salary', money(r.proratedCents)],
+      [`Paid YTD${r.paid?.source ? ' (' + r.paid.source + ')' : ''}${r.paid?.paidThrough ? ', paid through ' + usDate(r.paid.paidThrough) : ''}`, money(r.paidCents)],
+      ...(r.dockCents ? [[`Dock pay (${r.dockHours} hours at ${r.hourly.toFixed(4)})`, money(r.dockCents)]] : []),
+      ['Balance to be paid', money(r.balanceCents)],
+    ],
+    payout: [],
+    aptafund: [],
+    distribution: [],
+    stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: s.notes.join(' ').replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (d) => usDate(d)), pay: s.payCents != null ? money(s.payCents) : '' })),
+    warnings: r.warnings.map((w) => w.text),
+    sources: [],
+    hand: handFields(c),
+  };
+  if (r.installments) {
+    const p = r.plan, i = r.installments;
+    model.payout = [
+      ['Pay periods', p.periods], ['Gross pay per check', money(i.each)],
+      ...(p.balloonPeriods ? [['Pay calendar', r.type.payCalendar], ['Balloon pay date', usDate(ctx.balloonPayDate || '')], ['Periods paid on balloon', p.balloonPeriods], ['Balloon payment', money(i.balloonCents)]] : [['Pay calendar', r.type.payCalendar]]),
+      ['Total checks', p.totalChecks], ['Checks add up to', money(i.totalCents)],
+    ];
+    model.distribution = r.distribution.map((d) => ({ period: d.kind === 'balloon' ? `Balloon (${d.periods} periods)` : String(d.no ?? ''), thru: usDate(d.thru), payDate: usDate(d.payDate), amount: money(d.cents) }));
+  } else if (r.finalPlan) {
+    model.payout = [['Paid as', 'One lump sum'], ['Lump sum date (end of the pay period holding the last day)', usDate(r.finalPlan.lumpSumDate)], ['Pay date', usDate(r.finalPlan.payDate)], ['Amount', money(r.balanceCents)]];
+  }
+  const acct = (j) => j.accounts.map((x) => `${x.code}  ${money(x.cents)}`).join('; ');
+  if (a?.kind === 'newHire') {
+    model.aptafund = [
+      ['Add Employee Job', `${usDate(a.addJob.startDate)} to ${usDate(a.addJob.endDate)}, ${a.addJob.workDays} work days, salary ${dollars(a.addJob.salary)}, FTE ${a.addJob.fte}, ${a.addJob.hoursPerDay ?? '?'} hours per day`],
+      ['Account codes', acct(a.addJob)], ['Payment Plan', a.paymentPlan.name], ['Pay Period Begin Date', usDate(a.paymentPlan.beginDate)], ['Number of Periods', a.paymentPlan.numberOfPeriods],
+      ...(a.paymentPlan.multiplier ? [['Lump Sum/Balloon Date', usDate(a.paymentPlan.lumpSumDate)], ['Balloon Payment Multiplier', a.paymentPlan.multiplier]] : []),
+    ];
+  } else if (a?.kind === 'finalPayout') {
+    model.aptafund = [
+      ['Original job', `Close it (Job Status Closed), end date ${usDate(a.closeOriginal.endDate)}`],
+      ['New job', `${usDate(a.newJob.startDate)} to ${usDate(a.newJob.endDate)}, ${a.newJob.workDays} work days, salary ${dollars(a.newJob.salary)}`],
+      ['Account codes', acct(a.newJob)], ['Payment Plan', a.newJob.plan], ['Comment', a.newJob.comment], ['Lump sum date', usDate(a.newJob.lumpSumDate)], ['Employee termination date', usDate(a.terminationDate)],
+    ];
+  }
+  const s = ctx.sources || {};
+  model.sources = [
+    ['Contract', s.contract || 'typed'],
+    ...(final ? [['Paid YTD', r.paid?.source || 'typed']] : []),
+    ['Work calendar and pay schedule', `${ctx.school} payroll setup for ${ctx.fiscalYear}${s.setupSavedAt ? ', saved ' + usDate(String(s.setupSavedAt).slice(0, 10)) : ''}`],
+  ];
+  return model;
+}
+
+const table = (rows, cls = '') => `<table class="pp-kv ${cls}"><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${esc(v)}</td></tr>`).join('')}</tbody></table>`;
+
+export function printHTML(m) {
+  if (!m) return '';
+  const actual = `<table class="pp-t"><thead><tr><th></th><th>Start</th><th>End</th><th>Work days</th><th>FTE</th><th>Full-year salary</th><th>Pro-rated</th></tr></thead><tbody>${m.actual
+    .map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.start)}</td><td>${esc(s.end)}</td><td class="num">${s.workDays}${s.typed ? ' *' : ''}</td><td class="num">${s.fte}</td><td class="num">${esc(s.salary)}</td><td class="num">${esc(s.prorated)}</td></tr>`)
+    .join('')}</tbody></table>${m.actual.some((s) => s.typed) ? '<p class="pp-note">* Work days typed by hand, not counted from the calendar.</p>' : ''}`;
+  const months = `<table class="pp-t pp-months"><thead><tr>${m.months.map((x) => `<th>${esc(x.label)}</th>`).join('')}<th>Total</th></tr></thead><tbody><tr>${m.months.map((x) => `<td class="num">${x.days}</td>`).join('')}<td class="num"><b>${m.totalDays}</b></td></tr></tbody></table>`;
+  const half = Math.ceil(m.distribution.length / 2);
+  const dist = m.distribution.length
+    ? `<h3>Expected Payment Plan Distribution</h3><div class="pp-cols">${[m.distribution.slice(0, half), m.distribution.slice(half)]
+        .map((rows) => `<table class="pp-t"><thead><tr><th>Period</th><th>Thru</th><th>Pay date</th><th>Amount</th></tr></thead><tbody>${rows.map((d) => `<tr><td>${esc(d.period)}</td><td>${esc(d.thru)}</td><td>${esc(d.payDate)}</td><td class="num">${esc(d.amount)}</td></tr>`).join('')}</tbody></table>`)
+        .join('')}</div>`
+    : '';
+  const stip = m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';
+  const warn = m.warnings.length ? `<h3>Warnings</h3><ul class="pp-list">${m.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
+  return `<div class="pp"><header class="pp-h"><div><div class="pp-school">${esc(m.school)} · ${esc(m.fiscalYear)}</div><h2>${esc(m.title)}</h2></div><div class="pp-who"><b>${esc(m.employee)}</b><br>${esc(m.position)}${m.position ? ' · ' : ''}${esc(m.contractType)} · pay calendar ${esc(m.payCalendar)}<br><span class="pp-small">Prepared ${esc(usDate(m.preparedOn))}</span></div></header>
+  <div class="pp-cols"><div><h3>Full-time (annualized)</h3>${table(m.fullTime)}</div><div><h3>Balance</h3>${table(m.balance, 'pp-bal')}</div></div>
+  <h3>Actual (pro-rated)</h3>${actual}
+  <h3>Work days by month</h3>${months}
+  <div class="pp-cols pp-wide"><div><h3>${m.distribution.length ? 'Installments' : 'Payout'}</h3>${table(m.payout)}</div><div><h3>Enter in AptaFund</h3>${table(m.aptafund)}</div></div>
+  ${dist}${stip}${warn}
+  <footer class="pp-f"><b>Sources:</b> ${m.sources.map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}.${m.hand.length ? ` <b>Entered by hand:</b> ${esc(m.hand.join(', '))}.` : ''} Calculated by FACTS; nothing on this page is stored.</footer></div>`;
+}
