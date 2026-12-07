@@ -96,7 +96,7 @@ describe('pay rule check', () => {
   it.skipIf(!real)('RGS: 24 periods per calendar and the 10th/25th rule; only the Christmas-week date is flagged', async () => {
     const { payRuleChecks } = await import('../src/lib/payrollSetup.js');
     const sch = readPayScheduleWorkbook(XLSX.read(readFileSync('fixtures/rgs-pay-schedule.xlsx'), PAY_OPTS)).find((x) => x.fiscalYear === 'FY2027').schedule;
-    expect(payRuleChecks({ ...sch, rule: { periodsPerYear: 24, payDays: [10, 25] } }).map((c) => c.id + ' ' + c.text.slice(0, 20))).toEqual(['pay-rule-date Pay date 2026-12-18']);
+    expect(payRuleChecks({ ...sch, rule: { periodsPerYear: 24, payDays: [10, 25] } }).map((c) => c.id + ' ' + c.text.match(/\d{4}-\d{2}-\d{2}/)[0])).toEqual(['pay-rule-date 2026-12-18']);
     expect(payRuleChecks({ ...sch, rule: { periodsPerYear: 26 } })).toHaveLength(4);
     expect(payRuleChecks(sch)).toEqual([]);
   });
