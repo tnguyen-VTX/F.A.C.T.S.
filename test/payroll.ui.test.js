@@ -107,3 +107,10 @@ describe('payroll setup by hand (no calendar file)', () => {
     expect($('#main').textContent).toMatch(/No calendar tabs were found in that file \(each contract type/);
   });
 });
+
+describe('blank fillers', () => {
+  it('offers a blank contract filler and a blank stipend filler to download', () => {
+    expect($('button[data-act="payFillBlank"][data-kind="contract"]')).not.toBeNull();
+    expect($('button[data-act="payFillBlank"][data-kind="stipend"]')).not.toBeNull();
+  });
+});

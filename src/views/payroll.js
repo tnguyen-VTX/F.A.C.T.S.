@@ -6,7 +6,7 @@ import { $, esc } from '../lib/format.js';
 import { FY, PF, UI, storage } from '../state.js';
 import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile.js';
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
-import { FILLER_FIELDS, STIPEND_FIELDS, suggestColumns } from '../lib/contractFiller.js';
+import { FILLER_FIELDS, STIPEND_FIELDS, buildFillerTemplate, suggestColumns } from '../lib/contractFiller.js';
 import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
 import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, withClosures } from '../lib/payrollSetupBuild.js';
 import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
@@ -156,7 +156,9 @@ function fillersHTML(p) {
     : '';
   return `<section class="panel"><h2>Contract and stipend fillers</h2><p class="muted">Every school's filler spreadsheet has its own headers. Choose a sample file and say which header holds each field; this is saved with the school's setup.</p>
   <div class="filters"><label>This file is a<select data-in="payFillKind"><option value="contract"${(f?.kind || 'contract') === 'contract' ? ' selected' : ''}>contract filler</option><option value="stipend"${f?.kind === 'stipend' ? ' selected' : ''}>stipend filler</option></select></label>
-  <label class="btn">Choose a sample filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payFillFile" hidden></label></div>${p.fillMsg ? `<p class="muted">${esc(p.fillMsg)}</p>` : ''}${body}</section>`;
+  <label class="btn">Choose a sample filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payFillFile" hidden></label></div>
+  <p class="muted">No filler or contract to upload? Download a blank one, type each employee's contract (or stipend) in it, and open it where the calculator asks for the contract. It uses this school's header names above where you have set them. Or type the contract straight into the calculator.</p>
+  <div class="toolbar"><button class="btn" data-act="payFillBlank" data-kind="contract">Download a blank contract filler</button> <button class="btn" data-act="payFillBlank" data-kind="stipend">Download a blank stipend filler</button></div>${p.fillMsg ? `<p class="muted">${esc(p.fillMsg)}</p>` : ''}${body}</section>`;
 }
 
 function shareHTML(p) {
@@ -218,6 +220,15 @@ export const PAY_ACT = {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     a.download = `${PF.active}-work-calendar-template-${fyKey()}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  payFillBlank: (t) => {
+    const kind = t.dataset.kind === 'stipend' ? 'stipend' : 'contract';
+    const wb = buildFillerTemplate(kind, pay().setup.fillerColumns[kind] || {});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `${PF.active}-blank-${kind}-filler-${fyKey()}.xlsx`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },

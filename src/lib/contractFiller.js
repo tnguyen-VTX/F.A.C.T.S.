@@ -183,3 +183,22 @@ export function readFillerWorkbook(buf, kind = 'contract', opts = {}) {
   return null;
 }
 export const STIPEND_FIELDS = Object.keys(STIPEND);
+
+// A blank filler for a school that has none: the school's own header names where its setup gives them, otherwise the standard
+// ones. Headers only (no sample row), so it reads back with readContractFiller / readStipendFiller.
+export const STANDARD_HEADERS = {
+  contract: ['EE Name', 'Position', 'Salary', 'Account Code', 'Account Code 2', 'Account Code 3', 'Job Class', 'Calendar', 'Work Days', 'Start Date', 'End Date', 'First Install', 'Last Install', '# of Installments', 'Hours/Day', 'FTE 1', 'FTE 2', 'FTE 3', 'Total FTE'],
+  stipend: ['Employee Name', 'Description', 'Reporting Description', 'Rate', 'Quanity', 'CY Salary', 'Payout Schedule', 'Start Date', 'End Date', 'First Installment', 'Last Installment', 'Account Code'],
+};
+const FIELD_OF_HEADER = {
+  contract: { 'EE Name': 'name', Position: 'position', Salary: 'salary', 'Account Code': 'code1', 'Account Code 2': 'code2', 'Account Code 3': 'code3', 'Job Class': 'jc1', Calendar: 'calendar', 'Work Days': 'workDays', 'Start Date': 'start', 'End Date': 'end', 'First Install': 'firstInstall', 'Last Install': 'lastInstall', '# of Installments': 'installments', 'Hours/Day': 'hoursDay', 'FTE 1': 'fte1', 'FTE 2': 'fte2', 'FTE 3': 'fte3', 'Total FTE': 'totalFte' },
+  stipend: { 'Employee Name': 'name', Description: 'description', 'Reporting Description': 'report', Rate: 'rate', Quanity: 'qty', 'CY Salary': 'salary', 'Payout Schedule': 'schedule', 'Start Date': 'start', 'End Date': 'end', 'First Installment': 'first', 'Last Installment': 'last', 'Account Code': 'code' },
+};
+export function buildFillerTemplate(kind = 'contract', columns = {}) {
+  const heads = STANDARD_HEADERS[kind].map((h) => columns[FIELD_OF_HEADER[kind][h]] || h);
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([heads]);
+  ws['!cols'] = heads.map((h) => ({ wch: Math.max(12, h.length + 2) }));
+  XLSX.utils.book_append_sheet(wb, ws, kind === 'stipend' ? 'Stipends' : 'Contracts');
+  return wb;
+}
