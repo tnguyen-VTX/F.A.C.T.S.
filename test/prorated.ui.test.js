@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+// Prorated salary screen: the typed route end to end, with a made-up school and calendar (no real data).
+import { describe, it, expect, beforeAll } from 'vitest';
+import * as XLSX from 'xlsx';
+import { newPayrollSetup } from '../src/lib/payrollSetup.js';
+import { applyPaySchedule, newManualType, markRange, setContractType } from '../src/lib/payrollSetupBuild.js';
+import { weekdaysOfYear } from '../src/lib/calendarTemplate.js';
+import { saveSetup } from '../src/lib/payrollSetupStore.js';
+
+const click = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+const input = (el, v) => { if (v !== undefined) el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+const $ = (s) => document.querySelector(s);
+const flush = () => new Promise((r) => setTimeout(r, 60));
+const file = (bytes, name) => ({ name, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
+const pick = (el, f) => { Object.defineProperty(el, 'files', { value: [f], configurable: true }); input(el); };
+
+// a made-up payroll setup: 1 contract type, a calendar of every weekday of FY2027 minus two closed ranges, 6 pay periods
+function madeUpSetup(schoolId) {
+  let s = newPayrollSetup(schoolId, 'FY2027');
+  s = newManualType(s, 'Teachers', weekdaysOfYear('FY2027')).setup;
+  s = markRange(s, 'teachers', '2026-07-01', '2026-08-02', 'closed', 'Summer').setup;
+  s = markRange(s, 'teachers', '2027-05-29', '2027-06-30', 'closed', 'Summer').setup;
+  const total = s.calendars.teachers.days.filter((d) => d.kind !== 'closed').length;
+  s = setContractType(s, 'teachers', { declaredDays: total, payCalendar: 'Teacher', hoursPerDay: 7 });
+  const mk = (no, from, thru, pay) => ({ no, from, thru, payDate: pay, benefitMonth: '', calendars: ['Teacher'] });
+  s = applyPaySchedule(s, { balloonPayDate: '', holidays: [], periods: [mk(1, '2026-08-01', '2026-08-31', '2026-09-10'), mk(2, '2026-09-01', '2026-09-30', '2026-10-10'), mk(3, '2026-10-01', '2026-10-31', '2026-11-10')] });
+  return { setup: s, total };
+}
+
+describe('prorated salary screen', () => {
+  let total;
+  beforeAll(async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    window.scrollTo = () => {};
+    const st = await import('../src/state.js');
+    const m = madeUpSetup(st.PF.active);
+    total = m.total;
+    saveSetup(st.storage, m.setup);
+    await import('../src/main.js');
+    await flush();
+    click($('.nav button[data-v="prorated"]'));
+  });
+
+  it('opens before any report is loaded', () => {
+    expect($('#main h1').textContent).toBe('Prorated salary');
+    expect($('#prresult').textContent).toMatch(/Not clean/);
+  });
+
+  it('a typed new hire: says what is missing, then calculates and gives AptaFund values', () => {
+    expect($('#prresult').textContent).toMatch(/Type the employee name/);
+    input($('input[data-k="name"]'), 'Doe, Jane');
+    input($('select[data-k="contractTypeId"]'), 'teachers');
+    input($('input[data-k="salary"]'), '40000');
+    input($('input[data-k="start"]'), '2026-09-01');
+    input($('input[data-k="end"]'), '2026-10-30');
+    input($('input[data-in="prLine"][data-i="0"][data-k="code"]'), '11000-1000-51100-1010-000001-1411-00000');
+    input($('input[data-in="prLine"][data-i="0"][data-k="percent"]'), '100');
+    const t = $('#prresult').textContent;
+    expect(t).not.toMatch(/Not clean/);
+    const days = 44; // weekdays from Sep 1 to Oct 30, 2026 (22 + 22), none closed
+    expect(t).toMatch(/Balance to be paid/);
+    const expectedCents = Math.round((40000 / total) * days * 100);
+    expect(t).toMatch(/Work days44/);
+    expect($('#prresult').textContent.replace(/,/g, '')).toContain((expectedCents / 100).toFixed(2));
+    expect(t).toMatch(/Enter in AptaFund: new hire/);
+    expect(t).toMatch(/Evenly Over N Periods/);
+    expect(t).toMatch(/Entered by hand: Employee name, Contract type, Full-year salary/);
+  });
+
+  it('a final payout stops without a last day, and Paid YTD over the pro-rated salary stops', () => {
+    click($('input[data-in="prMode"][value="finalPayout"]'));
+    expect($('#prresult').textContent).toMatch(/Type the last day worked/);
+    input($('input[data-in="prLast"]'), '2026-09-30');
+    input($('input[data-in="prPaid"]'), '999999');
+    expect($('#prresult').textContent).toMatch(/Paid YTD is more than the pro-rated salary/);
+    expect($('#prresult').textContent).not.toMatch(/Enter in AptaFund/);
+    input($('input[data-in="prPaid"]'), '100');
+    expect($('#prresult').textContent).toMatch(/Enter in AptaFund: final payout/);
+    expect($('#prresult').textContent).toMatch(/Final Payout\./);
+  });
+
+  it('matches a Payment Distribution Summary job by first and last name', async () => {
+    const rows = [['Made Up School'], ['Payment Distribution Summary Report'], ['Accounting Cycle: FY26-27; Payroll Cycle: FY 26-27; Employee: Jane Doe'], [''],
+      ['Employee', 'Job/Addenda', 'Ordinal Job ID', 'Payment Plan', 'Department', 'Paycheck Site', 'Type', 'Job Category'], ['Doe, Jane', 'Teacher', 1, 'Evenly', null, 'X', 'Salary', 'Regular'], [''],
+      ['Payroll Period', 'Pay Date', 'Payable Days', 'Contract Days', 'Pay Averaged Hours', 'Expenditure', 'Actuals', 'Remaining'],
+      ['Period 01', new Date(Date.UTC(2026, 8, 10)), 10, 10, 0, 500, 500, 500], ['Period 02', new Date(Date.UTC(2026, 9, 10)), 10, 10, 0, 500, 0, 500],
+      ['Sub Total', '', 20, 20, 0, 1000, 500, ''], ['Grand Total', '', 20, 20, 0, 1000, 500, '']];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows, { cellDates: true }), 'Report');
+    pick($('input[data-in="prSumFile"]'), file(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), 'sum.xlsx'));
+    await flush();
+    expect($('#main').textContent).toMatch(/paid YTD 500\.00/);
+    expect($('#prresult').textContent).toMatch(/Payment Distribution Summary \(Teacher/);
+  });
+});
+
+describe('prorated salary without a setup', () => {
+  it('points to the Payroll setup screen instead of calculating', async () => {
+    const st = await import('../src/state.js');
+    st.setFiscalYear(2031);
+    click($('.nav button[data-v="payroll"]'));
+    click($('.nav button[data-v="prorated"]'));
+    expect($('#main').textContent).toMatch(/no payroll setup for FY2031/);
+    expect($('#main button[data-v="payroll"]')).not.toBeNull();
+    expect($('#prresult')).toBeNull();
+    st.setFiscalYear(2027);
+  });
+});

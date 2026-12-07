@@ -87,6 +87,7 @@ import { barOnly, homeScreen, pageScreens, pageTitle } from './mode.js';
 import { JEM_ACT, JEM_IN, viewJEM } from './views/jem.js';
 import { SL_ACT, SL_IN, viewSchoolLevel } from './views/schoolLevel.js';
 import { PAY_ACT, PAY_IN, viewPayroll } from './views/payroll.js';
+import { PR_ACT, PR_IN, viewProrated } from './views/prorated.js';
 
 const NAV = [
   ['import', 'Load reports'],
@@ -101,12 +102,13 @@ const NAV = [
   ['sl34', 'School-level spending (PED 3.4)'],
   ['cap', 'Capital outlay'],
   ['schools', 'Schools'],
+  ['prorated', 'Prorated salary'],
   ['payroll', 'Payroll setup'],
   ['help', 'How to use'],
   ['about', 'About and privacy'],
 ];
 // Screens that work before any report is loaded.
-const LITE = new Set(['import', 'schools', 'payroll', 'about', 'help', 'bars']);
+const LITE = new Set(['import', 'schools', 'prorated', 'payroll', 'about', 'help', 'bars']);
 const navList = () => (barOnly() ? NAV.filter(([k]) => pageScreens().has(k)) : NAV);
 const keepBB = keep;
 // Put the computed FTE adj back into the boxes without redrawing the screen (keeps the cursor).
@@ -181,6 +183,7 @@ const VIEWS = {
   sl34: viewSchoolLevel,
   cap: viewCap,
   schools: viewSchools,
+  prorated: viewProrated,
   payroll: viewPayroll,
   about: viewAbout,
   help: viewHelp,
@@ -210,6 +213,7 @@ const ACT = {
   ...JEM_ACT,
   ...SL_ACT,
   ...PAY_ACT,
+  ...PR_ACT,
   nav: (t) => {
     UI.view = t.dataset.v;
     render();
@@ -497,6 +501,7 @@ const IN = {
   ...JEM_IN,
   ...SL_IN,
   ...PAY_IN,
+  ...PR_IN,
   file: (t) => t.files[0] && handleFile(t.files[0]),
   overOnly: (t) => {
     UI.overOnly = t.checked;
