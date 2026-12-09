@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 import { $, esc } from '../lib/format.js';
 import { FY, PF, UI, storage } from '../state.js';
 import { loadSetup } from '../lib/payrollSetupStore.js';
-import { validateSetup } from '../lib/payrollSetup.js';
+import { positionType, validateSetup } from '../lib/payrollSetup.js';
 import { FIELD_LABEL, contractIsUsable, fromFiller, fromPdf, handFields, newContract, setField, validateContract } from '../lib/contractRecord.js';
 import { calculate } from '../lib/proratedCalc.js';
 import { readContractFiller, readStipendFiller } from '../lib/contractFiller.js';
@@ -16,7 +16,7 @@ import { abbrevOf } from '../lib/profile.js';
 import { printFileName, printHTML, printModel } from '../lib/proratedPrint.js';
 
 const fyKey = () => `FY${FY.value}`;
-const SRC = { hand: 'typed', filler: 'from the filler', pdf: 'from the PDF' };
+const SRC = { hand: 'typed', filler: 'from the filler', pdf: 'from the PDF', setup: 'from the school\'s positions' };
 const money = (c) => (c == null ? '' : fromCents(c).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const dollars = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const mark = { stop: '⛔', warn: '⚠️', ok: '✓' };
@@ -24,7 +24,7 @@ const mark = { stop: '⛔', warn: '⚠️', ok: '✓' };
 export function pr() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pr || UI.pr.key !== key) {
-    UI.pr = { key, setup: loadSetup(storage, PF.active, fyKey()), mode: 'newHire', contract: newContract(), hours: '', dock: '', lastDay: '', paidTyped: '', days: '', extra: [], stipends: [],
+    UI.pr = { key, setup: loadSetup(storage, PF.active, fyKey()), mode: 'newHire', contract: newContract(), hours: '', dock: '', dockUsd: '', lastDay: '', paidTyped: '', days: '', extra: [], stipends: [],
       filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', files: {} };
   }
   return UI.pr;
@@ -49,7 +49,7 @@ function compute(p) {
   if (!p.setup) return null;
   const stip = p.stipends.filter((s) => s.kind);
   return calculate(p.setup, {
-    mode: p.mode, contract: p.contract, hoursPerDay: p.hours === '' ? null : Number(p.hours), dockHours: Number(p.dock) || 0, lastDay: p.lastDay,
+    mode: p.mode, contract: p.contract, hoursPerDay: p.hours === '' ? null : Number(p.hours), dockHours: Number(p.dock) || 0, dockDollars: Number(p.dockUsd) || 0, lastDay: p.lastDay,
     paid: paidOf(p), extraSegments: p.extra.filter((s) => s.salary && s.start && s.end).map((s) => ({ salary: Number(s.salary), fte: Number(s.fte) || 1, start: s.start, end: s.end })),
     daysOverride: p.days === '' ? null : Number(p.days), stipends: stip.map((s) => ({ ...s, amount: s.amount === '' ? null : Number(s.amount), rate: s.rate === '' ? null : Number(s.rate) })),
   });
@@ -77,7 +77,7 @@ function resultHTML(p) {
     ${kv([
       ['Pro-rated salary', money(r.proratedCents)],
       ['Paid YTD' + (r.paid?.source ? ` (${esc(r.paid.source)})` : ''), money(r.paidCents)],
-      ...(r.dockCents ? [[`Dock pay (${r.dockHours} h at ${r.hourly.toFixed(4)})`, money(r.dockCents)]] : []),
+      ...(r.dockCents ? [[`Dock pay (${r.dockNote})`, money(r.dockCents)]] : []),
       ['<b>Balance to be paid</b>', `<b>${money(r.balanceCents)}</b>`],
     ])}`
     : '';
@@ -123,7 +123,7 @@ function contractForm(p) {
   return `<h3>Contract</h3>
   <div class="grid2">
   ${fld('Employee name' + ' ' + badge(c, 'name'), `<input type="text" data-in="prC" data-k="name" value="${esc(c.name)}" placeholder="Last, First">`)}
-  ${fld('Position' + ' ' + badge(c, 'position'), `<input type="text" data-in="prC" data-k="position" value="${esc(c.position)}">`)}
+  ${fld('Position' + ' ' + badge(c, 'position'), `<input type="text" list="prPositions" data-in="prC" data-k="position" data-struct="1" value="${esc(c.position)}"><datalist id="prPositions">${(p.setup.positions || []).map((x) => `<option value="${esc(x.title)}">`).join('')}</datalist>`, (p.setup.positions || []).length ? 'Choose from this school\'s positions to fill in the contract type.' : 'This school has no positions listed on Payroll setup yet.')}
   ${fld('Contract type ' + badge(c, 'contractTypeId'), `<select data-in="prC" data-k="contractTypeId" data-struct="1"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${c.contractTypeId === t.id ? ' selected' : ''}>${esc(t.name)}${t.declaredDays ? ' (' + t.declaredDays + ' days)' : ''}</option>`).join('')}</select>`, c.typeSuggestion ? `Suggested from the ${c.typeSuggestion === 'days' ? 'contract days' : 'name'}; check it.` : 'Sets the work calendar and the pay calendar.')}
   ${fld('Full-year, full-time salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, 'The daily rate always uses the full-year salary. FTE is applied afterward.')}
   ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`)}
@@ -146,13 +146,13 @@ function uploadsHTML(p) {
 }
 
 function payHTML(p) {
-  if (p.mode === 'newHire') return `<h3>Paid and dock</h3><div class="grid2">${fld('Paid YTD (if any)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Leave empty for a new hire.')}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`, 'Hours x the hourly rate come off the balance.')}</div>`;
+  if (p.mode === 'newHire') return `<h3>Paid and dock</h3><div class="grid2">${fld('Paid YTD (if any)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Leave empty for a new hire.')}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`, 'Hours x the hourly rate come off the balance.')}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'For a school that docks a dollar amount; added to any dock hours.')}</div>`;
   const ch = jobChoices(p);
   const job = selectedJob(p);
   const sum = `<div class="toolbar"><label class="btn">Payment Distribution Summary (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prSumFile" hidden></label> <span class="muted">Paid YTD is the sum of Actuals for this employee's job.</span></div>
     ${p.sumMsg ? `<p class="muted">${esc(p.sumMsg)}</p>` : ''}
     ${p.summary ? (ch.length ? `${ch.length > 1 ? `<div class="filters"><label>Which job<select data-in="prSumPick"><option value="">Choose…</option>${ch.map((j) => `<option value="${esc(j.ordinal)}"${String(j.ordinal) === p.sumPick ? ' selected' : ''}>${esc(j.job)} (job ${esc(j.ordinal)}, ${esc(j.type)})</option>`).join('')}</select></label></div>` : ''}${job ? `<p><b>${esc(job.employee)}</b>, ${esc(job.job)}: paid YTD <b>${money(job.paidYtdCents)}</b> through ${esc(job.paidThrough || 'no pay yet')}; plan total ${money(job.salaryCents)}; remaining ${money(job.remainingCents)}.</p>${p.summary.warnings.filter((w) => w.includes(job.employee)).map((w) => `<p class="warn">${esc(w)}</p>`).join('')}` : '<p class="warn">More than one job matches this employee. Choose the job.</p>'}` : `<p class="warn">No job in this report matches "${esc(p.contract.name || 'the employee')}" (first and last name). Check the spelling, or type Paid YTD below.</p>`) : ''}`;
-  return `<h3>Paid YTD, last day and dock</h3>${sum}<div class="grid2">${fld('Last day worked', `<input type="date" data-in="prLast" value="${esc(p.lastDay)}">`)}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`)}${!job ? fld('Paid YTD (typed, if no report)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Marked "typed" on the result.') : ''}</div>`;
+  return `<h3>Paid YTD, last day and dock</h3>${sum}<div class="grid2">${fld('Last day worked', `<input type="date" data-in="prLast" value="${esc(p.lastDay)}">`)}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`)}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'Added to any dock hours.')}${!job ? fld('Paid YTD (typed, if no report)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Marked "typed" on the result.') : ''}</div>`;
 }
 
 function stipHTML(p) {
@@ -278,6 +278,15 @@ export const PR_IN = {
     const k = t.dataset.k;
     const v = k === 'salary' || k === 'fte' ? (t.value === '' ? null : Number(t.value)) : t.value;
     p.contract = setField(p.contract, k, v, 'hand');
+    if (k === 'position') {
+      // a position the school lists names its contract type (work calendar, pay calendar, hours), unless the type was picked by hand
+      const id = positionType(p.setup, v);
+      if (id && p.contract.source?.contractTypeId !== 'hand') {
+        p.contract = { ...setField(p.contract, 'contractTypeId', id, 'setup'), typeSuggestion: null };
+        const type = p.setup.contractTypes.find((x) => x.id === id);
+        if (type && !p.contract.end) p.contract = setField(p.contract, 'end', type.lastDay, 'hand');
+      }
+    }
     if (k === 'contractTypeId') {
       p.contract = { ...p.contract, typeSuggestion: null };
       const type = p.setup.contractTypes.find((x) => x.id === v);
@@ -297,6 +306,7 @@ export const PR_IN = {
   prHours: (t) => { pr().hours = t.value; live(); },
   prPaid: (t) => { pr().paidTyped = t.value; live(); },
   prDock: (t) => { pr().dock = t.value; live(); },
+  prDockUsd: (t) => { pr().dockUsd = t.value; live(); },
   prLast: (t) => { pr().lastDay = t.value; live(); },
   prDays: (t) => { pr().days = t.value; live(); },
   prSumPick: (t) => { pr().sumPick = t.value; redraw(); },

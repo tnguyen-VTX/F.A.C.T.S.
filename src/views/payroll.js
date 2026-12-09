@@ -8,7 +8,7 @@ import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
 import { FILLER_FIELDS, STIPEND_FIELDS, buildFillerTemplate, suggestColumns } from '../lib/contractFiller.js';
 import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
-import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, withClosures } from '../lib/payrollSetupBuild.js';
+import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, setPositions, withClosures } from '../lib/payrollSetupBuild.js';
 import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
@@ -29,7 +29,7 @@ export function pay() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pay || UI.pay.key !== key) {
     const saved = loadSetup(storage, PF.active, fyKey());
-    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', tplMsg: '' };
+    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, posNew: { title: '', contractTypeId: '' }, posBulk: '', posMsg: '', reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', tplMsg: '' };
   }
   return UI.pay;
 }
@@ -141,6 +141,21 @@ function scheduleHTML(p) {
   ${p.schedMsg ? `<p class="${/no pay schedule tab/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}</section>`;
 }
 
+// Positions: which contract type (work calendar, pay calendar, hours) each position the school hires has.
+function positionsHTML(p) {
+  const types = p.setup.contractTypes;
+  const pos = p.setup.positions || [];
+  const sel = (i, v) => `<select data-in="payPos" data-i="${i}" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${v === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`;
+  const rows = pos.map((x, i) => `<tr><td><input type="text" size="30" data-in="payPos" data-i="${i}" data-k="title" value="${esc(x.title)}"></td><td>${sel(i, x.contractTypeId)}</td><td><button class="btn" data-act="payPosDel" data-i="${i}">Remove</button></td></tr>`).join('');
+  return `<section class="panel"><h2>Positions</h2><p class="muted">The positions this school hires, each with its contract type. A contract type carries the work calendar, pay calendar and hours per day. In the calculator, choosing a position picks its contract type; you can still change it for one employee.</p>
+  ${types.length ? '' : '<p class="warn">Add the work calendars first: each position points to a contract type.</p>'}
+  ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Position</th><th>Contract type</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No positions yet.</p>'}
+  <div class="filters"><label>New position<input type="text" size="30" data-in="payPosNew" data-k="title" value="${esc(p.posNew.title)}" placeholder="Special Education Teacher"></label><label>Contract type<select data-in="payPosNew" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${p.posNew.contractTypeId === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><button class="btn" data-act="payPosAdd"${p.posNew.title.trim() ? '' : ' disabled'}>Add position</button></div>
+  <details><summary>Paste a list</summary><p class="muted">One position per line: the title, a comma or tab, then the contract type's name (for example <code>Math Teacher, Teacher</code>). A type name that does not match is left blank for you to choose.</p>
+  <textarea data-in="payPosBulk" rows="5" cols="60">${esc(p.posBulk)}</textarea><div><button class="btn" data-act="payPosBulkGo"${p.posBulk.trim() ? '' : ' disabled'}>Add these positions</button></div></details>
+  ${p.posMsg ? `<p class="muted">${esc(p.posMsg)}</p>` : ''}</section>`;
+}
+
 function fillersHTML(p) {
   const f = p.fill;
   const body = f
@@ -176,7 +191,7 @@ export function viewPayroll() {
   const p = pay();
   const school = PF.profiles[PF.active]?.name || PF.active;
   $('#main').innerHTML = `<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
-  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${fillersHTML(p)}${shareHTML(p)}`;
+  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`;
 }
 const refresh = () => {
   persist();
@@ -234,6 +249,35 @@ export const PAY_ACT = {
     a.download = `${PF.active}-blank-${kind}-filler-${fyKey()}.xlsx`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  payPosAdd: () => {
+    const p = pay();
+    p.setup = setPositions(p.setup, [...(p.setup.positions || []), p.posNew]);
+    p.posNew = { title: '', contractTypeId: '' };
+    p.posMsg = '';
+    refresh();
+  },
+  payPosDel: (t) => {
+    const p = pay();
+    p.setup = setPositions(p.setup, (p.setup.positions || []).filter((_, i) => i !== +t.dataset.i));
+    refresh();
+  },
+  payPosBulkGo: () => {
+    const p = pay();
+    const norm = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const add = [];
+    let blank = 0;
+    for (const line of p.posBulk.split(/\r?\n/)) {
+      const [title, type] = line.split(/\t|,/).map((x) => x.trim());
+      if (!title) continue;
+      const hit = p.setup.contractTypes.find((c) => norm(c.name) === norm(type) || norm(c.id) === norm(type));
+      if (!hit) blank++;
+      add.push({ title, contractTypeId: hit?.id || '' });
+    }
+    p.setup = setPositions(p.setup, [...(p.setup.positions || []), ...add]);
+    p.posMsg = `Added ${add.length} position(s)${blank ? `; ${blank} have no contract type yet` : ''}.`;
+    p.posBulk = '';
+    refresh();
   },
   payNewType: () => {
     const p = pay();
@@ -325,6 +369,22 @@ export const PAY_IN = {
   },
   payNewType: (t) => {
     pay().newType = t.value;
+  },
+  payPos: (t) => {
+    const p = pay();
+    p.setup = setPositions(p.setup, (p.setup.positions || []).map((x, i) => (i === +t.dataset.i ? { ...x, [t.dataset.k]: t.value } : x)));
+    persist();
+    $('#paychecks').innerHTML = checksHTML(p);
+  },
+  payPosNew: (t) => {
+    const p = pay();
+    p.posNew = { ...p.posNew, [t.dataset.k]: t.value };
+    if (t.dataset.k === 'title') document.querySelector('[data-act="payPosAdd"]').disabled = !t.value.trim();
+  },
+  payPosBulk: (t) => {
+    const p = pay();
+    p.posBulk = t.value;
+    document.querySelector('[data-act="payPosBulkGo"]').disabled = !t.value.trim();
   },
   payTplFile: async (t) => {
     const p = pay();

@@ -79,7 +79,7 @@ export function applyCalendarTab(setup, { sheet, read }, colorMap, over = {}) {
     contractTypes: old ? setup.contractTypes.map((c) => (c.id === id ? ct : c)) : [...setup.contractTypes, ct],
     calendars: { ...setup.calendars, [id]: calendar },
   };
-  return { setup: next, problems, check: monthCheck(calendar, read.typed), total: calendarTotal(calendar) };
+  return { setup: autoPayCalendars(next), problems, check: monthCheck(calendar, read.typed), total: calendarTotal(calendar) };
 }
 
 // Closures: every date every calendar marks closed, plus the pay schedule's holiday list. The school's own closure list is the
@@ -109,8 +109,22 @@ export function markDay(setup, typeId, date, kind, note = '') {
   return { ...setup, calendars: { ...setup.calendars, [typeId]: { days } } };
 }
 
+// A contract type with no pay calendar yet takes the pay calendar of the same name (Director, Admin, Teacher), when there is exactly one.
+const normName = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+export function autoPayCalendars(setup, calendars) {
+  const names = calendars || [...new Set((setup.paySchedule?.periods || []).flatMap((p) => p.calendars || []))];
+  return { ...setup, contractTypes: setup.contractTypes.map((c) => {
+    if (c.payCalendar && names.includes(c.payCalendar)) return c;
+    const hit = names.filter((n) => normName(n) === normName(c.name) || normName(n) === normName(c.id));
+    return hit.length === 1 ? { ...c, payCalendar: hit[0] } : c;
+  }) };
+}
+// The school's positions: [{ title, contractTypeId }].
+export function setPositions(setup, positions) {
+  return { ...setup, positions: positions.map((p) => ({ title: String(p.title ?? '').trim(), contractTypeId: p.contractTypeId || '' })) };
+}
 export function applyPaySchedule(setup, schedule) {
-  return withClosures({ ...setup, paySchedule: { ...(setup.paySchedule?.rule ? { rule: setup.paySchedule.rule } : {}), balloonPayDate: schedule.balloonPayDate || '', periods: schedule.periods, holidays: schedule.holidays || [] } });
+  return autoPayCalendars(withClosures({ ...setup, paySchedule: { ...(setup.paySchedule?.rule ? { rule: setup.paySchedule.rule } : {}), balloonPayDate: schedule.balloonPayDate || '', periods: schedule.periods, holidays: schedule.holidays || [] } }));
 }
 
 export function setContractType(setup, id, patch) {

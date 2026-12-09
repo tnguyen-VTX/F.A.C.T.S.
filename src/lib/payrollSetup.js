@@ -22,6 +22,8 @@ export function newPayrollSetup(schoolId, fiscalYear) {
     closures: [],
     // { balloonPayDate, periods: [{ no, from, thru, payDate, benefitMonth, calendars: [] }], holidays: [{ date, note }] }
     paySchedule: { balloonPayDate: '', periods: [], holidays: [] },
+    // positions this school hires: [{ title, contractTypeId }]. A position names its contract type (work calendar, pay calendar, hours).
+    positions: [],
     // how this school calculates (optional): { roundDailyRate: true } rounds the daily rate to cents before multiplying by the days
     rules: {},
     // what each calendar fill color means for this school: rgb -> { kind, confirmed }
@@ -83,6 +85,14 @@ export function validateSetup(setup) {
     if (real && (!isIso(p.from) || !isIso(p.thru) || p.from > p.thru)) out.push(chk('stop', 'period-dates', `Pay period ${p.no ?? '?'}: From and Thru are missing or out of order`));
     if (!isIso(p.payDate)) out.push(chk('stop', 'period-pay-date', `Pay period ${p.no ?? 'summer row'}: no pay date`));
   }
+  const seenTitles = new Set();
+  for (const pos of setup.positions || []) {
+    const k = normTitle(pos.title);
+    if (!k) out.push(chk('warn', 'position-blank', 'A position has no title'));
+    else if (seenTitles.has(k)) out.push(chk('warn', 'position-dup', `Position "${pos.title}" is listed twice`));
+    seenTitles.add(k);
+    if (k && !(setup.contractTypes || []).some((c) => c.id === pos.contractTypeId)) out.push(chk('warn', 'position-type', `Position "${pos.title}" has no contract type`));
+  }
   out.push(...payRuleChecks(ps));
   // periods of one pay calendar must not overlap
   for (const cal of pays) {
@@ -126,6 +136,14 @@ export function payRuleChecks(ps) {
     }
   }
   return out;
+}
+// Position title -> contract type id (case and punctuation ignored); null when the title is not in the school's list.
+const normTitle = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export function positionType(setup, title) {
+  const t = normTitle(title);
+  if (!t) return null;
+  const hit = (setup.positions || []).find((p) => normTitle(p.title) === t && (setup.contractTypes || []).some((c) => c.id === p.contractTypeId));
+  return hit ? hit.contractTypeId : null;
 }
 export const setupIsUsable = (setup) => !validateSetup(setup).some((c) => c.level === 'stop');
 

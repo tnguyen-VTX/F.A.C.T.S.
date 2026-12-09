@@ -114,7 +114,8 @@ export function calculate(setup, input) {
   const daily = res.segments[0].daily;
   const hourly = hourlyRate(daily, hoursPerDay);
   const hours = Number(input.dockHours) || 0;
-  const dock = dockPay(hours, hourly);
+  const dockUsd = Number(input.dockDollars) || 0; // some schools dock a dollar amount, not hours
+  const dock = dockPay(hours, hourly) + dockUsd;
   if (hours > 0 && hourly == null) stop('dock-needs-hours', 'Dock pay needs the hours per day.');
   const paidDollars = input.paid?.cents != null ? fromCents(input.paid.cents) : Number(input.paid?.dollars) || 0;
   const b = balance({ proratedCents: p.proratedCents, paidYtd: paidDollars, dock });
@@ -126,7 +127,7 @@ export function calculate(setup, input) {
     if (Math.abs(simple - daily) > (roundDaily ? 0.005 + 1e-9 : 1e-9)) checks.push(chk('warn', 'rate-formula', 'The daily rate is not salary / contract days.'));
   }
   Object.assign(res, {
-    type, cal, contractDays, hoursPerDay, daily, hourly, dockCents: b.dockCents, dockHours: hours, paidCents: b.paidCents, paid: input.paid || null,
+    type, cal, contractDays, hoursPerDay, daily, hourly, dockCents: b.dockCents, dockHours: hours, dockDollars: dockUsd, dockNote: [hours > 0 && hourly != null ? `${hours} hours at ${hourly.toFixed(4)}` : '', dockUsd > 0 ? `$${dockUsd.toFixed(2)} typed` : ''].filter(Boolean).join(' + '), paidCents: b.paidCents, paid: input.paid || null,
     proratedCents: b.proratedCents, balanceCents: b.balanceCents, months: monthCounts(cal, start, end),
     workDays: segs.reduce((a, s) => a + s.workDays, 0), start, end,
     firstWorkDay: nextWorkDay(cal, start),

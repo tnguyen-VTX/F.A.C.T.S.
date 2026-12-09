@@ -5,8 +5,8 @@ const go = (v, label) => `<button class="linkbtn" data-act="nav" data-v="${v}">$
 
 // Plain-language steps for business managers. No user text goes into this page.
 const proSection = (n) => `<section class="panel"><h2>${n}Prorated salary</h2><ol>
-  <li>Open ${go('payroll', 'Payroll setup')} once per school and year: load the work calendars (or fill in the calendar template), confirm what each color means, set the pay schedule and the balloon pay date, and assign each contract type its pay calendar. The setup holds no employee data.</li>
-  <li>Open ${go('prorated', 'Prorated salary')} and choose New hire or Final payout. Load the contract filler or a signed contract PDF, or type the contract; each value shows where it came from.</li>
+  <li>Open ${go('payroll', 'Payroll setup')} once per school and year: load the work calendars (or fill in the calendar template), confirm what each color means, set the pay schedule and the balloon pay date, and list the school's positions with their contract types (a contract type carries the work calendar, pay calendar and hours). A contract type takes the pay calendar of the same name when there is one. The setup holds no employee data.</li>
+  <li>Open ${go('prorated', 'Prorated salary')} and choose New hire or Final payout. Type the employee's name, then pick the position: it fills in the contract type, which you can change for one employee. Load the contract filler or a signed contract PDF, or type the contract; each value shows where it came from.</li>
   <li>For a final payout, load the Payment Distribution Summary for Paid YTD and type the last day worked.</li>
   <li>Stipends: <b>Continuous</b> works like an annual contract (type the full-year amount; it is prorated by work days and paid over the pay periods), <b>One-time</b> is a lump sum paid in full, <b>Hourly</b> works like an hourly contract (an estimate; it is paid as hours come in).</li>
   <li>A red Stop means the numbers cannot be trusted yet and no AptaFund values are shown. Otherwise copy the AptaFund values and print or save the page as PDF: nothing is stored, the PDF is the record.</li></ol></section>`;

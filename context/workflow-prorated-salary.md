@@ -141,3 +141,7 @@ Reference file `fixtures/gsc-prorated-salary-fy27.xlsm` (git-ignored). Its emplo
 ## The FY27 Closures tab (12/7/2026)
 
 Both schools' pay schedule workbooks now carry an "FY27 Closures" tab (date, name); the reader accepts "Holidays" or "Closures". RGS: 12 school-wide closures. GSC: the same 12 plus 38 rows named "School Closed/Holiday (Teacher)": a name ending in "(Group)" is a closure for that group only. It is kept with its group, checked only against the matching contract type's calendar (name, id, pay calendar or employee group), and is not a school closure or a pay-date holiday. Checking the GSC calendars against it flags real calendar questions: Director has 7/3 and 6/18 as work days, and Admin and Teacher have 5/31 (Memorial Day) as a work day.
+
+## Positions and contract types (user, 12/9/2026)
+
+Certain positions have certain contract types, and a contract type is assigned a work calendar (and a pay calendar and hours). The school's setup holds that list (`positions`: title -> contract type); the calculator takes the employee name, position, work calendar (the contract type, changeable for one employee), date ranges and salary info. Some calendars and positions have different numbers of work days: the manual calendar setup must ask for them per contract type when no work calendar file is uploaded (to build; the user will raise the questions then). GSC's real calendars: Director 234 work days; Admin and Teacher header says 191 but the colors count 208 (typed side panel 199 and 203), to resolve at that time.

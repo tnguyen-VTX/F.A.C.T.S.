@@ -87,7 +87,7 @@ describe('export and import', () => {
     expect(r.ok).toBe(true);
     expect(r.setup.savedAt).toBe('2026-12-05T00:00:00.000Z');
     expect(r.setup.contractTypes[0].id).toBe('10-day');
-    expect(Object.keys(JSON.parse(text)).sort()).toEqual(['calendars', 'closures', 'colorMap', 'contractTypes', 'fillerColumns', 'fiscalYear', 'format', 'paySchedule', 'rules', 'savedAt', 'schoolId', 'version']);
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(['calendars', 'closures', 'colorMap', 'contractTypes', 'fillerColumns', 'fiscalYear', 'format', 'paySchedule', 'positions', 'rules', 'savedAt', 'schoolId', 'version']);
   });
   it('refuses another school, another year, a newer version, and junk', () => {
     const text = exportSetup(goodSetup());

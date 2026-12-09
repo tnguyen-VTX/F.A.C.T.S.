@@ -2,6 +2,7 @@
 // contract filler, or an executed PDF read as text. Every field remembers where it came from, so the printed support can say
 // "entered by hand" and nothing typed is mistaken for something read from a file. Pure: no DOM, no storage.
 import { roundCents } from './prorate.js';
+import { positionType } from './payrollSetup.js';
 
 export const SOURCES = ['hand', 'filler', 'pdf'];
 export const FIELDS = ['name', 'position', 'contractTypeId', 'salary', 'fte', 'start', 'end', 'workDays', 'hoursPerDay', 'installments', 'firstInstall', 'lines'];
@@ -41,7 +42,9 @@ export function fromFiller(e, setup) {
     const total = e.lines.reduce((s, l) => s + (l.fte || 0), 0);
     c = setField(c, 'lines', e.lines.map((l) => ({ code: l.code, percent: total > 0 && l.fte != null ? roundCents((l.fte / total) * 10000) / 100 : e.lines.length === 1 ? 100 : null })), 'filler');
   }
-  const s = suggestType(setup, e.calendar, e.workDays);
+  const byPosition = positionType(setup, e.position); // the school's own list of positions comes first
+  if (byPosition) c = { ...setField(c, 'contractTypeId', byPosition, 'setup'), typeSuggestion: 'position' };
+  const s = byPosition ? null : suggestType(setup, e.calendar, e.workDays);
   if (s) c = { ...c, contractTypeId: s.id, source: { ...c.source, contractTypeId: 'filler' }, typeSuggestion: s.how };
   return c;
 }

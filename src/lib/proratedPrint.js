@@ -42,7 +42,7 @@ export function printModel(r, ctx) {
     balance: [
       ['Pro-rated salary', money(r.proratedCents)],
       [`Paid YTD${r.paid?.source ? ' (' + r.paid.source + ')' : ''}${r.paid?.paidThrough ? ', paid through ' + usDate(r.paid.paidThrough) : ''}`, money(r.paidCents)],
-      ...(r.dockCents ? [[`Dock pay (${r.dockHours} hours at ${r.hourly.toFixed(4)})`, money(r.dockCents)]] : []),
+      ...(r.dockCents ? [[`Dock pay (${r.dockNote})`, money(r.dockCents)]] : []),
       ['Balance to be paid', money(r.balanceCents)],
     ],
     payout: [],
