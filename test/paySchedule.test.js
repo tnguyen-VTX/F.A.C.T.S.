@@ -108,3 +108,16 @@ describe.skipIf(!_ex('fixtures/gsc-prorated-salary-closures.xlsm') || !_ex('fixt
     expect(gsc.holidays.filter((h) => !h.group)).toHaveLength(12);
   });
 });
+
+describe.skipIf(!_ex('fixtures/ccc-prorated-salary-fy27.xlsm'))('a "Pay Periods" tab (the third school, CCC)', () => {
+  it('reads 26 rows and two pay calendars of 24 periods; semi-monthly on the 10th and 25th with no pay-rule warnings', async () => {
+    const { payRuleChecks } = await import('../src/lib/payrollSetup.js');
+    const [x] = readPayScheduleWorkbook(XLSX.read(fs.readFileSync('fixtures/ccc-prorated-salary-fy27.xlsm'), READ_OPTS));
+    expect(x.sheet).toBe('FY27 Pay Periods');
+    expect(x.schedule.periods).toHaveLength(26);
+    expect(x.schedule.calendars).toEqual(['Admin', 'Teachers/Ancillary']);
+    for (const c of x.schedule.calendars) expect(x.schedule.periods.filter((p) => p.calendars.includes(c))).toHaveLength(24);
+    expect(x.schedule.holidays).toHaveLength(14);
+    expect(payRuleChecks({ ...x.schedule, rule: { periodsPerYear: 24, payDays: [10, 25] } })).toEqual([]);
+  });
+});

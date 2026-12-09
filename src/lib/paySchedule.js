@@ -105,7 +105,7 @@ export function readHolidays(ws, afterRow = -1) {
 export function readPayScheduleWorkbook(wb) {
   const out = [];
   for (const name of wb.SheetNames) {
-    const m = name.trim().match(/^FY\s?(\d{2,4})\s+Pay Schedule$/i);
+    const m = name.trim().match(/^FY\s?(\d{2,4})\s+Pay (?:Schedule|Periods)$/i);
     if (!m) continue;
     const yy = m[1].length === 2 ? 2000 + Number(m[1]) : Number(m[1]);
     const hol = wb.SheetNames.find((n) => new RegExp(`^FY\\s?${m[1]}\\s+(Holidays|Closures)$`, 'i').test(n.trim()));
