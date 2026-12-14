@@ -95,7 +95,7 @@ describe('payroll setup by hand (no calendar file)', () => {
     click($('button[data-act="payMarkGo"]'));
     expect($('#main').textContent).toMatch(/10 day\(s\) in Teachers are now "closed" \(Winter Break\)/);
     expect($('tr td.num').textContent).toMatch(/251/);
-    input($('input[data-k="declaredDays"]'), '260');
+    input($('input[data-in="payCt"][data-k="declaredDays"]'), '260');
     expect($('#paychecks').textContent).toMatch(/calendar has 251 work days but the type says 260/);
   });
   it('refuses a repeated name and a non-calendar template file', async () => {

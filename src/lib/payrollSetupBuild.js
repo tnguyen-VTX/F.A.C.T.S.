@@ -177,12 +177,24 @@ export function applyTemplateTypes(setup, types) {
 const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
 // A new contract type built by hand: every weekday of the year starts as an instructional day, and the user then marks the
 // closed days, non-instructional days and so on (markRange). `weekdays` is the year's weekday list (calendarTemplate.weekdaysOfYear).
-export function newManualType(setup, name, weekdays) {
+export function newManualType(setup, name, weekdays, o = {}) {
   const id = slug(name);
   if (!String(name).trim() || setup.contractTypes.some((c) => c.id === id)) return { setup, error: !String(name).trim() ? 'Give the contract type a name.' : `There is already a contract type "${name}".` };
-  const days = weekdays.map((date) => ({ date, kind: 'instructional' }));
-  const ct = { id, name: String(name).trim(), declaredDays: null, firstDay: weekdays[0] || '', lastDay: weekdays[weekdays.length - 1] || '', payCalendar: '', hoursPerDay: null, employeeGroup: '' };
-  return { setup: { ...setup, contractTypes: [...setup.contractTypes, ct], calendars: { ...setup.calendars, [id]: { days } } } };
+  // the questions a school with no calendar file answers up front: the contract's first and last day, its work days, hours, pay calendar
+  const first = o.firstDay || weekdays[0] || '', last = o.lastDay || weekdays[weekdays.length - 1] || '';
+  if (first && last && first > last) return { setup, error: 'The first day is after the last day.' };
+  const inWindow = weekdays.filter((d) => (!first || d >= first) && (!last || d <= last));
+  const cleanName = String(name).trim();
+  const shut = new Map();
+  if (o.useClosures)
+    for (const c of setup.closures || []) {
+      const mine = !c.group || [cleanName, id].some((x) => x.toLowerCase() === String(c.group).trim().toLowerCase());
+      if (mine) shut.set(c.date, c.note || 'closure');
+    }
+  const days = inWindow.map((date) => (shut.has(date) ? { date, kind: 'closed', note: shut.get(date) } : { date, kind: 'instructional' }));
+  const ct = { id, name: cleanName, declaredDays: o.declaredDays ?? null, firstDay: first, lastDay: last, payCalendar: o.payCalendar || '', hoursPerDay: o.hoursPerDay ?? null, employeeGroup: '' };
+  const next = { ...setup, contractTypes: [...setup.contractTypes, ct], calendars: { ...setup.calendars, [id]: { days } } };
+  return { setup: autoPayCalendars(next), workDays: calendarTotal({ days }), closedFromList: days.filter((d) => d.kind === 'closed').length };
 }
 
 // Marks every weekday from `from` to `to` (inclusive) with a kind and a note; a single date when `to` is empty.

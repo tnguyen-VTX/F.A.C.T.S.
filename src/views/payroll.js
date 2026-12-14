@@ -29,7 +29,7 @@ export function pay() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pay || UI.pay.key !== key) {
     const saved = loadSetup(storage, PF.active, fyKey());
-    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, posNew: { title: '', contractTypeId: '' }, posBulk: '', posMsg: '', reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', tplMsg: '' };
+    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, posNew: { title: '', contractTypeId: '' }, posBulk: '', posMsg: '', reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', newOpts: { declaredDays: '', firstDay: '', lastDay: '', hoursPerDay: '', payCalendar: '', useClosures: true }, tplMsg: '' };
   }
   return UI.pay;
 }
@@ -111,10 +111,19 @@ function calendarsHTML(p) {
     <label>Why<input type="text" data-in="payMark" data-k="note" value="${esc(mk.note)}" placeholder="Memorial Day" size="18"></label>
     <button class="btn" data-act="payMarkGo"${mk.type && mk.date ? '' : ' disabled'}>Mark ${mk.to ? 'these days' : 'the day'}</button></div>`
     : '';
+  const no = p.newOpts || {};
   const manual = `<h3>No calendar file? Make it by hand</h3>
   <p class="muted">Two ways. <b>Template:</b> download a blank calendar, mark each day as Instructional, Non-instructional, Admin or Closed (holidays, breaks, school closed days), then open it here. <b>On this screen:</b> add a contract type (every weekday starts as an instructional day), then mark date ranges below.</p>
   <div class="toolbar"><button class="btn" data-act="payTplDownload">Download the blank calendar template</button> <label class="btn">Open a filled-in template…<input type="file" accept=".xlsx,.xlsm" data-in="payTplFile" hidden></label></div>
-  <div class="filters"><label>New contract type<input type="text" data-in="payNewType" value="${esc(p.newType)}" placeholder="Teachers" size="18"></label><button class="btn" data-act="payNewType">Add it with every weekday as instructional</button></div>
+  <div class="filters"><label>New contract type<input type="text" data-in="payNewType" value="${esc(p.newType)}" placeholder="Teachers" size="18"></label>
+    <label>Contract days<input type="number" min="1" style="width:5em" data-in="payNewOpt" data-k="declaredDays" value="${esc(no.declaredDays)}"></label>
+    <label>First day<input type="date" data-in="payNewOpt" data-k="firstDay" value="${esc(no.firstDay)}"></label>
+    <label>Last day<input type="date" data-in="payNewOpt" data-k="lastDay" value="${esc(no.lastDay)}"></label>
+    <label>Hours/day<input type="number" min="0" step="0.25" style="width:5em" data-in="payNewOpt" data-k="hoursPerDay" value="${esc(no.hoursPerDay)}"></label>
+    <label>Pay calendar<select data-in="payNewOpt" data-k="payCalendar"><option value="">Choose…</option>${payCalendarNames(s).map((n) => `<option${no.payCalendar === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <label class="chk"><input type="checkbox" data-in="payNewOpt" data-k="useClosures"${no.useClosures ? ' checked' : ''}> Start with the school's closure list closed (${(s.closures || []).length} dates)</label>
+    <button class="btn" data-act="payNewType">Add it: every other weekday starts as instructional</button></div>
+  <p class="muted">Calendars and positions can have different numbers of work days, so say how many this type has (the contract days) and its first and last day. Then mark the rest of the days it does not work (breaks, closed days, non-instructional days) below until the work days in the table equal the contract days. Leave the contract days empty only if you do not know them yet.</p>
   ${p.tplMsg ? `<p class="${/could not|no calendar|nothing/i.test(p.tplMsg) ? 'warn' : 'muted'}">${esc(p.tplMsg)}</p>` : ''}`;
   return `<section class="panel"><h2>Work calendars</h2>
   <div class="toolbar"><label class="btn">Choose the work calendar workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payCalFile" hidden></label> <span class="muted">One tab per contract type. Read in this browser; nothing is uploaded.</span></div>
@@ -283,12 +292,17 @@ export const PAY_ACT = {
   },
   payNewType: () => {
     const p = pay();
-    const r = newManualType(p.setup, p.newType, weekdaysOfYear(fyKey()));
+    const no = p.newOpts || {};
+    const num = (v) => (v === '' || v == null ? null : Number(v));
+    const r = newManualType(p.setup, p.newType, weekdaysOfYear(fyKey()), { declaredDays: num(no.declaredDays), firstDay: no.firstDay, lastDay: no.lastDay, hoursPerDay: num(no.hoursPerDay), payCalendar: no.payCalendar, useClosures: !!no.useClosures });
     if (r.error) p.tplMsg = r.error;
     else {
       p.setup = withClosures(r.setup);
-      p.tplMsg = `Added "${p.newType.trim()}" with every weekday of ${fyKey()} as an instructional day. Mark the closed days and non-instructional days below, then set its contract days.`;
+      const want = num(no.declaredDays);
+      const left = want == null ? '' : r.workDays === want ? ' That matches the contract days.' : r.workDays > want ? ` The type says ${want}, so mark ${r.workDays - want} more day(s) as closed or not a work day below.` : ` The type says ${want}, so ${want - r.workDays} day(s) too many are closed; mark some as work days.`;
+      p.tplMsg = `Added "${p.newType.trim()}" with ${r.workDays} work days${r.closedFromList ? ` (${r.closedFromList} closed from the school's closure list)` : ''}.${left}${want == null ? ' Set its contract days in the table.' : ''}`;
       p.newType = '';
+      p.newOpts = { ...no, declaredDays: '' };
     }
     refresh();
   },
@@ -368,6 +382,10 @@ export const PAY_IN = {
   payMark: (t) => {
     pay().mark[t.dataset.k] = t.value;
     if (t.dataset.k !== 'note') viewPayroll();
+  },
+  payNewOpt: (t) => {
+    const p = pay();
+    p.newOpts = { ...(p.newOpts || {}), [t.dataset.k]: t.type === 'checkbox' ? t.checked : t.value };
   },
   payNewType: (t) => {
     pay().newType = t.value;

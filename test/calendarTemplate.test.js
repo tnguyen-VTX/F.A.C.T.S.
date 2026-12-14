@@ -74,3 +74,22 @@ describe('building a calendar by hand on the screen', () => {
     expect(r.count).toBe(0);
   });
 });
+
+describe('manual contract type questions', () => {
+  it('keeps only the window, closes the closure list, and carries days, hours and pay calendar', () => {
+    const days = weekdaysOfYear('FY2027');
+    let base = newPayrollSetup('x', 'FY2027');
+    base = { ...base, closures: [{ date: '2026-09-07', note: 'Labor Day' }, { date: '2026-11-26', note: 'Thanksgiving' }, { date: '2026-10-12', note: 'PD', group: 'Admins' }] };
+    const r = newManualType(base, 'Teachers', days, { declaredDays: 190, firstDay: '2026-08-10', lastDay: '2027-05-28', hoursPerDay: 7.5, payCalendar: 'T', useClosures: true });
+    const ct = r.setup.contractTypes[0];
+    expect([ct.declaredDays, ct.firstDay, ct.lastDay, ct.hoursPerDay]).toEqual([190, '2026-08-10', '2027-05-28', 7.5]);
+    const cal = r.setup.calendars.teachers.days;
+    expect(cal[0].date).toBe('2026-08-10');
+    expect(cal.at(-1).date).toBe('2027-05-28');
+    expect(r.closedFromList).toBe(2); // the Admins-only closure is not this type's
+    expect(r.workDays).toBe(cal.length - 2);
+    expect(newManualType(base, 'X', days, { firstDay: '2027-01-01', lastDay: '2026-08-01' }).error).toMatch(/first day/);
+    // no options: every weekday, as before
+    expect(newManualType(base, 'All', days).workDays).toBe(days.length);
+  });
+});
