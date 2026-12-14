@@ -83,7 +83,7 @@ function calendarsHTML(p) {
     <div class="toolbar"><button class="btn" data-act="payApplyCals"${unconfirmed(p) ? ' disabled title="Confirm every color first"' : ''}>Build the work calendars from this file</button>${unconfirmed(p) ? ' <span class="muted">Confirm every color first.</span>' : ''}</div>`
     : '';
   const types = s.contractTypes.length
-    ? `<h3>Contract types</h3><div class="scroll"><table class="t"><thead><tr><th>Name</th><th>Contract days (declared)</th><th>Work days in calendar</th><th>First day</th><th>Last day</th><th>Pay calendar</th><th>Hours/day</th><th></th></tr></thead><tbody>${s.contractTypes
+    ? `<h3>Contract types</h3><div class="scroll"><table class="t"><thead><tr><th>Name</th><th>Contract days (declared)</th><th>Work days in calendar</th><th>Admin days count</th><th>First day</th><th>Last day</th><th>Pay calendar</th><th>Hours/day</th><th></th></tr></thead><tbody>${s.contractTypes
         .map((c) => {
           const total = calendarTotal(s.calendars[c.id]);
           const pays = payCalendarNames(s);
@@ -91,6 +91,7 @@ function calendarsHTML(p) {
           return `<tr><td><input type="text" data-in="payCt" data-id="${esc(c.id)}" data-k="name" value="${esc(c.name)}" size="18"></td>
           <td><input type="number" min="1" data-in="payCt" data-id="${esc(c.id)}" data-k="declaredDays" value="${c.declaredDays ?? ''}" style="width:5em"></td>
           <td class="num${bad ? ' bad' : ''}">${total}${bad ? ' ≠' : ''}</td>
+          <td>${s.calendars[c.id]?.days.some((d) => d.kind === 'admin' || d.adminOnly) ? `<input type="checkbox" data-in="payCt" data-id="${esc(c.id)}" data-k="adminDays"${c.adminDays !== false ? ' checked' : ''} title="Administrative contract days are work days for this contract type">` : '<span class="muted">none</span>'}</td>
           <td><input type="date" data-in="payCt" data-id="${esc(c.id)}" data-k="firstDay" value="${esc(c.firstDay)}"></td>
           <td><input type="date" data-in="payCt" data-id="${esc(c.id)}" data-k="lastDay" value="${esc(c.lastDay)}"></td>
           <td><select data-in="payCt" data-id="${esc(c.id)}" data-k="payCalendar"><option value="">Choose…</option>${pays.map((n) => `<option${c.payCalendar === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></td>
@@ -356,12 +357,12 @@ export const PAY_IN = {
   payCt: (t) => {
     const p = pay();
     const k = t.dataset.k;
-    const v = k === 'declaredDays' || k === 'hoursPerDay' ? (t.value === '' ? null : Number(t.value)) : t.value;
+    const v = k === 'adminDays' ? t.checked : k === 'declaredDays' || k === 'hoursPerDay' ? (t.value === '' ? null : Number(t.value)) : t.value;
     p.setup = setContractType(p.setup, t.dataset.id, { [k]: v });
     persist();
     const c = $('#paychecks');
     if (c) c.innerHTML = checksHTML(p);
-    if (k === 'declaredDays' || k === 'payCalendar') viewPayroll();
+    if (k === 'declaredDays' || k === 'payCalendar' || k === 'adminDays') viewPayroll();
   },
   payMark: (t) => {
     pay().mark[t.dataset.k] = t.value;

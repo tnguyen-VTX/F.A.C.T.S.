@@ -59,6 +59,13 @@ export function daysFromName(name) {
   return m ? Number(m[1]) : null;
 }
 
+// Administrative contract days count as work days only for contract types that include them (e.g. the 218-day administrator
+// contract, not the 198-day teacher contract). A type that leaves them out keeps them on its calendar as closed days marked
+// adminOnly, so the setting can be turned back on; they are never counted as school closures.
+export function setAdminDays(cal, on) {
+  return { ...cal, days: cal.days.map((d) => (on && d.adminOnly ? { date: d.date, kind: 'admin', ...(d.note ? { note: d.note } : {}) } : !on && d.kind === 'admin' ? { ...d, kind: 'closed', adminOnly: true } : d)) };
+}
+const hasAdmin = (cal) => cal.days.some((d) => d.kind === 'admin' || d.adminOnly);
 const workDates = (cal) => cal.days.filter((d) => WORK_KINDS.includes(d.kind)).map((d) => d.date);
 
 // Adds or refreshes one contract type from a calendar tab. Existing choices (pay calendar, hours, declared days) are kept;
@@ -67,19 +74,26 @@ export function applyCalendarTab(setup, { sheet, read }, colorMap, over = {}) {
   const { calendar, problems } = buildCalendar(read, colorMap);
   const id = over.id || slug(sheet);
   const old = setup.contractTypes.find((c) => c.id === id);
-  const work = workDates(calendar).sort();
+  // proposal: leave the administrative days out when that is what makes the count equal the declared days
+  const declared = old?.declaredDays ?? over.declaredDays ?? daysFromName(sheet);
+  const withAdmin = calendarTotal(calendar);
+  const noAdmin = calendarTotal(setAdminDays(calendar, false));
+  const adminDays = !hasAdmin(calendar) ? true : old?.adminDays ?? over.adminDays ?? !(declared != null && withAdmin !== declared && noAdmin === declared);
+  const effective = setAdminDays(calendar, adminDays);
+  const work = workDates(effective).sort();
   const ct = {
     id, name: old?.name || over.name || sheet,
     declaredDays: old?.declaredDays ?? over.declaredDays ?? daysFromName(sheet),
     firstDay: old?.firstDay || work[0] || '', lastDay: old?.lastDay || work[work.length - 1] || '',
     payCalendar: old?.payCalendar || over.payCalendar || '', hoursPerDay: old?.hoursPerDay ?? over.hoursPerDay ?? null, employeeGroup: old?.employeeGroup || over.employeeGroup || '',
+    adminDays,
   };
   const next = {
     ...setup,
     contractTypes: old ? setup.contractTypes.map((c) => (c.id === id ? ct : c)) : [...setup.contractTypes, ct],
-    calendars: { ...setup.calendars, [id]: calendar },
+    calendars: { ...setup.calendars, [id]: effective },
   };
-  return { setup: autoPayCalendars(next), problems, check: monthCheck(calendar, read.typed), total: calendarTotal(calendar) };
+  return { setup: autoPayCalendars(next), problems, check: monthCheck(calendar, read.typed), total: calendarTotal(effective) };
 }
 
 // Closures: every date every calendar marks closed, plus the pay schedule's holiday list. The school's own closure list is the
@@ -92,7 +106,7 @@ export function closureList(setup) {
   // a day closed on only some calendars is not a school closure (e.g. before a group's contract starts); it is just not a work day for that group
   const cals = Object.values(setup.calendars);
   const closedIn = new Map();
-  for (const cal of cals) for (const d of cal.days) if (d.kind === 'closed') closedIn.set(d.date, [(closedIn.get(d.date) || [0, ''])[0] + 1, (closedIn.get(d.date) || [0, ''])[1] || d.note || '']);
+  for (const cal of cals) for (const d of cal.days) if (d.kind === 'closed' && !d.adminOnly) closedIn.set(d.date, [(closedIn.get(d.date) || [0, ''])[0] + 1, (closedIn.get(d.date) || [0, ''])[1] || d.note || '']);
   for (const [date, [n, note]] of closedIn) if (!seen.has(date) && n === cals.length) seen.set(date, note);
   const all = [...[...seen].map(([date, note]) => ({ date, note })), ...grouped.map((g) => ({ date: g.date, note: g.note, group: g.group }))];
   return all.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.group || '') < (b.group || '') ? -1 : 1));
@@ -128,6 +142,7 @@ export function applyPaySchedule(setup, schedule) {
 }
 
 export function setContractType(setup, id, patch) {
+  if ('adminDays' in patch && setup.calendars[id]) setup = { ...setup, calendars: { ...setup.calendars, [id]: setAdminDays(setup.calendars[id], !!patch.adminDays) } };
   return { ...setup, contractTypes: setup.contractTypes.map((c) => (c.id === id ? { ...c, ...patch } : c)) };
 }
 export function removeContractType(setup, id) {
