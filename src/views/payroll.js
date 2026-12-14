@@ -8,7 +8,7 @@ import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
 import { FILLER_FIELDS, STIPEND_FIELDS, buildFillerTemplate, suggestColumns } from '../lib/contractFiller.js';
 import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
-import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, setPositions, withClosures } from '../lib/payrollSetupBuild.js';
+import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, setHolidayPayOnly, setPositions, withClosures } from '../lib/payrollSetupBuild.js';
 import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
@@ -135,6 +135,7 @@ function scheduleHTML(p) {
     <div class="filters"><label>Balloon pay date<input type="date" data-in="payBalloon" value="${esc(ps.balloonPayDate)}"></label><span class="muted">The one pay date the summer installments share. Choose it yourself if the file has more than one.</span></div>
     <div class="filters"><label class="chk"><input type="checkbox" data-in="payRound"${p.setup.rules?.roundDailyRate ? ' checked' : ''}> Round the daily rate to cents before multiplying by the days</label><span class="muted">Some schools' workbooks do (daily rate = salary / contract days, rounded to the cent); RGS's does not. It changes the prorated dollars.</span></div>
     <div class="filters"><label>Periods per pay calendar<input type="number" min="0" step="1" style="width:5em" data-in="payRule" data-k="periodsPerYear" value="${esc(ps.rule?.periodsPerYear ?? '')}"></label><label>Pay days of the month<input type="text" style="width:8em" data-in="payRule" data-k="payDays" placeholder="10, 25" value="${esc((ps.rule?.payDays || []).join(', '))}"></label><span class="muted">Optional check for this school (RGS: 24 periods, paid on the 10th and 25th, the business day before when that is a weekend or holiday). A pay date that differs is a warning, not a stop. Leave empty for a school with another schedule.</span></div>
+    <details><summary>Holidays (${ps.holidays.length}): which ones close the school</summary><div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday</th><th>School is open</th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''}</td><td><input type="checkbox" data-in="payHolOpen" data-date="${esc(h.date)}"${h.payOnly ? ' checked' : ''}></td></tr>`).join('')}</tbody></table></div><p class="muted">Every holiday moves a pay date to the business day before. Check "School is open" for a day that is only a payroll or bank holiday: employees work it, so it is not a school closure.</p></details>
     <div class="filters"><label>Exception pay dates<input type="text" style="width:26em" data-in="payRule" data-k="exceptions" placeholder="2026-12-18 winter break, 2027-03-26 spring break" value="${esc((ps.rule?.exceptions || []).map((e) => e.date + (e.note ? ' ' + e.note : '')).join(', '))}"></label><span class="muted">Pay dates that are right even though they break the rule, such as the last day of school before a break. Type each as year-month-day, then an optional note.</span></div>`
     : '<p class="muted">No pay schedule yet.</p>';
   return `<section class="panel"><h2>Pay schedule</h2>
@@ -425,6 +426,12 @@ export const PAY_IN = {
     p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), roundDailyRate: !!t.checked } };
     persist();
     $('#paychecks').innerHTML = checksHTML(p);
+  },
+  payHolOpen: (t) => {
+    const p = pay();
+    p.setup = setHolidayPayOnly(p.setup, t.dataset.date, t.checked);
+    persist();
+    viewPayroll();
   },
   payRule: (t) => {
     const p = pay();

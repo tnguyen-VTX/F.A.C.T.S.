@@ -102,7 +102,8 @@ export function closureList(setup) {
   const seen = new Map();
   // school-wide holidays first; a closure for one group only ("(Teacher)") keeps its group and is checked against that group's calendars
   const grouped = [];
-  for (const h of setup.paySchedule?.holidays || []) (h.group ? grouped.push(h) : seen.set(h.date, h.note || ''));
+  // a holiday marked payOnly (school is open; the bank or payroll is closed) still moves pay dates but is not a school closure
+  for (const h of setup.paySchedule?.holidays || []) if (!h.payOnly) (h.group ? grouped.push(h) : seen.set(h.date, h.note || ''));
   // a day closed on only some calendars is not a school closure (e.g. before a group's contract starts); it is just not a work day for that group
   const cals = Object.values(setup.calendars);
   const closedIn = new Map();
@@ -110,6 +111,10 @@ export function closureList(setup) {
   for (const [date, [n, note]] of closedIn) if (!seen.has(date) && n === cals.length) seen.set(date, note);
   const all = [...[...seen].map(([date, note]) => ({ date, note })), ...grouped.map((g) => ({ date: g.date, note: g.note, group: g.group }))];
   return all.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.group || '') < (b.group || '') ? -1 : 1));
+}
+// Marks a pay-schedule holiday as pay only (school open) or a school closure again.
+export function setHolidayPayOnly(setup, date, on) {
+  return withClosures({ ...setup, paySchedule: { ...setup.paySchedule, holidays: setup.paySchedule.holidays.map((h) => (h.date === date ? (on ? { ...h, payOnly: true } : { date: h.date, note: h.note, ...(h.group ? { group: h.group } : {}) }) : h)) } });
 }
 export const withClosures = (setup) => ({ ...setup, closures: closureList(setup) });
 
@@ -138,7 +143,7 @@ export function setPositions(setup, positions) {
   return { ...setup, positions: positions.map((p) => ({ title: String(p.title ?? '').trim(), contractTypeId: p.contractTypeId || '' })) };
 }
 export function applyPaySchedule(setup, schedule) {
-  return autoPayCalendars(withClosures({ ...setup, paySchedule: { ...(setup.paySchedule?.rule ? { rule: setup.paySchedule.rule } : {}), balloonPayDate: schedule.balloonPayDate || '', periods: schedule.periods, holidays: schedule.holidays || [] } }));
+  return autoPayCalendars(withClosures({ ...setup, paySchedule: { ...(setup.paySchedule?.rule ? { rule: setup.paySchedule.rule } : {}), balloonPayDate: schedule.balloonPayDate || '', periods: schedule.periods, holidays: (schedule.holidays || []).map((h) => (setup.paySchedule?.holidays || []).some((o) => o.date === h.date && (o.group || '') === (h.group || '') && o.payOnly) ? { ...h, payOnly: true } : h) } }));
 }
 
 export function setContractType(setup, id, patch) {

@@ -124,3 +124,16 @@ describe('closures for one group only', () => {
     expect(expectedPayDates({ payDays: [24] }, s.paySchedule.holidays, 2026).has('2026-11-24')).toBe(true);
   });
 });
+
+import { setHolidayPayOnly as _hol, closureList as _cl } from '../src/lib/payrollSetupBuild.js';
+describe('pay-only holidays', () => {
+  it('stay in the pay schedule but are not school closures', () => {
+    let s = { calendars: {}, paySchedule: { periods: [], holidays: [{ date: '2026-11-11', note: 'Veterans Day' }, { date: '2026-11-26', note: 'Thanksgiving' }] } };
+    expect(_cl(s).map((c) => c.date)).toEqual(['2026-11-11', '2026-11-26']);
+    s = _hol(s, '2026-11-11', true);
+    expect(s.paySchedule.holidays[0].payOnly).toBe(true);
+    expect(s.closures.map((c) => c.date)).toEqual(['2026-11-26']);
+    s = _hol(s, '2026-11-11', false);
+    expect(s.closures.map((c) => c.date)).toEqual(['2026-11-11', '2026-11-26']);
+  });
+});
