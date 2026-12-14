@@ -8,7 +8,7 @@ import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
 import { FILLER_FIELDS, STIPEND_FIELDS, buildFillerTemplate, suggestColumns } from '../lib/contractFiller.js';
 import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
-import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, setHolidayPayOnly, setPositions, withClosures } from '../lib/payrollSetupBuild.js';
+import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, setHolidayPayOnly, setManualPeriods, setPositions, parsePeriodsText, everyNDays, addHoliday, removeHoliday, withClosures } from '../lib/payrollSetupBuild.js';
 import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
@@ -121,6 +121,7 @@ function calendarsHTML(p) {
     <label>Last day<input type="date" data-in="payNewOpt" data-k="lastDay" value="${esc(no.lastDay)}"></label>
     <label>Hours/day<input type="number" min="0" step="0.25" style="width:5em" data-in="payNewOpt" data-k="hoursPerDay" value="${esc(no.hoursPerDay)}"></label>
     <label>Pay calendar<select data-in="payNewOpt" data-k="payCalendar"><option value="">Choose…</option>${payCalendarNames(s).map((n) => `<option${no.payCalendar === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <span class="filters">Works ${[['1','Mon'],['2','Tue'],['3','Wed'],['4','Thu'],['5','Fri']].map(([v, n]) => `<label class="chk"><input type="checkbox" data-in="payNewOpt" data-k="wk${v}"${no['wk' + v] !== false ? ' checked' : ''}> ${n}</label>`).join(' ')}</span>
     <label class="chk"><input type="checkbox" data-in="payNewOpt" data-k="useClosures"${no.useClosures ? ' checked' : ''}> Start with the school's closure list closed (${(s.closures || []).length} dates)</label>
     <button class="btn" data-act="payNewType">Add it: every other weekday starts as instructional</button></div>
   <p class="muted">Calendars and positions can have different numbers of work days, so say how many this type has (the contract days) and its first and last day. Then mark the rest of the days it does not work (breaks, closed days, non-instructional days) below until the work days in the table equal the contract days. Leave the contract days empty only if you do not know them yet.</p>
@@ -147,9 +148,19 @@ function scheduleHTML(p) {
     <details><summary>Holidays (${ps.holidays.length}): which ones close the school</summary><div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday</th><th>School is open</th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''}</td><td><input type="checkbox" data-in="payHolOpen" data-date="${esc(h.date)}"${h.payOnly ? ' checked' : ''}></td></tr>`).join('')}</tbody></table></div><p class="muted">Every holiday moves a pay date to the business day before. Check "School is open" for a day that is only a payroll or bank holiday: employees work it, so it is not a school closure.</p></details>
     <div class="filters"><label>Exception pay dates<input type="text" style="width:26em" data-in="payRule" data-k="exceptions" placeholder="2026-12-18 winter break, 2027-03-26 spring break" value="${esc((ps.rule?.exceptions || []).map((e) => e.date + (e.note ? ' ' + e.note : '')).join(', '))}"></label><span class="muted">Pay dates that are right even though they break the rule, such as the last day of school before a break. Type each as year-month-day, then an optional note.</span></div>`
     : '<p class="muted">No pay schedule yet.</p>';
+  const m = p.man || {};
+  const hand = `<details${ps.periods.length ? '' : ' open'}><summary>No pay schedule file? Enter it by hand</summary>
+  <p class="muted">Pay calendars are the groups of employees paid on the same dates (RGS has one per work calendar; other schools may have "Teachers" and "Admin", or one for everyone). Name them, then give the periods either by pasting them or by an even length. Entering periods again replaces the current ones; the holidays, pay rule and balloon date stay.</p>
+  <div class="filters"><label>Pay calendar name(s), separated by commas<input type="text" size="30" data-in="payMan" data-k="cals" placeholder="Teachers, Admin" value="${esc(m.cals || '')}"></label></div>
+  <div class="filters"><label>Paste one period per line: period start, period end, pay date (a line with only a pay date is a summer row)<textarea rows="5" cols="52" data-in="payMan" data-k="paste" placeholder="2026-07-01, 2026-07-15, 2026-07-24">${esc(m.paste || '')}</textarea></label><button class="btn" data-act="payManPaste">Use these periods</button></div>
+  <div class="filters"><b>Or evenly spaced:</b> <label>Days per period<input type="number" min="1" style="width:5em" data-in="payMan" data-k="n" value="${esc(m.n ?? '14')}"></label><label>First period starts<input type="date" data-in="payMan" data-k="first" value="${esc(m.first || '')}"></label><label>First pay date<input type="date" data-in="payMan" data-k="pay" value="${esc(m.pay || '')}"></label><label>Periods<input type="number" min="1" style="width:5em" data-in="payMan" data-k="count" value="${esc(m.count ?? '26')}"></label><button class="btn" data-act="payManEvery">Build the periods</button></div>
+  ${p.manMsg ? `<p class="${/could not|give|line \d|no /i.test(p.manMsg) ? 'warn' : 'muted'}">${esc(p.manMsg)}</p>` : ''}</details>
+  <details><summary>Add a holiday or closure (${ps.holidays.length} on the list)</summary>
+  <div class="filters"><label>Date<input type="date" data-in="payMan" data-k="holDate" value="${esc(m.holDate || '')}"></label><label>Name<input type="text" size="18" data-in="payMan" data-k="holNote" value="${esc(m.holNote || '')}" placeholder="Winter break"></label><label>Only for (optional group)<input type="text" size="12" data-in="payMan" data-k="holGroup" value="${esc(m.holGroup || '')}" placeholder="Teacher"></label><button class="btn" data-act="payHolAdd"${m.holDate ? '' : ' disabled'}>Add it</button></div>
+  ${ps.holidays.length ? `<p class="muted">${ps.holidays.map((h) => `${esc(h.date)} ${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''} <button class="btn" data-act="payHolDel" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}">Remove</button>`).join(' · ')}</p>` : ''}</details>`;
   return `<section class="panel"><h2>Pay schedule</h2>
   <div class="toolbar"><label class="btn">Choose the pay schedule workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payPayFile" hidden></label> <span class="muted">One tab per year, named like "FY27 Pay Schedule".</span></div>
-  ${p.schedMsg ? `<p class="${/no pay schedule tab/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}</section>`;
+  ${p.schedMsg ? `<p class="${/no pay schedule tab/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}${hand}</section>`;
 }
 
 // Positions: which contract type (work calendar, pay calendar, hours) each position the school hires has.
@@ -290,11 +301,29 @@ export const PAY_ACT = {
     p.posBulk = '';
     refresh();
   },
+  payManPaste: () => manPeriods(parsePeriodsText(pay().man?.paste)),
+  payManEvery: () => {
+    const m = pay().man || {};
+    manPeriods(everyNDays(m.n ?? 14, m.first, m.pay, m.count ?? 26));
+  },
+  payHolAdd: () => {
+    const p = pay(), m = p.man || {};
+    p.setup = addHoliday(p.setup, m.holDate, m.holNote || '', m.holGroup || '');
+    p.man = { ...m, holDate: '', holNote: '' };
+    persist();
+    viewPayroll();
+  },
+  payHolDel: (t) => {
+    const p = pay();
+    p.setup = removeHoliday(p.setup, t.dataset.date, t.dataset.group || '');
+    persist();
+    viewPayroll();
+  },
   payNewType: () => {
     const p = pay();
     const no = p.newOpts || {};
     const num = (v) => (v === '' || v == null ? null : Number(v));
-    const r = newManualType(p.setup, p.newType, weekdaysOfYear(fyKey()), { declaredDays: num(no.declaredDays), firstDay: no.firstDay, lastDay: no.lastDay, hoursPerDay: num(no.hoursPerDay), payCalendar: no.payCalendar, useClosures: !!no.useClosures });
+    const r = newManualType(p.setup, p.newType, weekdaysOfYear(fyKey()), { declaredDays: num(no.declaredDays), firstDay: no.firstDay, lastDay: no.lastDay, hoursPerDay: num(no.hoursPerDay), payCalendar: no.payCalendar, useClosures: !!no.useClosures, workWeek: [1, 2, 3, 4, 5].filter((v) => no['wk' + v] !== false) });
     if (r.error) p.tplMsg = r.error;
     else {
       p.setup = withClosures(r.setup);
@@ -338,6 +367,19 @@ export const PAY_ACT = {
   },
 };
 
+function manPeriods(r) {
+  const p = pay();
+  const names = String(p.man?.cals || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!names.length) p.manMsg = 'Give at least one pay calendar name first.';
+  else if (r.problems.length) p.manMsg = r.problems.slice(0, 4).map((x) => x.text).join(' ');
+  else if (!r.periods.length) p.manMsg = 'No periods were found.';
+  else {
+    p.setup = setManualPeriods(p.setup, names, r.periods);
+    p.manMsg = `Using ${r.periods.length} period(s) for ${names.join(', ')}.`;
+    persist();
+  }
+  viewPayroll();
+}
 export const PAY_IN = {
   payCalFile: async (t) => {
     const p = pay();
@@ -382,6 +424,11 @@ export const PAY_IN = {
   payMark: (t) => {
     pay().mark[t.dataset.k] = t.value;
     if (t.dataset.k !== 'note') viewPayroll();
+  },
+  payMan: (t) => {
+    const p = pay();
+    p.man = { ...(p.man || {}), [t.dataset.k]: t.value };
+    if (t.dataset.k === 'holDate') viewPayroll(); // enables the Add button
   },
   payNewOpt: (t) => {
     const p = pay();

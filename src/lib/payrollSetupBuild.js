@@ -3,6 +3,7 @@
 // until they are set on the setup. Everything that varies by school is in the setup, never in code.
 import { suggestMapping, buildCalendar, monthCheck } from './calendarFile.js';
 import { WORK_KINDS, calendarTotal } from './prorate.js';
+import { dateOf } from './contractFiller.js';
 
 const hexDist = (a, b) => {
   const n = (h, i) => parseInt(h.slice(i, i + 2), 16);
@@ -183,7 +184,9 @@ export function newManualType(setup, name, weekdays, o = {}) {
   // the questions a school with no calendar file answers up front: the contract's first and last day, its work days, hours, pay calendar
   const first = o.firstDay || weekdays[0] || '', last = o.lastDay || weekdays[weekdays.length - 1] || '';
   if (first && last && first > last) return { setup, error: 'The first day is after the last day.' };
-  const inWindow = weekdays.filter((d) => (!first || d >= first) && (!last || d <= last));
+  // the days of the week this contract works (0 = Sunday ... 6 = Saturday); a four-day school leaves Friday out. Default Monday to Friday.
+  const dows = Array.isArray(o.workWeek) && o.workWeek.length ? o.workWeek.map(Number) : [1, 2, 3, 4, 5];
+  const inWindow = weekdays.filter((d) => (!first || d >= first) && (!last || d <= last) && dows.includes(new Date(d + 'T00:00:00Z').getUTCDay()));
   const cleanName = String(name).trim();
   const shut = new Map();
   if (o.useClosures)
@@ -215,4 +218,57 @@ export function markRange(setup, typeId, from, to, kind, note = '') {
   }
   const days = [...map.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
   return { setup: { ...setup, calendars: { ...setup.calendars, [typeId]: { days } } }, count };
+}
+
+// ---- Pay schedule by hand (a school with no pay schedule file) ----------------------------------------------------------
+// Pasted rows, one pay period per line: "from, thru, pay date" (tab, comma or semicolon between; dates as 2026-07-10 or 7/10/2026).
+// A line with a single date is an undated summer row paid on that date. A fourth column is the benefit month. Returns { periods, problems }.
+export function parsePeriodsText(text) {
+  const periods = [], problems = [];
+  String(text ?? '').split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    const cells = line.split(/[\t;,]/).map((x) => x.trim());
+    const dates = cells.slice(0, 3).map((c) => (c ? dateOf(c) : ''));
+    const benefit = cells[3] || '';
+    if (cells.slice(0, 3).some((c, k) => c && !dates[k])) return problems.push({ line: i + 1, text: `Line ${i + 1}: a date could not be read ("${line.trim()}").` });
+    const real = dates.filter(Boolean);
+    if (real.length === 1) return periods.push({ from: '', thru: '', payDate: real[0], benefitMonth: benefit });
+    if (real.length !== 3) return problems.push({ line: i + 1, text: `Line ${i + 1}: give the period start, period end and pay date (or only a pay date for a summer row).` });
+    if (dates[0] > dates[1]) return problems.push({ line: i + 1, text: `Line ${i + 1}: the period starts after it ends.` });
+    periods.push({ from: dates[0], thru: dates[1], payDate: dates[2], benefitMonth: benefit });
+  });
+  return { periods, problems };
+}
+
+// Periods of a fixed length (7 = weekly, 14 = every two weeks): the first starts on `firstStart`, its pay date is `firstPay`, and each
+// next period and pay date follow `days` later. Pay dates that land on a holiday or weekend are the school's to correct in the list.
+export function everyNDays(days, firstStart, firstPay, count) {
+  const n = Number(days), c = Number(count);
+  if (!(n >= 1) || !(c >= 1) || !firstStart || !firstPay) return { periods: [], problems: [{ text: 'Give the length in days, the first period start, the first pay date and how many periods.' }] };
+  const add = (iso, k) => new Date(Date.parse(iso + 'T00:00:00Z') + k * 86400000).toISOString().slice(0, 10);
+  return { periods: Array.from({ length: c }, (_, i) => ({ from: add(firstStart, i * n), thru: add(firstStart, i * n + n - 1), payDate: add(firstPay, i * n), benefitMonth: '' })), problems: [] };
+}
+
+// Replaces the pay periods with `periods`, once for each pay calendar name. The pay rule, the holidays and the balloon date stay.
+export function setManualPeriods(setup, calendarNames, periods) {
+  const names = (calendarNames || []).map((x) => String(x).trim()).filter(Boolean);
+  const rows = [...periods].sort((a, b) => ((a.from || '9999') + a.payDate < (b.from || '9999') + b.payDate ? -1 : 1)).map((p, i) => ({ no: p.from ? i + 1 : null, ...p, calendars: names }));
+  const dated = rows.filter((r) => r.from);
+  dated.forEach((r, i) => { r.no = i + 1; });
+  const pays = [...new Set(rows.filter((r) => !r.from).map((r) => r.payDate))];
+  const ps = setup.paySchedule || {};
+  const next = { ...setup, paySchedule: { ...ps, balloonPayDate: pays.length === 1 ? pays[0] : ps.balloonPayDate || '', periods: rows, holidays: ps.holidays || [] } };
+  return autoPayCalendars(withClosures(next));
+}
+
+export function addHoliday(setup, date, note = '', group = '') {
+  if (!date) return setup;
+  const ps = setup.paySchedule || { periods: [], holidays: [] };
+  if ((ps.holidays || []).some((h) => h.date === date && (h.group || '') === (group || ''))) return setup;
+  const holidays = [...(ps.holidays || []), { date, note: note.trim(), ...(group.trim() ? { group: group.trim() } : {}) }].sort((a, b) => (a.date < b.date ? -1 : 1));
+  return withClosures({ ...setup, paySchedule: { ...ps, holidays } });
+}
+export function removeHoliday(setup, date, group = '') {
+  const ps = setup.paySchedule;
+  return withClosures({ ...setup, paySchedule: { ...ps, holidays: ps.holidays.filter((h) => !(h.date === date && (h.group || '') === (group || ''))) } });
 }

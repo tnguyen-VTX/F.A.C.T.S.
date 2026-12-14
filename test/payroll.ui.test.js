@@ -114,3 +114,18 @@ describe('blank fillers', () => {
     expect($('button[data-act="payFillBlank"][data-kind="stipend"]')).not.toBeNull();
   });
 });
+
+describe('pay schedule by hand (no pay schedule file)', () => {
+  it('takes pasted periods for named pay calendars, then a holiday', () => {
+    input($('input[data-in="payMan"][data-k="cals"]'), 'Staff');
+    input($('textarea[data-in="payMan"][data-k="paste"]'), '2026-07-01, 2026-07-15, 2026-07-24\n2026-07-16, 2026-07-31, 2026-08-07');
+    click($('button[data-act="payManPaste"]'));
+    expect($('#main').textContent).toMatch(/Using 2 period\(s\) for Staff/);
+    expect($('#main').textContent).toMatch(/pay calendars: Staff/);
+    input($('input[data-in="payMan"][data-k="holDate"]'), '2026-12-21');
+    click($('button[data-act="payHolAdd"]'));
+    expect($('#main').textContent).toMatch(/2026-12-21/);
+    click($('button[data-act="payManEvery"]'));
+    expect($('#main').textContent).toMatch(/Give the length in days/);
+  });
+});

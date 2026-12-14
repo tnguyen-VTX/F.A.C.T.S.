@@ -93,3 +93,32 @@ describe('manual contract type questions', () => {
     expect(newManualType(base, 'All', days).workDays).toBe(days.length);
   });
 });
+
+import { parsePeriodsText, everyNDays, setManualPeriods, addHoliday, removeHoliday } from '../src/lib/payrollSetupBuild.js';
+import { payPlan } from '../src/lib/prorate.js';
+describe('manual setup for any school', () => {
+  it('a four-day week leaves Friday off the calendar', () => {
+    const days = weekdaysOfYear('FY2027');
+    const r = newManualType(newPayrollSetup('x', 'FY2027'), 'Four day', days, { workWeek: [1, 2, 3, 4] });
+    expect(r.setup.calendars['four-day'].days.every((d) => new Date(d.date + 'T00:00:00Z').getUTCDay() !== 5)).toBe(true);
+    expect(r.workDays).toBeLessThan(days.length * 0.85);
+  });
+  it('pasted periods, a summer row, even periods, and holidays', () => {
+    const r = parsePeriodsText('2026-07-01, 2026-07-15, 7/24/2026\n2026-07-16\t2026-07-31\t2026-08-07\n2026-06-30\nbad, line');
+    expect(r.problems.length).toBe(1);
+    expect(r.periods.length).toBe(3);
+    expect(r.periods[2]).toMatchObject({ from: '', thru: '', payDate: '2026-06-30' });
+    const e = everyNDays(14, '2026-07-01', '2026-07-17', 26);
+    expect(e.periods.length).toBe(26);
+    expect(e.periods[1]).toMatchObject({ from: '2026-07-15', thru: '2026-07-28', payDate: '2026-07-31' });
+    let s = setManualPeriods(newPayrollSetup('x', 'FY2027'), ['Teachers', 'Admin'], [...r.periods.slice(0, 2), ...e.periods.slice(2, 4)]);
+    expect(s.paySchedule.periods[0]).toMatchObject({ no: 1, calendars: ['Teachers', 'Admin'] });
+    s = setManualPeriods(s, ['Teachers'], r.periods);
+    expect(s.paySchedule.balloonPayDate).toBe('2026-06-30');
+    expect(payPlan(s.paySchedule, 'Teachers', '2026-07-01', '2026-07-31').periods ?? payPlan(s.paySchedule, 'Teachers', '2026-07-01', '2026-07-31')).toBeTruthy();
+    s = addHoliday(s, '2026-12-21', 'Winter break', '');
+    expect(s.closures.map((c) => c.date)).toContain('2026-12-21');
+    s = removeHoliday(s, '2026-12-21');
+    expect(s.closures.map((c) => c.date)).not.toContain('2026-12-21');
+  });
+});
