@@ -50,3 +50,24 @@ describe('positions', () => {
     expect($('select[data-k="contractTypeId"]').value).toBe('teachers');
   });
 });
+
+describe('the school profile holds the positions list and the abbreviation', () => {
+  it('typed on Schools, saved, offered on Payroll setup and on the Prorated salary screen; the abbreviation names the printout', async () => {
+    click($('.nav button[data-v="schools"]'));
+    const st = await import('../src/state.js');
+    click($(`[data-act="scEdit"][data-id="${st.PF.active}"]`));
+    expect($('#main').textContent).toContain('School abbreviation');
+    input($('input[data-k="abbrev"]'), 'RGS');
+    input($('textarea[data-in="scPositions"]'), 'Math Teacher\nT9, Art Teacher\nDean of Students');
+    click($('[data-act="scSave"]'));
+    await flush();
+    expect(st.PF.profiles[st.PF.active].positions.map((p) => p.title)).toEqual(['Math Teacher', 'Art Teacher', 'Dean of Students']);
+    expect(st.PF.profiles[st.PF.active].abbrev).toBe('RGS');
+    click($('.nav button[data-v="payroll"]'));
+    click($('[data-act="payPosFromSchool"]'));
+    expect($('#main').textContent).toMatch(/Added 3 position\(s\) from the school's list/);
+    expect(document.querySelectorAll('input[data-in="payPos"][data-k="title"]').length).toBeGreaterThanOrEqual(3);
+    click($('.nav button[data-v="prorated"]'));
+    expect($('#prPositions option[value="Dean of Students"]')).not.toBeNull();
+  });
+});

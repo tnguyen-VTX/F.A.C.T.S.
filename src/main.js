@@ -64,6 +64,7 @@ import { isSalaryObject } from './lib/fte.js';
 import { AWARD_ACT, AWARD_IN } from './views/awardPanel.js';
 import { suggestJustification } from './lib/justify.js';
 import { parseBenefitLines, splitWith } from './lib/profile.js';
+import { mergePositions, parsePositionLines, positionLines, readPositionFile } from './lib/positionReport.js';
 import { viewBudget } from './views/budget.js';
 import { viewImport } from './views/import.js';
 import { viewCap } from './views/capitalOutlay.js';
@@ -715,6 +716,25 @@ const IN = {
     else r.confirmed = t.checked;
     if (k !== 'n') scForm();
     else $('#scerr').innerHTML = scErrors();
+  },
+  scPositions: (t) => {
+    UI.sc.positionsText = t.value;
+    UI.sc.draft.positions = parsePositionLines(t.value);
+    $('#scerr').innerHTML = scErrors();
+  },
+  scPosFile: async (t) => {
+    const f = t.files?.[0];
+    if (!f || !UI.sc) return;
+    try {
+      const r = await readPositionFile(f);
+      const m = mergePositions(UI.sc.draft.positions, r.positions);
+      UI.sc.draft.positions = m.positions;
+      UI.sc.positionsText = positionLines(m.positions);
+      UI.sc.posMsg = r.positions.length ? `Read ${r.positions.length} position(s) from ${f.name}; ${m.added} new.` : r.warnings.join(' ');
+    } catch (e) {
+      UI.sc.posMsg = `No positions could be read from ${f.name}: ${e.message || e}`;
+    }
+    scForm();
   },
   scNames: (t) => {
     UI.sc.draft.reportNames = t.value

@@ -150,7 +150,7 @@ export function calculate(setup, input) {
         res.aptafund = {
           kind: 'newHire',
           addJob: { startDate: start, endDate: end, workDays: res.workDays, salary: fromCents(p.proratedCents), fte: Number(c.fte), hoursPerDay, accounts: allocate(p.proratedCents, lines) },
-          paymentPlan: { name: planName(plan), beginDate: plan.beginDate, numberOfPeriods: plan.periods, lumpSumDate: plan.lumpSumDate, multiplier: plan.multiplier || null },
+          paymentPlan: { name: planName(plan), beginDate: plan.beginDate, numberOfPeriods: plan.periods, lumpSumDate: balloonDateFor(setup, plan, sched), multiplier: plan.multiplier || null },
         };
         if (plan.balloonPeriods > 0 && !plan.lumpSumDate) checks.push(chk('warn', 'no-lump-date', 'No balloon date could be found from the pay schedule; check the setup.'));
       }
@@ -177,6 +177,20 @@ export function calculate(setup, input) {
   return finish(res);
 }
 // AptaFund's three payment schedules. A pay calendar has a balloon only when 2 or more of its periods share the balloon pay date (RGS Director has none).
+// The date AptaFund wants in "Lump Sum/Balloon Date" when a plan has a balloon. It differs by school, so the school's setup says which:
+// 'lastPeriodEnd' (the end of the last regular period; RGS: 5/31), 'balloonPayDate' (the date the balloon is paid), or 'fixed' (a month and
+// day typed in the setup, such as 5/31, in the year the last regular period ends).
+export function balloonDateFor(setup, plan, sched) {
+  if (!(plan?.balloonPeriods > 0)) return null;
+  const rule = setup.rules?.balloonDate || 'lastPeriodEnd';
+  if (rule === 'balloonPayDate') return sched?.balloonPayDate || null;
+  if (rule === 'fixed') {
+    const m = String(setup.rules?.balloonFixed || '').match(/^\s*(\d{1,2})[/-](\d{1,2})\s*$/);
+    const year = (plan.lumpSumDate || sched?.balloonPayDate || '').slice(0, 4);
+    return m && year ? `${year}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null;
+  }
+  return plan.lumpSumDate || null;
+}
 export const planName = (plan) => (plan.periods === 1 ? 'Lump Sum' : plan.balloonPeriods > 0 ? 'Evenly Over N Periods - Balloon' : 'Evenly Over N Periods');
 const counted = (segs) => segs.reduce((a, s) => a + s.workDays, 0);
 function finish(res) {

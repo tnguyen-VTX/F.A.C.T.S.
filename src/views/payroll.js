@@ -151,6 +151,7 @@ function scheduleHTML(p) {
     ? `<p>In use: <b>${ps.periods.length}</b> rows · pay calendars: ${esc(payCalendarNames(p.setup).join(', ') || 'none')} · ${ps.holidays.length} holidays.</p>
     <div class="filters"><label>Balloon pay date<input type="date" data-in="payBalloon" value="${esc(ps.balloonPayDate)}"></label><span class="muted">The one pay date the summer installments share. Choose it yourself if the file has more than one.</span></div>
     <div class="filters"><label class="chk"><input type="checkbox" data-in="payRound"${p.setup.rules?.roundDailyRate ? ' checked' : ''}> Round the daily rate to cents before multiplying by the days</label><span class="muted">Some schools' workbooks do (daily rate = salary / contract days, rounded to the cent); RGS's does not. It changes the prorated dollars.</span></div>
+    <div class="filters"><label>Balloon date AptaFund asks for<select data-in="payBalloonRule"><option value="lastPeriodEnd"${(p.setup.rules?.balloonDate || 'lastPeriodEnd') === 'lastPeriodEnd' ? ' selected' : ''}>End of the last regular pay period</option><option value="balloonPayDate"${p.setup.rules?.balloonDate === 'balloonPayDate' ? ' selected' : ''}>The balloon pay date</option><option value="fixed"${p.setup.rules?.balloonDate === 'fixed' ? ' selected' : ''}>A set month and day</option></select></label>${p.setup.rules?.balloonDate === 'fixed' ? `<label>Month/day<input type="text" size="6" placeholder="5/31" data-in="payBalloonFixed" value="${esc(p.setup.rules?.balloonFixed || '')}"></label>` : ''}<span class="muted">Only for calendars with a balloon. RGS uses the end of the last regular period (5/31); another school may use another date.</span></div>
     <div class="filters"><label>Periods per pay calendar<input type="number" min="0" step="1" style="width:5em" data-in="payRule" data-k="periodsPerYear" value="${esc(ps.rule?.periodsPerYear ?? '')}"></label><label>Pay days of the month<input type="text" style="width:8em" data-in="payRule" data-k="payDays" placeholder="10, 25" value="${esc((ps.rule?.payDays || []).join(', '))}"></label><span class="muted">Optional check for this school (RGS: 24 periods, paid on the 10th and 25th, the business day before when that is a weekend or holiday). A pay date that differs is a warning, not a stop. Leave empty for a school with another schedule.</span></div>
     <details><summary>Holidays (${ps.holidays.length}): which ones close the school</summary><div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday</th><th>School is open</th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''}</td><td><input type="checkbox" data-in="payHolOpen" data-date="${esc(h.date)}"${h.payOnly ? ' checked' : ''}></td></tr>`).join('')}</tbody></table></div><p class="muted">Every holiday moves a pay date to the business day before. Check "School is open" for a day that is only a payroll or bank holiday: employees work it, so it is not a school closure.</p></details>
     <div class="filters"><label>Exception pay dates<input type="text" style="width:26em" data-in="payRule" data-k="exceptions" placeholder="2026-12-18 winter break, 2027-03-26 spring break" value="${esc((ps.rule?.exceptions || []).map((e) => e.date + (e.note ? ' ' + e.note : '')).join(', '))}"></label><span class="muted">Pay dates that are right even though they break the rule, such as the last day of school before a break. Type each as year-month-day, then an optional note.</span></div>`
@@ -171,10 +172,13 @@ function scheduleHTML(p) {
 }
 
 // Positions: which contract type (work calendar, pay calendar, hours) each position the school hires has.
+const normPos = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 function positionsHTML(p) {
   const types = p.setup.contractTypes;
   const pos = p.setup.positions || [];
   const sel = (i, v) => `<select data-in="payPos" data-i="${i}" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${v === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`;
+  const listed = (PF.profiles[PF.active]?.positions || []);
+  const missing = listed.filter((x) => !pos.some((y) => normPos(y.title) === normPos(x.title)));
   const rows = pos.map((x, i) => `<tr><td><input type="text" size="30" data-in="payPos" data-i="${i}" data-k="title" value="${esc(x.title)}"></td><td>${sel(i, x.contractTypeId)}</td><td><button class="btn" data-act="payPosDel" data-i="${i}">Remove</button></td></tr>`).join('');
   return `<section class="panel"><h2>Positions</h2><p class="muted">The positions this school hires, each with its contract type. A contract type carries the work calendar, pay calendar and hours per day. In the calculator, choosing a position picks its contract type; you can still change it for one employee.</p>
   ${types.length ? '' : '<p class="warn">Add the work calendars first: each position points to a contract type.</p>'}
@@ -182,6 +186,7 @@ function positionsHTML(p) {
   <div class="filters"><label>New position<input type="text" size="30" data-in="payPosNew" data-k="title" value="${esc(p.posNew.title)}" placeholder="Special Education Teacher"></label><label>Contract type<select data-in="payPosNew" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${p.posNew.contractTypeId === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><button class="btn" data-act="payPosAdd"${p.posNew.title.trim() ? '' : ' disabled'}>Add position</button></div>
   <details><summary>Paste a list</summary><p class="muted">One position per line: the title, a comma or tab, then the contract type's name (for example <code>Math Teacher, Teacher</code>). A type name that does not match is left blank for you to choose.</p>
   <textarea data-in="payPosBulk" rows="5" cols="60">${esc(p.posBulk)}</textarea><div><button class="btn" data-act="payPosBulkGo"${p.posBulk.trim() ? '' : ' disabled'}>Add these positions</button></div></details>
+  ${listed.length ? `<div class="toolbar"><button class="btn" data-act="payPosFromSchool"${missing.length ? '' : ' disabled'}>Add the school's positions (${missing.length} not here yet)</button> <span class="muted">From the Positions list on the Schools screen. Then choose each one's contract type.</span></div>` : '<p class="muted">The Schools screen can hold the full list of positions (open a Master Position report there).</p>'}
   ${p.posMsg ? `<p class="muted">${esc(p.posMsg)}</p>` : ''}</section>`;
 }
 
@@ -295,6 +300,15 @@ export const PAY_ACT = {
   payPosDel: (t) => {
     const p = pay();
     p.setup = setPositions(p.setup, (p.setup.positions || []).filter((_, i) => i !== +t.dataset.i));
+    refresh();
+  },
+  payPosFromSchool: () => {
+    const p = pay();
+    const have = (p.setup.positions || []);
+    const add = (PF.profiles[PF.active]?.positions || []).filter((x) => !have.some((y) => normPos(y.title) === normPos(x.title))).map((x) => ({ title: x.title, contractTypeId: '' }));
+    p.setup = setPositions(p.setup, [...have, ...add]);
+    p.posMsg = `Added ${add.length} position(s) from the school's list. Choose each one's contract type.`;
+    persist();
     refresh();
   },
   payPosBulkGo: () => {
@@ -498,6 +512,17 @@ export const PAY_IN = {
   paySchedPick: (t) => {
     pay().schedPick = t.value;
     viewPayroll();
+  },
+  payBalloonRule: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), balloonDate: t.value } };
+    persist();
+    viewPayroll();
+  },
+  payBalloonFixed: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), balloonFixed: t.value.trim() } };
+    persist();
   },
   payRound: (t) => {
     const p = pay();

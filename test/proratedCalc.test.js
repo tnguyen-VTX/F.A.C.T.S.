@@ -171,3 +171,18 @@ describe('without a usable setup or contract', () => {
     expect(r.aptafund).toBeUndefined();
   });
 });
+
+describe.skipIf(!existsSync('fixtures/rgs-work-calendars-fy2027.xlsx') || !existsSync('fixtures/rgs-pay-schedule.xlsx'))('balloon date rule on the real RGS setup', () => {
+  it('shows 5/31 by default and the balloon pay date when the school says so', () => {
+    const reads = readCalendarWorkbook(XLSX.read(readFileSync('fixtures/rgs-work-calendars-fy2027.xlsx'), READ_OPTS));
+    const cm = colorMapFor(reads);
+    for (const k of Object.keys(cm)) cm[k] = { ...cm[k], kind: k === 'FFC000' ? 'non-instructional' : cm[k].kind, confirmed: true };
+    let s = newPayrollSetup('rgs', 'FY2027');
+    for (const r of reads) s = applyCalendarTab(s, r, cm).setup;
+    s = applyPaySchedule(s, readPayScheduleWorkbook(XLSX.read(readFileSync('fixtures/rgs-pay-schedule.xlsx'), PO)).find((x) => x.fiscalYear === 'FY2027').schedule);
+    s = setContractType(s, '190-day-9-month', { payCalendar: '9 month', hoursPerDay: 6.75 });
+    const run = (st) => calculate(st, { mode: 'newHire', contract: contract({ contractTypeId: '190-day-9-month', salary: 52000, start: '2027-01-04', end: '2027-05-28' }) }).aptafund.paymentPlan.lumpSumDate;
+    expect(run(s)).toBe('2027-05-31');
+    expect(run({ ...s, rules: { balloonDate: 'balloonPayDate' } })).toBe('2027-06-10');
+  });
+});
