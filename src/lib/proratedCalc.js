@@ -31,8 +31,8 @@ export function allocate(cents, lines) {
 export function stipendResult(s, { setup, cal, payCalendar, lastDay, contractDays, hoursPerDay, contractStart, contractEnd }) {
   const sched = setup.paySchedule;
   const out = { description: s.description || 'Stipend', kind: s.kind, code: s.code || '', amountCents: s.amount != null ? toCents(s.amount) : 0, notes: [], checks: [],
-    // a stipend is its own AptaFund job that must not count as a position: FTE 0 and 0.01 hours per day (a school's setup may say otherwise)
-    fte: setup.rules?.stipendFte ?? 0, hoursPerDay: setup.rules?.stipendHoursPerDay ?? 0.01 };
+    // a stipend is its own AptaFund job that must not count as a position: FTE 0 and 0.10 hours per day (a school's setup may say otherwise)
+    fte: setup.rules?.stipendFte ?? 0, hoursPerDay: setup.rules?.stipendHoursPerDay ?? 0.1 };
   if (s.kind === 'hourly') {
     out.informationOnly = true;
     const rate = Number(s.rate) || 0, hpd = Number(s.hoursPerDay) || hoursPerDay || 0;

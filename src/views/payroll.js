@@ -311,8 +311,8 @@ export const PAY_ACT = {
     const add = (PF.profiles[PF.active]?.positions || []).filter((x) => x.active !== false && !have.some((y) => normPos(y.title) === normPos(x.title))).map((x) => {
       const days = x.contractDays ? alias[String(x.contractDays)] ?? x.contractDays : null;
       const hit = days ? p.setup.contractTypes.filter((c) => Number(c.declaredDays) === Number(days)) : [];
-      // a stipend position is a job that must not count: 0.01 hours per day whatever the report says
-      const hrs = /^stipends?\b/i.test(x.title.trim()) ? 0.01 : x.hoursPerDay;
+      // a stipend position is a job that must not count: 0.10 hours per day whatever the report says
+      const hrs = /^stipends?\b/i.test(x.title.trim()) ? 0.1 : x.hoursPerDay;
       return { title: x.title, contractTypeId: hit.length === 1 ? hit[0].id : '', ...(hrs != null ? { hoursPerDay: hrs } : {}) };
     });
     p.setup = setPositions(p.setup, [...have, ...add]);
