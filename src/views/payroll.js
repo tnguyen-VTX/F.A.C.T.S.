@@ -178,7 +178,7 @@ function positionsHTML(p) {
   const pos = p.setup.positions || [];
   const sel = (i, v) => `<select data-in="payPos" data-i="${i}" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${v === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`;
   const listed = (PF.profiles[PF.active]?.positions || []);
-  const missing = listed.filter((x) => !pos.some((y) => normPos(y.title) === normPos(x.title)));
+  const missing = listed.filter((x) => x.active !== false).filter((x) => !pos.some((y) => normPos(y.title) === normPos(x.title)));
   const rows = pos.map((x, i) => `<tr><td><input type="text" size="30" data-in="payPos" data-i="${i}" data-k="title" value="${esc(x.title)}"></td><td>${sel(i, x.contractTypeId)}</td><td><button class="btn" data-act="payPosDel" data-i="${i}">Remove</button></td></tr>`).join('');
   return `<section class="panel"><h2>Positions</h2><p class="muted">The positions this school hires, each with its contract type. A contract type carries the work calendar, pay calendar and hours per day. In the calculator, choosing a position picks its contract type; you can still change it for one employee.</p>
   ${types.length ? '' : '<p class="warn">Add the work calendars first: each position points to a contract type.</p>'}
@@ -305,9 +305,14 @@ export const PAY_ACT = {
   payPosFromSchool: () => {
     const p = pay();
     const have = (p.setup.positions || []);
-    const add = (PF.profiles[PF.active]?.positions || []).filter((x) => !have.some((y) => normPos(y.title) === normPos(x.title))).map((x) => ({ title: x.title, contractTypeId: '' }));
+    // an inactive position (the report's Status) is left out; the contract type is the one whose contract days equal the position's
+    const add = (PF.profiles[PF.active]?.positions || []).filter((x) => x.active !== false && !have.some((y) => normPos(y.title) === normPos(x.title))).map((x) => {
+      const hit = x.contractDays ? p.setup.contractTypes.filter((c) => Number(c.declaredDays) === Number(x.contractDays)) : [];
+      return { title: x.title, contractTypeId: hit.length === 1 ? hit[0].id : '' };
+    });
     p.setup = setPositions(p.setup, [...have, ...add]);
-    p.posMsg = `Added ${add.length} position(s) from the school's list. Choose each one's contract type.`;
+    const matched = add.filter((x) => x.contractTypeId).length;
+    p.posMsg = `Added ${add.length} position(s) from the school's list; ${matched} got a contract type from their contract days${add.length - matched ? `, ${add.length - matched} need one chosen` : ''}.`;
     persist();
     refresh();
   },

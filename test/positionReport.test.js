@@ -6,17 +6,23 @@ import { newProfile } from '../src/lib/profile.js';
 describe('positions list (made-up report)', () => {
   it('finds the header row by name, with or without a code, and drops repeats and totals', () => {
     const r = readPositionRows([['Master Position Report'], [], ['Position Code', 'Position Title', 'Status'], ['T100', 'Math Teacher', 'A'], ['T101', 'Dean of Students', 'A'], ['T102', 'math teacher', 'A'], ['Total', '', '']]);
-    expect(r.positions).toEqual([{ title: 'Math Teacher', code: 'T100' }, { title: 'Dean of Students', code: 'T101' }]);
+    expect(r.positions.map((p) => [p.title, p.code])).toEqual([['Math Teacher', 'T100'], ['Dean of Students', 'T101']]);
     expect(readPositionRows([['Description'], ['Cook'], ['Aide']]).positions.map((p) => p.title)).toEqual(['Cook', 'Aide']);
+  });
+  it("reads AptaFund's Master Positions layout (made-up rows): skips the report title lines, keeps contract days, hours, calendar and status", () => {
+    const r = readPositionRows([['A School'], ['Master Positions Report'], ['[Cycle Name]: "FY26-27"; Created On: 12/18/2026'], [], ['Status', 'Name', 'Type', 'FTE', 'Hours Per Day', 'Begin Date', 'End Date', 'Contract Days', 'Calendar', 'Supplemental', 'Prefix'],
+      ['Active Enabled', 'Dean', 'Salary', 1, 7.5, 46204, 46568, 240, 'Exec', 'Yes', 'Dn'], ['Inactive Disabled', 'Old Job', 'Salary', null, null, 46237, 46535, 191, 'Staff', 'No', 'OJ']]);
+    expect(r.positions[0]).toMatchObject({ title: 'Dean', code: 'Dn', active: true, type: 'Salary', hoursPerDay: 7.5, contractDays: 240, calendar: 'Exec', begin: '2026-07-01', end: '2027-06-30' });
+    expect(r.positions[1]).toMatchObject({ title: 'Old Job', active: false, contractDays: 191 });
   });
   it('says so when no column looks like a position', () => {
     const r = readPositionRows([['A', 'B'], [1, 2]]);
     expect(r.positions).toEqual([]);
-    expect(r.warnings[0]).toMatch(/No Position, Title or Description column/);
+    expect(r.warnings[0]).toMatch(/No Name, Position or Title column/);
   });
   it('typed lines, with an optional code, round-trip and merge without repeats', () => {
     const list = parsePositionLines('Math Teacher\nT9, Art Teacher\n\nDean of Students');
-    expect(list).toEqual([{ code: '', title: 'Math Teacher' }, { code: 'T9', title: 'Art Teacher' }, { code: '', title: 'Dean of Students' }]);
+    expect(list.map((p) => [p.code, p.title])).toEqual([['', 'Math Teacher'], ['T9', 'Art Teacher'], ['', 'Dean of Students']]);
     expect(parsePositionLines(positionLines(list))).toEqual(list);
     const m = mergePositions(list, [{ title: 'math teacher', code: '' }, { title: 'Cook', code: 'C1' }]);
     expect([m.added, m.positions.length]).toEqual([1, 4]);
