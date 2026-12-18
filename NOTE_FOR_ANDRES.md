@@ -29,4 +29,5 @@ NMPSIA is a single file. If you wrap it in your shell, its own header is hidden 
 
 - **Two headers on a page:** the tool did not find your shell. It looks for an element with class `portal-bar` or `portal-hero` as a direct child of `<body>`. Keep them there.
 - **Sidebar not blue:** your `shell.css` must load on that page.
+- **Feedback button:** in the standalone files it opens a form and Send opens an email draft to the contact address (`FEEDBACK_TO` in `src/lib/feedback.js`; NMPSIA has it inline). On the site your own button and `shell.js` are used and the tool's is not drawn.
 - **Real logo:** the standalone files contain a logo cropped from a screenshot. On the site your own `logo.png` is used, so this only matters for the standalone files.
