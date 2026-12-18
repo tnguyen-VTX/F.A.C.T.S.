@@ -48,7 +48,7 @@ export function printModel(r, ctx) {
     payout: [],
     aptafund: [],
     distribution: [],
-    stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: s.notes.join(' ').replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (d) => usDate(d)), pay: s.payCents != null ? money(s.payCents) : '' })),
+    stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: s.notes.join(' ').replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (d) => usDate(d)) + ` AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}.`, pay: s.payCents != null ? money(s.payCents) : '' })),
     warnings: r.warnings.map((w) => w.text),
     sources: [],
     hand: handFields(c),

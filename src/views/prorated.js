@@ -106,7 +106,7 @@ function resultHTML(p) {
         ])}`
     : '';
   const stip = r.stipends?.length
-    ? `<h3>Stipends and additional pay</h3><ul class="plain">${r.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}): ${esc(s.notes.join(' '))}</li>`).join('')}</ul>`
+    ? `<h3>Stipends and additional pay</h3><ul class="plain">${r.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}): ${esc(s.notes.join(' '))} <span class="muted">AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}</span></li>`).join('')}</ul>`
     : '';
   const hand = handFields(p.contract);
   const how = hand.length ? `<p class="muted">Entered by hand: ${esc(hand.join(', '))}.</p>` : '';
