@@ -43,3 +43,19 @@ describe('balloon date rule', () => {
     expect(balloonDateFor({}, { balloonPeriods: 0 }, sched)).toBe(null);
   });
 });
+
+import { parseDayAliases, dayAliasText, setPositions } from '../src/lib/payrollSetupBuild.js';
+import { positionHours } from '../src/lib/payrollSetup.js';
+describe('contract-day aliases and a position\'s own hours', () => {
+  it('191=190 style aliases round-trip', () => {
+    expect(parseDayAliases('191=190, 195 -> 190')).toEqual({ 191: 190, 195: 190 });
+    expect(dayAliasText({ 191: 190 })).toBe('191=190');
+    expect(parseDayAliases('')).toEqual({});
+  });
+  it('positions keep their hours per day; empty means the type\'s', () => {
+    const s = setPositions({ contractTypes: [{ id: 't' }] }, [{ title: 'Teacher', contractTypeId: 't', hoursPerDay: 6.75 }, { title: 'Cook', contractTypeId: 't', hoursPerDay: '' }]);
+    expect(positionHours(s, 'teacher')).toBe(6.75);
+    expect(positionHours(s, 'Cook')).toBe(null);
+    expect(positionHours(s, 'Unknown')).toBe(null);
+  });
+});

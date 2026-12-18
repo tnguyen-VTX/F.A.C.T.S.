@@ -145,6 +145,13 @@ export function positionType(setup, title) {
   const hit = (setup.positions || []).find((p) => normTitle(p.title) === t && (setup.contractTypes || []).some((c) => c.id === p.contractTypeId));
   return hit ? hit.contractTypeId : null;
 }
+// The position's own hours per day (null = the contract type's).
+export function positionHours(setup, title) {
+  const t = normTitle(title);
+  if (!t) return null;
+  const hit = (setup.positions || []).find((p) => normTitle(p.title) === t);
+  return hit && hit.hoursPerDay != null && isFinite(hit.hoursPerDay) ? Number(hit.hoursPerDay) : null;
+}
 export const setupIsUsable = (setup) => !validateSetup(setup).some((c) => c.level === 'stop');
 
 // ---- Export / import (the file people share) ---------------------------------------------------------------------------

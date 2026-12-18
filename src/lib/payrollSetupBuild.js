@@ -141,8 +141,15 @@ export function autoPayCalendars(setup, calendars) {
 }
 // The school's positions: [{ title, contractTypeId }].
 export function setPositions(setup, positions) {
-  return { ...setup, positions: positions.map((p) => ({ title: String(p.title ?? '').trim(), contractTypeId: p.contractTypeId || '' })) };
+  return { ...setup, positions: positions.map((p) => ({ title: String(p.title ?? '').trim(), contractTypeId: p.contractTypeId || '', ...(p.hoursPerDay != null && p.hoursPerDay !== '' && isFinite(p.hoursPerDay) ? { hoursPerDay: Number(p.hoursPerDay) } : {}) })) };
 }
+// "191=190, 195=190": contract days a school's Master Positions report prints that mean another day count on its calendars.
+export function parseDayAliases(text) {
+  const out = {};
+  for (const m of String(text ?? '').matchAll(/(\d+)\s*(?:=|->|to)\s*(\d+)/g)) out[m[1]] = Number(m[2]);
+  return out;
+}
+export const dayAliasText = (a) => Object.entries(a || {}).map(([k, v]) => `${k}=${v}`).join(', ');
 export function applyPaySchedule(setup, schedule) {
   return autoPayCalendars(withClosures({ ...setup, paySchedule: { ...(setup.paySchedule?.rule ? { rule: setup.paySchedule.rule } : {}), balloonPayDate: schedule.balloonPayDate || '', periods: schedule.periods, holidays: (schedule.holidays || []).map((h) => (setup.paySchedule?.holidays || []).some((o) => o.date === h.date && (o.group || '') === (h.group || '') && o.payOnly) ? { ...h, payOnly: true } : h) } }));
 }

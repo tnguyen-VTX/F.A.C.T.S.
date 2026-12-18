@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 import { $, esc } from '../lib/format.js';
 import { FY, PF, UI, storage } from '../state.js';
 import { loadSetup } from '../lib/payrollSetupStore.js';
-import { positionType, validateSetup } from '../lib/payrollSetup.js';
+import { positionHours, positionType, validateSetup } from '../lib/payrollSetup.js';
 import { FIELD_LABEL, contractIsUsable, fromFiller, fromPdf, handFields, newContract, setField, validateContract } from '../lib/contractRecord.js';
 import { calculate } from '../lib/proratedCalc.js';
 import { readContractFiller, readStipendFiller } from '../lib/contractFiller.js';
@@ -173,6 +173,8 @@ function stipHTML(p) {
 
 export function viewProrated() {
   const p = pr();
+  // the setup is edited on Payroll setup and saved there; read it again so a change shows here
+  p.setup = loadSetup(storage, PF.active, fyKey()) || p.setup;
   const school = PF.profiles[PF.active]?.name || PF.active;
   const main = $('#main');
   const blocked = !p.setup ? 'This school has no payroll setup for ' + fyKey() + ' yet.' : validateSetup(p.setup).some((c) => c.level === 'stop') ? 'This school\'s payroll setup is not ready: ' + validateSetup(p.setup).filter((c) => c.level === 'stop').slice(0, 3).map((c) => c.text).join('; ') + '.' : '';
@@ -279,6 +281,10 @@ export const PR_IN = {
     const v = k === 'salary' || k === 'fte' ? (t.value === '' ? null : Number(t.value)) : t.value;
     p.contract = setField(p.contract, k, v, 'hand');
     if (k === 'position') {
+      // a position's own hours per day, unless the hours were typed by hand
+      const h = positionHours(p.setup, v);
+      if (h != null && (p.hours === '' || p.hoursFrom === 'position')) { p.hours = String(h); p.hoursFrom = 'position'; }
+      else if (h == null && p.hoursFrom === 'position') { p.hours = ''; p.hoursFrom = ''; }
       // a position the school lists names its contract type (work calendar, pay calendar, hours), unless the type was picked by hand
       const id = positionType(p.setup, v);
       if (id && p.contract.source?.contractTypeId !== 'hand') {
@@ -303,7 +309,7 @@ export const PR_IN = {
     p.contract = setField(p.contract, 'lines', lines.filter((l) => l.code || l.percent !== ''), 'hand');
     live();
   },
-  prHours: (t) => { pr().hours = t.value; live(); },
+  prHours: (t) => { pr().hours = t.value; pr().hoursFrom = 'hand'; live(); },
   prPaid: (t) => { pr().paidTyped = t.value; live(); },
   prDock: (t) => { pr().dock = t.value; live(); },
   prDockUsd: (t) => { pr().dockUsd = t.value; live(); },

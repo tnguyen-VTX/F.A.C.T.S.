@@ -44,6 +44,7 @@ describe('positions', () => {
     expect($('#prPositions option[value="Classroom Teacher"]')).not.toBeNull();
     input($('input[data-k="position"]'), 'Office Manager');
     expect($('select[data-k="contractTypeId"]').value).toBe('admins');
+    expect($('input[data-in="prHours"]').value).toBe('');
     expect($('#main').textContent).toContain("from the school's positions");
     input($('select[data-k="contractTypeId"]'), 'teachers');
     input($('input[data-k="position"]'), 'Office Manager');
@@ -69,5 +70,23 @@ describe('the school profile holds the positions list and the abbreviation', () 
     expect(document.querySelectorAll('input[data-in="payPos"][data-k="title"]').length).toBeGreaterThanOrEqual(3);
     click($('.nav button[data-v="prorated"]'));
     expect($('#prPositions option[value="Dean of Students"]')).not.toBeNull();
+  });
+});
+
+describe('a position with its own hours per day', () => {
+  it('fills the hours when the position is chosen, and a hand-typed value wins', async () => {
+    click($('.nav button[data-v="payroll"]'));
+    const rows = [...document.querySelectorAll('input[data-in="payPos"][data-k="title"]')];
+    const i = rows.findIndex((x) => x.value === 'Office Manager');
+    input(document.querySelectorAll('input[data-in="payPos"][data-k="hoursPerDay"]')[i], '6.5');
+    click($('.nav button[data-v="prorated"]'));
+    input($('input[data-k="position"]'), 'Classroom Teacher');
+    input($('input[data-k="position"]'), 'Office Manager');
+    expect($('input[data-in="prHours"]').value).toBe('6.5');
+    input($('input[data-k="position"]'), 'Classroom Teacher');
+    expect($('input[data-in="prHours"]').value).toBe('');
+    input($('input[data-in="prHours"]'), '8');
+    input($('input[data-k="position"]'), 'Office Manager');
+    expect($('input[data-in="prHours"]').value).toBe('8');
   });
 });
