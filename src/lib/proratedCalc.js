@@ -68,10 +68,16 @@ export function stipendResult(s, { setup, cal, payCalendar, lastDay, contractDay
   out.annualCents = out.amountCents; out.payCents = cents;
   const share = `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
   if (!(cents > 0)) { out.checks.push(chk('stop', 'stipend-days', `${out.description}: no work days fall in ${cs} to ${end}.`)); return out; }
-  const plan = payPlan(sched, payCalendar, cs, end);
+  const plan = payPlan(sched, payCalendar, cs, end, { through: !!setup.rules?.payThroughSchedule });
   if (lastDay && lastDay < ce) {
     out.lumpSumDate = periodContaining(sched, payCalendar, lastDay)?.thru || '';
-    out.notes.push(`Paid ${money(cents)} (${share}) as one lump sum in the pay period holding ${lastDay}.`);
+    // a stipend that has been paying since its start: only what is earned and not yet paid goes out (paid so far typed on the stipend or read from the report)
+    const paid = s.paid === '' || s.paid == null || !isFinite(Number(s.paid)) ? null : toCents(Number(s.paid));
+    if (paid != null) {
+      out.earnedCents = cents; out.paidCents = paid; out.payCents = cents - paid;
+      if (out.payCents < 0) out.checks.push(chk('stop', 'stipend-paid-over', `${out.description}: ${money(paid)} is already paid, more than the ${money(cents)} earned to ${lastDay}.`));
+      else out.notes.push(`Earned ${money(cents)} (${share}); already paid ${money(paid)}; balance ${money(out.payCents)} as one lump sum in the pay period holding ${lastDay}.`);
+    } else out.notes.push(`Paid ${money(cents)} (${share}) as one lump sum in the pay period holding ${lastDay}. If this stipend has already been paying, type what was paid so far.`);
   } else if (plan.periods > 0) {
     const inst = installments(cents, plan.periods, plan.balloonPeriods);
     out.plan = plan; out.installments = inst;
@@ -156,7 +162,7 @@ export function calculate(setup, input) {
   const lines = (c.lines || []).filter((l) => l.code);
   if (!b.paidOverProrated && b.balanceCents >= 0) {
     if (mode === 'newHire') {
-      const plan = payPlan(sched, type.payCalendar, start, end);
+      const plan = payPlan(sched, type.payCalendar, start, end, { through: !!setup.rules?.payThroughSchedule });
       if (plan.periods < 1) stop('no-periods', `No pay periods on the ${type.payCalendar} calendar fall between ${start} and ${end}.`);
       else {
         const inst = installments(b.balanceCents, plan.periods, plan.balloonPeriods);
@@ -176,7 +182,7 @@ export function calculate(setup, input) {
       }
     } else {
       // The original contract's plan (summer rows included when the contract ran through the year); the prorated amount is by work days to the last day.
-      if (c.start && c.end) res.originalPlan = payPlan(sched, type.payCalendar, c.start, c.end);
+      if (c.start && c.end) res.originalPlan = payPlan(sched, type.payCalendar, c.start, c.end, { through: !!setup.rules?.payThroughSchedule });
       const fp = finalPayoutPlan(sched, type.payCalendar, input.lastDay, b.balanceCents);
       if (!fp.ok) stop('no-period', fp.error);
       else {
