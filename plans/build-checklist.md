@@ -91,3 +91,11 @@ Environment note: `cdn.sheetjs.com` is blocked in the cloud session, so `npm ins
 - [x] 9. (Cesar Chavez and Gilbert checked 12/18/2026) Set up Cesar Chavez, then Gilbert, the same way (their own files or by hand); fix anything a school's setup shows that the engine cannot say.
 - [x] 10. (Done 12/18/2026: CLAUDE.md section and layout lines; context/workflow-prorated-salary.md kept current.) Update `CLAUDE.md` and `context/`.
   - Open from step 1: [x] the newest prorated tab typed a 205-day daily rate (127.32) on a 190-day calendar; user confirmed 190 is right (16,346.84, test added). The workbook tab, its PDF and the AptaFund job keyed at 15,150.73 understate it by 1,196.11. [ ] A balloon paid before the last summer rows (employee ending before June) puts the lump sum date on the last regular period; confirm with a real case.
+
+## After step 10 (12/18/2026)
+- [x] Stipend job FTE and hours per day read from the stipend filler (`CY FTE`, `Hours/Day`) and typed per stipend.
+- [x] New-hire plans checked against AptaFund jobs for RGS (two jobs) and Cesar Chavez (`test/cccAptafund.test.js`).
+- [x] Cesar Chavez final payout checked against its Payment Distribution Summary; found and added the school rule `payThroughSchedule` and the stipend "Paid so far" at a final payout.
+- [ ] Cesar Chavez setup on the Payroll setup screen: tick "Pay a contract over every pay period through the end of the pay schedule", assign pay calendars (Admin -> 218-day, Teachers/Ancillary -> 198-day), mark Veterans Day and Juneteenth open, type hours per day.
+- [ ] Gilbert: check a new hire and a final payout against a Gilbert Payment Distribution Summary (it may need its own pay rule).
+- [ ] Balloon paid before the last summer rows (employee ending before June): confirm with a real RGS case.
