@@ -87,6 +87,15 @@ Every code is checked against the school's AptaFund Chart Of Accounts report (lo
 
 Accreditation component 3.4 check, reached from the nav or from Load reports once reports are loaded (full app only, not the suite pages). Uses the loaded Fund Audit (Account Summary if no Fund Audit) and 910B-5 school-level SEG amounts typed or pasted per site; compares site spending shares with SEG shares, checks Special Education, Gifted and At-Risk program alignment, and flags a charter over the program 0000 limit (default 60%). Rules and their open assumptions are in `context/business-rules.md`.
 
+## Prorated Salary Calculator (added after v0.1; screens: Prorated salary, Payroll setup)
+
+Replaces the per-school "Prorated Salary Calculation" workbooks. Plan `plans/prorated-salary-calculator.md`, rules and decisions `context/workflow-prorated-salary.md`. It is its own suite page (`npm run build:prorate`) and two screens in the full app. Nothing about an employee is stored: the printed PDF is the record. Everything that varies by school is in the school profile (abbreviation, positions) or the school's **Payroll setup** (per school and fiscal year, saved in the browser, downloadable as a setup file); none of it is in code.
+
+- **Payroll setup** (`views/payroll.js`, `lib/payrollSetup*.js`): contract types (declared days, first/last day, pay calendar, hours per day, admin days on or off), one work calendar per type (read from the school's calendar workbook by cell color, each color confirmed as instructional / non-instructional / admin / closed, theme and tint colors resolved; or built by hand: add a type, work week, mark day ranges, flip days where calendars differ), the pay schedule (periods with a pay date and the pay calendars they belong to, holidays incl. "School is open" pay-only ones and group-only closures, the 24/10-25 style pay rule check, balloon date rule `rules.balloonDate`, summer rows; or typed/pasted by hand), positions (title -> contract type, hours; from the AptaFund Master Positions report or typed; day aliases such as 191 = 190), filler column mapping. Checks list: a stop blocks any calculation.
+- **Prorated salary** (`views/prorated.js`, `lib/proratedCalc.js`, `lib/prorate.js`): new hire or final payout. The contract is typed, read from a filler row, or read from a signed text PDF (`contractPdf.js`, e-signature audit trail names the signers). Daily = full-year salary / calendar contract days; pro-rated = daily x work days x FTE; balance = pro-rated - Paid YTD (Payment Distribution Summary, `paymentSummary.js`) - dock. A contract whose salary is already a prorated total (`salaryProrated`) is converted to its full-year equivalent. Money is integer cents rounded once. Gives the AptaFund values to key (job, payment plan: Lump Sum / Evenly over N periods / with balloon, lump-sum date, pay date) and the expected payment plan distribution; stipends are continuous, one-time or hourly (FTE 0, 0.10 hours per day). A school with no setup gets a "no payroll setup" stop, never another school's data.
+- **Printout** (`lib/proratedPrint.js`, `.pp` classes in `styles.css`): one Letter page in the site's blue and gold; its footer lists the sources and what was typed by hand.
+- Checked on real RGS data (new hire and final payout against AptaFund); Cesar Chavez and Gilbert build from their own files. Real contracts, calendars and reports stay out of the repo (`fixtures/` is git-ignored); tests use made-up people.
+
 ## Hosting (ledgersandlearning.com)
 
 The built app is static files for the ledgerandlearning.com suite (facts.ledgerandlearning.com). Decisions: no sign-in and no
@@ -145,6 +154,8 @@ src/lib/jeLog.js      Saved journal entries, status log (Prepared, Entered in Ap
 src/lib/awardLetter.js  Award letter text to suggestions (fund, award, dates, flowthrough amounts, budget rows) and the confirmed form to an IB/Increase BAR (pure)
 src/lib/pdfText.js    PDF text as lines with pdf.js (lazy loaded; worker file bundled, `worker-src 'self'`)
 src/lib/schoolLevel.js PED 3.4 school-level expenditures: site spending vs 910B-5 SEG shares, program alignment, charter program 0000 limit (pure)
+src/lib/payrollSetup.js, payrollSetupBuild.js, payrollSetupStore.js, calendarFile.js, calendarTemplate.js, paySchedule.js, positionReport.js  Payroll setup model, builders, calendar/pay schedule/Master Positions readers (pure)
+src/lib/proratedCalc.js, prorate.js, proratedPrint.js, paymentSummary.js, contractPdf.js, contractRecord.js, contractFiller.js  Prorated salary engine, pay plans, printout, Payment Distribution Summary and contract readers (pure)
 src/lib/fte.js        FTE change for salary lines (proportional to dollars; assumption to confirm) (pure)
 src/lib/format.js     Formatting, math, and account-code helpers
 src/lib/idb.js        IndexedDB cache for the last workbook
