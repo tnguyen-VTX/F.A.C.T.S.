@@ -104,7 +104,18 @@ export function calculate(setup, input) {
   if (!start || !end) return finish(res);
 
   // segments: the contract's own, then any mid-year change (its own dates, salary and FTE)
-  const segIn = [{ salary: Number(c.salary), fte: c.fte, start, end }, ...(input.extraSegments || [])].filter((s) => s.salary > 0);
+  // a contract signed mid-year states a prorated total: the daily rate is that total over the contract's own work days
+  // (its first to last day), which is the full-year salary x (days in the contract / the calendar's days)
+  let firstSalary = Number(c.salary);
+  if (c.salaryProrated) {
+    const win = c.end ? countWorkDays(cal, start, c.end) : 0;
+    if (!(win > 0)) stop('salary-prorated-window', 'A prorated contract total needs the contract start and end dates with work days between them.');
+    else {
+      firstSalary = (Number(c.salary) * contractDays) / win;
+      res.proratedContract = { total: Number(c.salary), windowDays: win, fullYear: firstSalary };
+    }
+  }
+  const segIn = [{ salary: firstSalary, fte: c.fte, start, end }, ...(input.extraSegments || [])].filter((s) => s.salary > 0);
   const segs = segIn.map((s, i) => {
     const counted = countWorkDays(cal, s.start, s.end);
     const workDays = hasOverride && segIn.length === 1 ? Number(input.daysOverride) : counted;
@@ -129,8 +140,8 @@ export function calculate(setup, input) {
   }
   if (input.fileHourlyRate != null && hourly != null && Math.abs(input.fileHourlyRate - hourly) > 0.01)
     checks.push(chk('warn', 'rate-differs', `The contract data shows an hourly rate of ${Number(input.fileHourlyRate).toFixed(2)}; salary / contract days / hours gives ${hourly.toFixed(2)}.`));
-  if (c.salary && counted(segs) > 0) {
-    const simple = (Number(c.salary) / contractDays);
+  if (firstSalary && counted(segs) > 0) {
+    const simple = (firstSalary / contractDays);
     if (Math.abs(simple - daily) > (roundDaily ? 0.005 + 1e-9 : 1e-9)) checks.push(chk('warn', 'rate-formula', 'The daily rate is not salary / contract days.'));
   }
   Object.assign(res, {

@@ -187,3 +187,24 @@ describe.skipIf(!existsSync('fixtures/rgs-work-calendars-fy2027.xlsx') || !exist
     expect(run({ ...s, rules: { balloonDate: 'balloonPayDate' } })).toBe('2027-06-10');
   });
 });
+
+describe('a contract signed mid-year states a prorated total (made-up numbers on a made-up calendar)', () => {
+  it('the daily rate is the total over the contract\'s own work days; the new hire reproduces the total', () => {
+    const days = [];
+    for (let d = Date.UTC(2026, 6, 1); d <= Date.UTC(2027, 5, 30); d += 86400000) { const x = new Date(d); if (x.getUTCDay() % 6) days.push({ date: x.toISOString().slice(0, 10), kind: 'instructional' }); }
+    let s = newPayrollSetup('x', 'FY2027');
+    s = { ...s, contractTypes: [{ id: 'nine', name: 'Nine', declaredDays: days.length, firstDay: days[0].date, lastDay: days.at(-1).date, payCalendar: 'T', hoursPerDay: 7 }], calendars: { nine: { days } } };
+    s = applyPaySchedule(s, { balloonPayDate: '', holidays: [], periods: [{ no: 1, from: '2026-07-01', thru: '2027-06-30', payDate: '2027-06-30', benefitMonth: '', calendars: ['T'] }] });
+    const c = (o) => contract({ contractTypeId: 'nine', salary: 30000, start: '2026-11-02', end: '2027-03-31', salaryProrated: true, ...o });
+    const win = days.filter((d) => d.date >= '2026-11-02' && d.date <= '2027-03-31').length;
+    const nh = calculate(s, { mode: 'newHire', contract: c() });
+    expect(nh.proratedContract.windowDays).toBe(win);
+    expect(nh.proratedCents).toBe(3000000);
+    const fin = calculate(s, { mode: 'finalPayout', contract: c(), lastDay: '2026-12-18', paid: { dollars: 1000 } });
+    const worked = days.filter((d) => d.date >= '2026-11-02' && d.date <= '2026-12-18').length;
+    expect(fin.workDays).toBe(worked);
+    expect(fin.proratedCents).toBe(Math.round((30000 / win) * worked * 100));
+    expect(fin.checks.some((x) => x.id === 'rate-formula')).toBe(false);
+    expect(calculate(s, { mode: 'newHire', contract: c({ salaryProrated: false }) }).proratedCents).not.toBe(3000000);
+  });
+});

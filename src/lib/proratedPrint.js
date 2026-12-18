@@ -31,7 +31,8 @@ export function printModel(r, ctx) {
     fileName: printFileName({ abbrev: ctx.abbrev, name: c.name, fiscalYear: ctx.fiscalYear, mode: r.mode }),
     employee: c.name, position: c.position || '', contractType: r.type.name, payCalendar: r.type.payCalendar,
     fullTime: [
-      ['Full-year salary (full time)', dollars(c.salary)], ['Contract days (calendar)', r.contractDays], ['Daily rate', r.daily.toFixed(4)],
+      ...(r.proratedContract ? [["Contract's prorated total (typed)", dollars(r.proratedContract.total)], ['Work days in the contract', r.proratedContract.windowDays]] : []),
+      [r.proratedContract ? 'Full-year equivalent (full time)' : 'Full-year salary (full time)', dollars(r.proratedContract ? r.proratedContract.fullYear : c.salary)], ['Contract days (calendar)', r.contractDays], ['Daily rate', r.daily.toFixed(4)],
       ['Hours per day', r.hoursPerDay ?? ''], ['Hourly rate', r.hourly == null ? '' : r.hourly.toFixed(4)],
     ],
     actual: r.segments.map((s) => ({

@@ -97,6 +97,7 @@ export function validateContract(c, setup, { isCode } = {}) {
   if (c.installments != null && c.installments !== '' && !(Number(c.installments) >= 1)) out.push(chk('stop', 'installments', 'The number of installments must be 1 or more.'));
   if (c.statedSalary && Number(c.salary) > 0) {
     const s = c.statedSalary;
+    if (s.prorated && !c.salaryProrated && Math.abs(s.amount - c.salary) <= 1) out.push(chk('warn', 'salary-is-prorated', `The salary typed (${c.salary}) is the contract's own prorated salary, not a full-year salary. Tick "The salary is the contract's prorated total", or type the full-year salary.`));
     if (!s.prorated && Math.abs(s.amount - c.salary) > 0.5) out.push(chk('warn', 'salary-differs', `The contract states ${s.amount} but the full-year salary typed is ${c.salary}.`));
   }
   return out;

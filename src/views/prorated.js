@@ -71,7 +71,7 @@ function resultHTML(p) {
   if (!r.proratedCents && !r.segments) return head;
   const kv = (rows) => `<table class="t"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('')}</tbody></table>`;
   const seg = r.segments
-    ? `<h3>The calculation</h3><div class="scroll"><table class="t"><thead><tr><th></th><th>Full-year salary</th><th>Contract days</th><th>Daily rate</th><th>Work days</th><th>FTE</th><th>Pro-rated</th></tr></thead><tbody>${r.segments
+    ? `<h3>The calculation</h3>${r.proratedContract ? `<p class="muted">The salary typed, ${dollars(r.proratedContract.total)}, is the contract's prorated total for its ${r.proratedContract.windowDays} work days (${esc(r.contract.start)} to ${esc(r.contract.end)}). The daily rate is that total divided by ${r.proratedContract.windowDays}; the full-year equivalent on the ${r.contractDays}-day calendar is ${dollars(r.proratedContract.fullYear)}.</p>` : ''}<div class="scroll"><table class="t"><thead><tr><th></th><th>Full-year salary</th><th>Contract days</th><th>Daily rate</th><th>Work days</th><th>FTE</th><th>Pro-rated</th></tr></thead><tbody>${r.segments
         .map((s) => `<tr><td>${esc(s.label || '')} ${esc(s.start)} to ${esc(s.end)}</td><td class="num">${dollars(s.salary)}</td><td class="num">${s.contractDays}</td><td class="num">${s.daily.toFixed(4)}</td><td class="num">${s.workDays}${s.workDays !== s.counted ? ' (typed)' : ''}</td><td class="num">${s.fte}</td><td class="num">${money(s.grossCents)}</td></tr>`)
         .join('')}</tbody></table></div>
     ${kv([
@@ -126,6 +126,7 @@ function contractForm(p) {
   ${fld('Position' + ' ' + badge(c, 'position'), `<input type="text" list="prPositions" data-in="prC" data-k="position" data-struct="1" value="${esc(c.position)}"><datalist id="prPositions">${[...(p.setup.positions || []), ...((PF.profiles[PF.active]?.positions) || []).filter((x) => x.active !== false)].filter((x, i, a) => a.findIndex((y) => y.title === x.title) === i).map((x) => `<option value="${esc(x.title)}">`).join('')}</datalist>`, (p.setup.positions || []).length ? 'Choose from this school\'s positions to fill in the contract type.' : 'This school has no positions listed on Payroll setup yet.')}
   ${fld('Contract type ' + badge(c, 'contractTypeId'), `<select data-in="prC" data-k="contractTypeId" data-struct="1"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${c.contractTypeId === t.id ? ' selected' : ''}>${esc(t.name)}${t.declaredDays ? ' (' + t.declaredDays + ' days)' : ''}</option>`).join('')}</select>`, c.typeSuggestion ? `Suggested from the ${c.typeSuggestion === 'days' ? 'contract days' : 'name'}; check it.` : 'Sets the work calendar and the pay calendar.')}
   ${fld('Full-year, full-time salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, 'The daily rate always uses the full-year salary. FTE is applied afterward.')}
+  <label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>
   ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`)}
   ${fld('Hours per day', `<input type="number" step="0.25" min="0" data-in="prHours" value="${esc(p.hours === '' ? (c.hoursPerDay ?? '') : p.hours)}">`, 'Needed for the hourly rate and dock pay.')}
   ${fld('Start date ' + badge(c, 'start'), `<input type="date" data-in="prC" data-k="start" value="${esc(c.start)}">`)}
@@ -278,7 +279,7 @@ export const PR_IN = {
   prC: (t) => {
     const p = pr();
     const k = t.dataset.k;
-    const v = k === 'salary' || k === 'fte' ? (t.value === '' ? null : Number(t.value)) : t.value;
+    const v = k === 'salaryProrated' ? t.checked : k === 'salary' || k === 'fte' ? (t.value === '' ? null : Number(t.value)) : t.value;
     p.contract = setField(p.contract, k, v, 'hand');
     if (k === 'position') {
       // a position's own hours per day, unless the hours were typed by hand
