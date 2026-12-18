@@ -1,6 +1,7 @@
 // A BAR (budget adjustment request): its shape and the checks run before it can be downloaded. Pure.
 import { isSalaryObject } from './fte.js';
 import { splitWith, uploadLocation } from './profile.js';
+import { checkAccounts } from './chartOfAccounts.js';
 
 export const BAR_TYPES = {
   T: 'Transfer',
@@ -29,6 +30,52 @@ export function barLine(profile, code, amount, fte = 0) {
   return s ? { code, ...s, amount, fte } : { code, amount, fte, fund: String(code).split('-')[0] };
 }
 
+// An amount as typed or pasted from a report: "($5,033.00)" and "-5033" are negative, "$1,277.00" positive. null if it is not a number.
+export function parseAmount(text) {
+  let t = String(text ?? '').trim();
+  if (!t) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(t)) {
+    neg = true;
+    t = t.slice(1, -1);
+  }
+  t = t.replace(/[$,\s]/g, '');
+  if (t.startsWith('-')) {
+    neg = !neg;
+    t = t.slice(1);
+  } else if (t.startsWith('+')) t = t.slice(1);
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  const n = parseFloat(t);
+  return neg ? -n : n;
+}
+// Pasted rows: an account code, then (tab or spaces) an optional amount. A code with no amount gets 0.
+// Returns the lines that fit the school's account code layout and the rows that do not, with the reason.
+export function parsePastedLines(profile, text) {
+  const lines = [],
+    bad = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const row = raw.trim();
+    if (!row) continue;
+    const m = row.match(/^(\d[\d-]*)(?:\s+(.*))?$/);
+    if (!m) {
+      bad.push({ row, why: 'does not start with an account code' });
+      continue;
+    }
+    const code = m[1];
+    if (!splitWith(profile, code)) {
+      bad.push({ row, why: `the account code does not match the layout of ${profile.name}` });
+      continue;
+    }
+    const amount = m[2] == null || !m[2].trim() ? 0 : parseAmount(m[2]);
+    if (amount == null) {
+      bad.push({ row, why: `"${m[2].trim()}" is not an amount` });
+      continue;
+    }
+    lines.push({ code, amount });
+  }
+  return { lines, bad };
+}
+
 export function barTotals(bar) {
   const rev = bar.lines.filter((l) => isRevenueObject(l.obj)),
     exp = bar.lines.filter((l) => !isRevenueObject(l.obj));
@@ -45,8 +92,8 @@ const MDY = /^(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])\/\d{4}$/;
 export const JUSTIFICATION_MAX = 255;
 
 // Checks for a BAR. level 'stop' = cannot be downloaded; 'warn' = the user is told; 'info' = a note.
-// ctx: { profile, asr (the loaded Account Summary, for budget checks) }.
-export function validateBar(bar, { profile, asr } = {}) {
+// ctx: { profile, asr (the loaded Account Summary, for budget checks), coa ({ ped, chart }: the PED listing check and the school's chart, for the UCOA checks) }.
+export function validateBar(bar, { profile, asr, coa } = {}) {
   const out = [];
   const add = (level, msg) => out.push({ level, msg });
   const t = bar.type;
@@ -83,6 +130,19 @@ export function validateBar(bar, { profile, asr } = {}) {
         'stop',
         `${l.code}: the school's location rule does not give a 3-digit upload location for "${l.loc}".`,
       );
+  }
+
+  // Account strings: OBMS rejects a line that is not in the PED UCOA (Invalid COA Line) or not in the school's chart.
+  if (coa && bar.lines.length) {
+    const codes = bar.lines.filter((l) => r2(l.amount) !== 0 && (!profile || splitWith(profile, l.code))).map((l) => l.code);
+    const r = checkAccounts(codes, { chart: coa.chart || null, ped: coa.ped || null });
+    if (r.stops.length)
+      add(
+        'stop',
+        `Not in the PED UCOA, so OBMS would reject ${r.stops.length === 1 ? 'this line' : `these ${r.stops.length} lines`} as an Invalid COA Line: ${r.stops.join(', ')}. Change the function, object, program or job class.`,
+      );
+    for (const a of r.adds) add('warn', `${a.code} ${a.why}, so OBMS may reject it.`);
+    for (const n of r.notes) add('info', n);
   }
 
   // Balance, by type.

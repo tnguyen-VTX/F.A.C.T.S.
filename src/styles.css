@@ -926,3 +926,234 @@ h2 {
   margin-top: 14px;
   padding-top: 6px;
 }
+.addline input.seg {
+  width: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Suite pages (BAR Builder, Journal Entry Maker): the ledgerandlearning.com site look, built in.
+   Top bar, Vertex Blue title band and a blue left sidebar. The site chrome stays light in the dark theme. */
+.portal-bar {
+  background: #ffffff;
+  border-bottom: 1px solid #dad8d2;
+}
+.portal-bar-in,
+.portal-hero-in {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 12px 20px;
+}
+.portal-bar-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.portal-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.portal-eyebrow {
+  font-family: var(--font-head);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #707372;
+  font-weight: 700;
+}
+.fb-open {
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 600;
+  color: #003865;
+  background: #ffffff;
+  border: 1px solid #003865;
+  border-radius: 3px;
+  padding: 7px 14px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.fb-open:hover {
+  background: #003865;
+  color: #ffffff;
+}
+.portal-logo-link {
+  display: block;
+  line-height: 0;
+}
+.portal-logo {
+  display: block;
+  height: 46px;
+  width: auto;
+  max-width: 100%;
+}
+.portal-hero {
+  background: #003865;
+  color: #ffffff;
+}
+.portal-hero-in {
+  padding: 30px 20px 26px;
+}
+.portal-hero h1 {
+  color: #ffffff;
+  font-size: 33px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  margin: 0;
+}
+.portal-hero p {
+  margin: 10px 0 0;
+  color: #c3d2df;
+  max-width: 72ch;
+  font-size: 15.5px;
+}
+.portal-back {
+  display: inline-block;
+  margin-top: 12px;
+  color: #e2d3b4;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.portal-back:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+html.embedded .portal-bar,
+html.embedded .portal-hero {
+  display: none;
+}
+.app.portal {
+  grid-template-columns: 252px minmax(0, 1fr);
+  min-height: 60vh;
+  align-items: stretch;
+}
+.app.portal .side {
+  background: #083f6b;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  color: #cbd8e4;
+  position: sticky;
+  top: 0;
+  align-self: stretch;
+  height: auto;
+  min-height: 100%;
+  padding: 18px 0 28px;
+  gap: 8px;
+}
+.app.portal .brand {
+  padding: 0 20px 10px;
+}
+.app.portal .brand .school {
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 500;
+}
+.app.portal .brand .school .muted,
+.app.portal .schoolpick .muted {
+  color: #8fa9c2;
+  font-family: var(--font-head);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.app.portal .brand .school > .muted {
+  color: #cbd8e4;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 500;
+}
+.app.portal .schoolpick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.app.portal .schoolpick select {
+  background: #ffffff;
+  color: #172130;
+  width: 100%;
+}
+.app.portal .nav {
+  gap: 2px;
+}
+.app.portal .nav button {
+  display: block;
+  padding: 13px 20px;
+  border-radius: 0;
+  border-left: 4px solid transparent;
+  font-family: var(--font-head);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.3;
+  color: #cbd8e4;
+}
+.app.portal .nav button:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+.app.portal .nav button[aria-current='page'] {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: none;
+  border-left-color: #cba052;
+}
+.app.portal .nav button:focus-visible {
+  outline: 2px solid #cba052;
+  outline-offset: -2px;
+}
+.app.portal .side-foot {
+  color: #8fa9c2;
+  padding: 0 20px;
+}
+.app.portal .linkbtn {
+  color: #e2d3b4;
+}
+@media (max-width: 860px) {
+  .app.portal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app.portal .side {
+    padding: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    position: static;
+  }
+  .app.portal .brand {
+    padding: 12px 16px 6px;
+  }
+  .app.portal .brand .school {
+    display: flex;
+  }
+  .app.portal .nav {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .app.portal .nav button {
+    white-space: nowrap;
+    border-left: 0;
+    border-bottom: 4px solid transparent;
+    padding: 14px 16px;
+  }
+  .app.portal .nav button[aria-current='page'] {
+    border-bottom-color: #cba052;
+  }
+  .portal-hero h1 {
+    font-size: 26px;
+  }
+}
+@media print {
+  .portal-bar,
+  .portal-hero {
+    display: none;
+  }
+}

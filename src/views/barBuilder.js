@@ -12,7 +12,8 @@ import {
   planRestore,
   saveBar,
 } from '../lib/barLog.js';
-import { newProfile } from '../lib/profile.js';
+import { coaContext, coaPanelHTML, coaPedSay, ensureChart, ensurePed, loadChartFile, loadPedFile } from './coaChecks.js';
+import { newProfile, SEGMENT_KEYS, SEGMENT_LABELS } from '../lib/profile.js';
 import { saveProfile } from '../lib/profileStore.js';
 import {
   BAR_TYPES,
@@ -47,7 +48,7 @@ export function bb() {
       lineFte: { ...(saved.lineFte || {}) },
       draft: S().bbDraft || null,
       note: '',
-      add: { code: '', amount: '' },
+      add: { parts: [], amount: '', paste: '' },
       startFund: '',
     };
   }
@@ -91,7 +92,7 @@ export const keep = () => {
   S().bbDraft = b.draft;
   saveStore();
 };
-const ctx = () => ({ profile: profile(), asr: D.asr, fiscalYear: FY.value });
+const ctx = () => ({ profile: profile(), asr: D.asr, fiscalYear: FY.value, coa: coaContext() });
 const descOf = (code) => {
   for (const f of D.asr?.funds.values() || []) for (const l of f.lines) if (l.code === code) return l.desc;
   return '';
@@ -135,6 +136,18 @@ export function viewBarBuilder() {
   bbBackup();
 }
 
+// Combined-BAR buttons: a transfer combines every over-budget function of a fund; a maintenance BAR only those of one series (first digit).
+function combinedGroups(list, kind) {
+  const groups = new Map();
+  for (const d of list) {
+    const series = kind === 'M' ? d.func[0] : '';
+    const key = `${d.fund}|${series}`;
+    if (!groups.has(key)) groups.set(key, { fund: d.fund, series, funcs: [] });
+    groups.get(key).funcs.push(d.func);
+  }
+  return [...groups.values()].filter((g) => g.funcs.length > 1);
+}
+
 export function bbDeficits() {
   const el = $('#bbdef');
   if (!el) return;
@@ -164,11 +177,10 @@ export function bbDeficits() {
             }<button class="btn" data-act="bbBuild" data-kind="M" data-fund="${esc(d.fund)}" data-func="${esc(d.func)}">Build a maintenance BAR</button></td></tr>`;
           })
           .join('')}</tbody></table></div>
-  ${[...new Set(list.map((d) => d.fund))]
-    .filter((f) => list.filter((d) => d.fund === f).length > 1)
+  ${combinedGroups(list, kind)
     .map(
-      (f) =>
-        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-kind="${kind}" data-fund="${esc(f)}" title="${kind === 'M' ? 'One maintenance BAR for the fund that covers every over-budget function in it (donors come from the same series)' : 'One transfer BAR for the fund that covers every over-budget function in it (donors come from other series)'}. Change the BAR type under Start a BAR to switch between transfer and maintenance.">Build one ${kind === 'M' ? 'maintenance' : 'transfer'} BAR for all ${list.filter((d) => d.fund === f).length} functions in ${esc(fundLabel(f))}</button></div>`,
+      (g) =>
+        `<div class="toolbar"><button class="btn" data-act="bbBuildAll" data-kind="${kind}" data-fund="${esc(g.fund)}"${g.series ? ` data-series="${esc(g.series)}"` : ''} title="${kind === 'M' ? 'One maintenance BAR that covers the over-budget functions of this series in the fund (donors come from the same series). A maintenance BAR only combines functions that start with the same digit.' : 'One transfer BAR for the fund that covers every over-budget function in it (donors come from other series)'}. Change the BAR type under Start a BAR to switch between transfer and maintenance.">Build one ${kind === 'M' ? 'maintenance' : 'transfer'} BAR for all ${g.funcs.length} ${g.series ? `${esc(g.series)}xxx ` : ''}functions in ${esc(fundLabel(g.fund))}</button></div>`,
     )
     .join('')}`
       : '<p>Nothing is over budget in the funds shown.</p>'
@@ -212,9 +224,10 @@ function setTransferLines(bar, lines) {
   if (untouched) bar.justification = suggestJustification(bar, wording);
 }
 // One transfer BAR for every over-budget function of a fund.
-export function bbBuildAll(fund, kind = 'T') {
+export function bbBuildAll(fund, kind = 'T', series = '') {
   const b = bb();
   const funcs = findDeficits(D.asr, [fund])
+    .filter((d) => !series || d.func[0] === series)
     .sort((x, y) => y.deficit - x.deficit)
     .map((d) => d.func);
   if (!funcs.length || !replaceOk()) return;
@@ -346,6 +359,35 @@ const blankMark = (v) => (String(v ?? '').trim() ? '' : 'class="bad" title="Requ
 const fieldIn = (label, path, val, extra = '') =>
   `<label class="fld"><span>${label}</span><input type="text" data-in="bbField" data-k="${path}" value="${esc(val ?? '')}" ${extra}></label>`;
 
+// One box per section of the account code (the school's segments: fund, function, object, program, location, job class, then any
+// optional tail). Add line keeps what was typed so the next line can reuse sections.
+const segLabel = (sg) => (SEGMENT_KEYS.includes(sg.key) ? sg.label || SEGMENT_LABELS[sg.key] : 'Optional code');
+function addLineHTML(b) {
+  // the lines of the newest add that are still on the BAR
+  const undoable = [...(b.addUndo || [])].reverse().map((g) => g.filter((l) => b.draft?.lines.includes(l)).length).find((n) => n) || 0;
+  const redoable = (b.addRedo || []).at(-1)?.length || 0;
+  const segs = profile().segments || [];
+  return `<div class="addline"><h3>Add a line</h3>
+  <div class="filters">${segs
+    .map(
+      (sg, i) =>
+        `<label>${esc(segLabel(sg))}<input type="text" inputmode="numeric" class="seg" size="${sg.len + 1}" maxlength="${sg.len}" data-in="bbAddSeg" data-i="${i}" value="${esc(b.add.parts[i] || '')}" placeholder="${'0'.repeat(sg.len)}"></label>`,
+    )
+    .join('')}
+  <label>Amount<input type="number" step="1" data-in="bbAddAmt" value="${esc(b.add.amount)}"></label><button class="btn" data-act="bbAddLine">Add line</button></div>
+  <label class="fld"><span>Or paste several lines: an account code, then the amount, one per line (copied from a spreadsheet or report; negatives in parentheses are fine)</span>
+  <textarea rows="4" data-in="bbPaste" placeholder="24154-1000-51300-1010-512001-1411&#9;($5,033.00)">${esc(b.add.paste || '')}</textarea></label>
+  <div class="toolbar"><button class="btn" data-act="bbAddPasted">Add pasted lines</button>${
+    undoable
+      ? ` <button class="btn" data-act="bbUndoAdd" title="Remove the lines added by the last Add line or Add pasted lines">Undo last add (${undoable} line${undoable === 1 ? '' : 's'})</button>`
+      : ''
+  }${
+    redoable
+      ? ` <button class="btn" data-act="bbRedoAdd" title="Put back the lines the last Undo took off">Redo (${redoable} line${redoable === 1 ? '' : 's'})</button>`
+      : ''
+  }</div></div>`;
+}
+
 export function bbDraft() {
   const el = $('#bbdraft');
   if (!el) return;
@@ -377,18 +419,43 @@ export function bbDraft() {
     bar.lines.map((l, i) => lineRow(l, i)).join('') ||
     '<tr><td colspan="8" class="empty">No lines yet. Add one below.</td></tr>'
   }</tbody><tfoot id="bbfoot"></tfoot></table></div>
-  <div class="filters"><label>Add a line: account code<input type="text" size="34" data-in="bbAddCode" value="${esc(b.add.code)}" placeholder="11000-1000-51100-0000-001707-1411"></label>
-  <label>Amount<input type="number" step="1" data-in="bbAddAmt" value="${esc(b.add.amount)}"></label><button class="btn" data-act="bbAddLine">Add line</button></div>
+  ${addLineHTML(b)}
   <label class="fld"><span>File name for the OBMS upload (leave empty for the suggested name)</span><input type="text" size="48" data-in="bbField" data-k="fileName" value="${esc(bar.fileName || '')}" placeholder="${esc(barFileName(p, bar, FY.value))}"></label>
+  <div id="bbcoawrap">${coaPanelHTML({ chartMsg: b.coaChartMsg, pedMsg: b.coaPedMsg })}</div>
   <div id="bbsum"></div></section>`;
+  Promise.all([ensureChart(), ensurePed()]).then(() => {
+    const w = $('#bbcoawrap');
+    if (w && bb().draft === bar) {
+      w.innerHTML = coaPanelHTML({ chartMsg: b.coaChartMsg, pedMsg: b.coaPedMsg });
+      bbSummary();
+    }
+  });
   const saved = entryOf(bar.savedId);
   if (saved && isFrozen(saved)) {
     el.querySelectorAll('input, textarea, select').forEach((x) => (x.disabled = true));
     el.querySelectorAll(
-      '[data-act="bbDel"], [data-act="bbSuggest"], [data-act="bbAddLine"], [data-act="bbSave"], [data-act="bbNarrFill"]',
+      '[data-act="bbDel"], [data-act="bbSuggest"], [data-act="bbAddLine"], [data-act="bbAddPasted"], [data-act="bbUndoAdd"], [data-act="bbRedoAdd"], [data-act="bbSave"], [data-act="bbNarrFill"]',
     ).forEach((x) => (x.disabled = true));
   }
   bbSummary();
+}
+
+// Loading the UCOA lists (shared with the Journal Entry Maker): the checks run again once they are in.
+export async function bbCoaChart(t) {
+  bb().coaChartMsg = await loadChartFile(t);
+  bbDraft();
+}
+export async function bbCoaPed(t) {
+  const b = bb();
+  await loadPedFile(
+    t,
+    (m) => {
+      b.coaPedMsg = m;
+      coaPedSay()(m);
+    },
+    b.draft ? [b.draft.fund] : [],
+  );
+  bbDraft();
 }
 
 // Totals, checks and the download button: redrawn on every edit, without touching the inputs.
