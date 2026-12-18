@@ -138,6 +138,7 @@ const STIPEND = {
   start: { names: ['Start Date'] }, end: { names: ['End Date'] },
   first: { names: ['First Installment'] }, last: { names: ['Last Installment'] },
   code: { names: ['Account Code'] },
+  fte: { names: ['CY FTE', 'FTE'] }, hoursDay: { names: ['Hours/Day', 'Hours Per Day'] },
 };
 
 // Returns { stipends, warnings }. kind: 'one-time' | 'continuous' | 'hourly' | '' (when the schedule text is not one of those).
@@ -162,6 +163,7 @@ export function readStipendFiller(ws, { columns } = {}) {
       amount: num(get(r, 'salary')), rate: num(get(r, 'rate')), quantity: num(get(r, 'qty')),
       schedule: sched, kind, start: dateOf(get(r, 'start')), end: dateOf(get(r, 'end')),
       firstInstall: dateOf(get(r, 'first')), lastInstall: dateOf(get(r, 'last')), code: text(get(r, 'code')),
+      fte: num(get(r, 'fte')), jobHours: num(get(r, 'hoursDay')), // the stipend's AptaFund job; blank = the school's stipend default (0 FTE, 0.10 hours)
     };
     const w = (msg) => warnings.push(`Row ${rowNo} (${name}, ${s.description || 'no description'}): ${msg}`);
     if (!s.kind) w(`the Payout Schedule "${sched}" is not One-Time, Continuous or Hourly; choose it.`);
@@ -188,11 +190,11 @@ export const STIPEND_FIELDS = Object.keys(STIPEND);
 // ones. Headers only (no sample row), so it reads back with readContractFiller / readStipendFiller.
 export const STANDARD_HEADERS = {
   contract: ['EE Name', 'Position', 'Salary', 'Account Code', 'Account Code 2', 'Account Code 3', 'Job Class', 'Calendar', 'Work Days', 'Start Date', 'End Date', 'First Install', 'Last Install', '# of Installments', 'Hours/Day', 'FTE 1', 'FTE 2', 'FTE 3', 'Total FTE'],
-  stipend: ['Employee Name', 'Description', 'Reporting Description', 'Rate', 'Quanity', 'CY Salary', 'Payout Schedule', 'Start Date', 'End Date', 'First Installment', 'Last Installment', 'Account Code'],
+  stipend: ['Employee Name', 'Description', 'Reporting Description', 'Rate', 'Quanity', 'CY Salary', 'Payout Schedule', 'Start Date', 'End Date', 'First Installment', 'Last Installment', 'Account Code', 'CY FTE', 'Hours/Day'],
 };
 const FIELD_OF_HEADER = {
   contract: { 'EE Name': 'name', Position: 'position', Salary: 'salary', 'Account Code': 'code1', 'Account Code 2': 'code2', 'Account Code 3': 'code3', 'Job Class': 'jc1', Calendar: 'calendar', 'Work Days': 'workDays', 'Start Date': 'start', 'End Date': 'end', 'First Install': 'firstInstall', 'Last Install': 'lastInstall', '# of Installments': 'installments', 'Hours/Day': 'hoursDay', 'FTE 1': 'fte1', 'FTE 2': 'fte2', 'FTE 3': 'fte3', 'Total FTE': 'totalFte' },
-  stipend: { 'Employee Name': 'name', Description: 'description', 'Reporting Description': 'report', Rate: 'rate', Quanity: 'qty', 'CY Salary': 'salary', 'Payout Schedule': 'schedule', 'Start Date': 'start', 'End Date': 'end', 'First Installment': 'first', 'Last Installment': 'last', 'Account Code': 'code' },
+  stipend: { 'Employee Name': 'name', Description: 'description', 'Reporting Description': 'report', Rate: 'rate', Quanity: 'qty', 'CY Salary': 'salary', 'Payout Schedule': 'schedule', 'Start Date': 'start', 'End Date': 'end', 'First Installment': 'first', 'Last Installment': 'last', 'Account Code': 'code', 'CY FTE': 'fte', 'Hours/Day': 'hoursDay' },
 };
 export function buildFillerTemplate(kind = 'contract', columns = {}) {
   const heads = STANDARD_HEADERS[kind].map((h) => columns[FIELD_OF_HEADER[kind][h]] || h);

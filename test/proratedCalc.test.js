@@ -114,6 +114,8 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup',
     expect(r.stipends.map((s) => s.payCents)).toEqual([73125, 97500, undefined]);
     expect(r.stipends[0].installments.totalCents).toBe(73125);
     expect(r.stipends.map((x) => [x.fte, x.hoursPerDay])).toEqual([[0, 0.1], [0, 0.1], [0, 0.1]]);
+    const own = calculate(setup, { mode: 'newHire', contract: d(), hoursPerDay: 7.5, stipends: [{ ...st[0], fte: 0.05, jobHours: 0.5 }, { ...st[1], fte: '', jobHours: null }] });
+    expect(own.stipends.map((x) => [x.fte, x.hoursPerDay])).toEqual([[0.05, 0.5], [0, 0.1]]);
     expect(r.stipends[2]).toMatchObject({ informationOnly: true, estimateCents: 20 * 7.5 * 5 * 100 });
   });
   it('Kinnas (newest final payout): 33 days of 190, balance 3,569.85, one lump sum; a continuous stipend is prorated to the last day', () => {

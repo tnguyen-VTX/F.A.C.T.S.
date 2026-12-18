@@ -65,6 +65,12 @@ describe('stipend filler', () => {
     expect(r.warnings).toHaveLength(1);
     expect(r.warnings[0]).toMatch(/Row 4 .*Payout Schedule "Sometimes"/);
   });
+  it('reads a stipend job FTE and hours per day when the filler has them (blank stays blank)', () => {
+    const r = readStipendFiller(XLSX.utils.aoa_to_sheet([[...SH, 'CY FTE', 'Hours/Day'],
+      ['Doe, Jane', 'Stipend - Club', 'Club', null, 1, 1000, 'Continuous', '2026-08-03', '2027-05-28', '2026-08-25', '2027-06-10', '11000-1000-51300-1010-000001-1411-00000', 0.05, 0.5],
+      ['Doe, Jane', 'Stipend - Training', 'Training', null, null, 500, 'One-Time', '2026-07-23', '2026-07-24', '2026-08-25', '2026-08-25', '11000-1000-51300-1010-000001-1411-00000', null, null]]));
+    expect(r.stipends.map((x) => [x.fte, x.jobHours])).toEqual([[0.05, 0.5], [null, null]]);
+  });
 });
 
 const f1 = 'fixtures/rgs-contract-filler.xlsx', f2 = 'fixtures/rgs-stipends-filler.xlsx';

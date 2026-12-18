@@ -29,11 +29,13 @@ export function allocate(cents, lines) {
 // continuous: like an annual contract. The amount is the full-year amount; the pay is amount x work days in the stipend's dates
 //   (default: the contract's dates, ending at the last day at a final payout) / the contract type's days, as an installment plan.
 // hourly: like an hourly contract. Rate x hours per day x work days in its dates is an estimate; it is paid as hours come in, so no balance is set up.
+const numOr = (v, d) => (v === '' || v == null || !isFinite(Number(v)) ? d : Number(v));
 export function stipendResult(s, { setup, cal, payCalendar, lastDay, contractDays, hoursPerDay, contractStart, contractEnd }) {
   const sched = setup.paySchedule;
   const out = { description: s.description || 'Stipend', kind: s.kind, code: s.code || '', amountCents: s.amount != null ? toCents(s.amount) : 0, notes: [], checks: [],
     // a stipend is its own AptaFund job that must not count as a position: FTE 0 and 0.10 hours per day (a school's setup may say otherwise)
-    fte: setup.rules?.stipendFte ?? 0, hoursPerDay: setup.rules?.stipendHoursPerDay ?? 0.1 };
+    // a stipend's own FTE and hours (from the stipend filler or typed) win over the school's default
+    fte: numOr(s.fte, setup.rules?.stipendFte ?? 0), hoursPerDay: numOr(s.jobHours, setup.rules?.stipendHoursPerDay ?? 0.1) };
   if (s.kind === 'hourly') {
     out.informationOnly = true;
     const rate = Number(s.rate) || 0, hpd = Number(s.hoursPerDay) || hoursPerDay || 0;
