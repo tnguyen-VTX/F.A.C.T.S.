@@ -1,5 +1,6 @@
 import './styles.css';
 import ledgerLogo from './brand/ledger-logo.png';
+import { FEEDBACK_KINDS, feedbackMailto } from './lib/feedback.js';
 import { $, esc, money, num, sumBy } from './lib/format.js';
 import { IDB } from './lib/idb.js';
 import { readAccountSummary, readFundAudit } from './lib/importReport.js';
@@ -175,7 +176,16 @@ function shellHTML() {
     ? `<div class="word plain">${pageTitle()}</div>`
     : `<div class="band"><img class="logo" src="./brand/vertex-horizontal-white.png" width="800" height="173" alt="Vertex Education"><div class="word">FACTS</div>\n  <div class="expand">Financial Analysis &amp; Control Tracking System</div></div>`;
   const chrome = own
-    ? `<div class="portal-bar"><div class="portal-bar-in"><div class="portal-bar-left"><span class="portal-eyebrow">School Business Office</span><a class="fb-open" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener">Suggest an improvement or report an error</a></div><a class="portal-logo-link" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener"><img class="portal-logo" src="${ledgerLogo}" alt="Ledger &amp; Learning" height="46"></a></div></div>
+    ? `<div class="portal-bar"><div class="portal-bar-in"><div class="portal-bar-left"><span class="portal-eyebrow">School Business Office</span><button type="button" class="fb-open" data-act="fbOpen">Suggest an improvement or report an error</button></div><a class="portal-logo-link" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener"><img class="portal-logo" src="${ledgerLogo}" alt="Ledger &amp; Learning" height="46"></a></div></div>
+  
+  <dialog id="fbDialog" aria-labelledby="fbTitle"><form id="fbForm" novalidate>
+    <h2 id="fbTitle">Suggestions and error reports</h2>
+    <p class="muted">Tell us what should work differently, or what looks wrong in ${pageTitle()}. Sending opens a draft in your mail app; nothing is sent from this page.</p>
+    <label>What kind of note is this?<select id="fbKind">${Object.entries(FEEDBACK_KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+    <label>Details<textarea id="fbMessage" rows="5" placeholder="What you were doing, and what you expected, helps most. Please leave out employee names and pay."></textarea></label>
+    <div class="fb-two"><label>Your name (optional)<input id="fbName" type="text" autocomplete="name"></label><label>Your email (optional)<input id="fbEmail" type="email" autocomplete="email"></label></div>
+    <div class="fb-foot"><button type="button" class="btn primary" data-act="fbSend">Open email draft</button><button type="button" class="btn" data-act="fbClose">Cancel</button><span class="fb-status" id="fbStatus" aria-live="polite"></span></div>
+  </form></dialog>
   <header class="portal-hero"><div class="portal-hero-in"><h1>${pageTitle()}</h1><p>Part of the Financial Analysis Control &amp; Tracking System. Reports you load stay in your browser.</p><a class="portal-back" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener">&larr; All tools</a></div></header>`
     : '';
   return `${chrome}<div class="app${own ? ' portal' : ''}"><aside class="side"><div class="brand">${head}<div class="school">${schoolPicker()}${D.loaded ? `<span class="muted">${esc(D.school)} · ${esc(D.cycle)}</span>` : ''}</div></div>
@@ -227,6 +237,34 @@ const csv = (rows) =>
     .map((r) => r.map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v)).join(','))
     .join('\n');
 const ACT = {
+  fbOpen: () => {
+    const d = $('#fbDialog');
+    if (!d) return;
+    if ($('#fbStatus')) $('#fbStatus').textContent = '';
+    if (d.showModal) d.showModal();
+    else d.setAttribute('open', '');
+  },
+  fbClose: () => {
+    const d = $('#fbDialog');
+    if (d?.close) d.close();
+    else d?.removeAttribute('open');
+  },
+  fbSend: () => {
+    const v = (id) => $('#' + id)?.value || '';
+    const r = feedbackMailto({
+      tool: pageTitle(),
+      kind: v('fbKind'),
+      details: v('fbMessage'),
+      name: v('fbName'),
+      email: v('fbEmail'),
+    });
+    if (r.error) {
+      $('#fbStatus').textContent = r.error;
+      return;
+    }
+    $('#fbStatus').textContent = 'Your mail app should open with the draft. Press Send there.';
+    window.location.href = r.url;
+  },
   ...JEM_ACT,
   ...SL_ACT,
   nav: (t) => {

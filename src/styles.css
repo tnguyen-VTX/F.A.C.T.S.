@@ -1157,3 +1157,69 @@ html.embedded .portal-hero {
     display: none;
   }
 }
+
+#fbDialog {
+  border: 1px solid #d3dad7;
+  border-radius: 10px;
+  padding: 0;
+  width: min(520px, calc(100vw - 32px));
+  background: #ffffff;
+  color: #172130;
+}
+#fbDialog::backdrop {
+  background: rgba(0, 30, 54, 0.5);
+}
+#fbForm {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#fbForm h2 {
+  margin: 0;
+  color: #003865;
+  font-size: 20px;
+}
+#fbForm p {
+  margin: 0;
+  color: #586677;
+  font-size: 14px;
+}
+#fbForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#fbForm input,
+#fbForm select,
+#fbForm textarea {
+  font: inherit;
+  font-weight: 400;
+  color: #172130;
+  background: #ffffff;
+  border: 1px solid #b9c4c0;
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+.fb-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.fb-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fb-status {
+  font-size: 13px;
+  color: #586677;
+}
+@media (max-width: 520px) {
+  .fb-two {
+    grid-template-columns: 1fr;
+  }
+}
