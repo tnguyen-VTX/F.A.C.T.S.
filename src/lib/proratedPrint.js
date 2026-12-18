@@ -52,7 +52,7 @@ export function printModel(r, ctx) {
     stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: s.notes.join(' ').replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (d) => usDate(d)) + ` AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}.`, pay: s.payCents != null ? money(s.payCents) : '' })),
     warnings: r.warnings.map((w) => w.text),
     sources: [],
-    hand: handFields(c),
+    hand: handFields(c).map((x) => (c.salaryProrated && x === 'Full-year salary' ? "Contract's prorated salary" : x)),
   };
   if (r.installments) {
     const p = r.plan, i = r.installments;
@@ -92,14 +92,14 @@ const table = (rows, cls = '') => `<table class="pp-kv ${cls}"><tbody>${rows.map
 
 export function printHTML(m) {
   if (!m) return '';
-  const actual = `<table class="pp-t"><thead><tr><th></th><th>Start</th><th>End</th><th>Work days</th><th>FTE</th><th>Full-year salary</th><th>Pro-rated</th></tr></thead><tbody>${m.actual
+  const actual = `<table class="pp-t"><thead><tr><th></th><th>Start</th><th>End</th><th class="num">Work days</th><th class="num">FTE</th><th class="num">Full-year salary</th><th class="num">Pro-rated</th></tr></thead><tbody>${m.actual
     .map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.start)}</td><td>${esc(s.end)}</td><td class="num">${s.workDays}${s.typed ? ' *' : ''}</td><td class="num">${s.fte}</td><td class="num">${esc(s.salary)}</td><td class="num">${esc(s.prorated)}</td></tr>`)
     .join('')}</tbody></table>${m.actual.some((s) => s.typed) ? '<p class="pp-note">* Work days typed by hand, not counted from the calendar.</p>' : ''}`;
-  const months = `<table class="pp-t pp-months"><thead><tr>${m.months.map((x) => `<th>${esc(x.label)}</th>`).join('')}<th>Total</th></tr></thead><tbody><tr>${m.months.map((x) => `<td class="num">${x.days}</td>`).join('')}<td class="num"><b>${m.totalDays}</b></td></tr></tbody></table>`;
+  const months = `<table class="pp-t pp-months"><thead><tr>${m.months.map((x) => `<th class="num">${esc(x.label)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody><tr>${m.months.map((x) => `<td class="num">${x.days}</td>`).join('')}<td class="num"><b>${m.totalDays}</b></td></tr></tbody></table>`;
   const half = Math.ceil(m.distribution.length / 2);
   const dist = m.distribution.length
     ? `<h3>Expected Payment Plan Distribution</h3><div class="pp-cols">${[m.distribution.slice(0, half), m.distribution.slice(half)]
-        .map((rows) => `<table class="pp-t"><thead><tr><th>Period</th><th>Thru</th><th>Pay date</th><th>Amount</th></tr></thead><tbody>${rows.map((d) => `<tr><td>${esc(d.period)}</td><td>${esc(d.thru)}</td><td>${esc(d.payDate)}</td><td class="num">${esc(d.amount)}</td></tr>`).join('')}</tbody></table>`)
+        .map((rows) => `<table class="pp-t"><thead><tr><th>Period</th><th>Thru</th><th>Pay date</th><th class="num">Amount</th></tr></thead><tbody>${rows.map((d) => `<tr><td>${esc(d.period)}</td><td>${esc(d.thru)}</td><td>${esc(d.payDate)}</td><td class="num">${esc(d.amount)}</td></tr>`).join('')}</tbody></table>`)
         .join('')}</div>`
     : '';
   const stip = m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';

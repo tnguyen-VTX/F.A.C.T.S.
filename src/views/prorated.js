@@ -108,7 +108,7 @@ function resultHTML(p) {
   const stip = r.stipends?.length
     ? `<h3>Stipends and additional pay</h3><ul class="plain">${r.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}): ${esc(s.notes.join(' '))} <span class="muted">AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}</span></li>`).join('')}</ul>`
     : '';
-  const hand = handFields(p.contract);
+  const hand = handFields(p.contract).map((x) => (p.contract.salaryProrated && x === 'Full-year salary' ? "Contract's prorated salary" : x));
   const how = hand.length ? `<p class="muted">Entered by hand: ${esc(hand.join(', '))}.</p>` : '';
   const model = printModel(r, printCtx(p));
   const printBar = `<div class="toolbar"><button class="btn" data-act="prPrint"${model ? '' : ' disabled'}>Print or save as PDF</button> <span class="muted">${model ? 'One page for payroll. Save it as the record: ' + esc(model.fileName) : 'There is no clean page to print while there is a stop.'}</span></div>`;
