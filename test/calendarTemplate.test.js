@@ -122,3 +122,24 @@ describe('manual setup for any school', () => {
     expect(s.closures.map((c) => c.date)).not.toContain('2026-12-21');
   });
 });
+
+import { calendarDiffs, flipDay, markRangeMany } from '../src/lib/payrollSetupBuild.js';
+describe('calendars of one school with different days off', () => {
+  it('lists days the types disagree on, flips one, and marks all types at once', () => {
+    const days = weekdaysOfYear('FY2027');
+    let s = newPayrollSetup('x', 'FY2027');
+    s = newManualType(s, 'Teachers', days, { firstDay: '2026-08-10', lastDay: '2027-05-28' }).setup;
+    s = newManualType(s, 'Admin', days, { firstDay: '2026-07-01', lastDay: '2027-06-30' }).setup;
+    s = markRange(s, 'teachers', '2026-12-21', '2026-12-23', 'closed', 'Break').setup;
+    const d = calendarDiffs(s);
+    expect(d.some((x) => x.date === '2026-12-22' && x.cells.teachers === false && x.cells.admin === true)).toBe(true);
+    expect(d.some((x) => x.date === '2026-07-06')).toBe(true); // before the teachers' first day
+    s = flipDay(s, 'admin', '2026-12-22');
+    expect(calendarDiffs(s).some((x) => x.date === '2026-12-22')).toBe(false);
+    s = flipDay(s, 'admin', '2026-12-22');
+    expect(calendarDiffs(s).some((x) => x.date === '2026-12-22')).toBe(true);
+    const r = markRangeMany(s, 'all', '2026-12-24', '2026-12-24', 'closed', 'Christmas Eve');
+    expect(r.types).toBe(2);
+    expect(calendarDiffs(r.setup).some((x) => x.date === '2026-12-24')).toBe(false);
+  });
+});

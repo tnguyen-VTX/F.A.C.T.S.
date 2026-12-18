@@ -8,7 +8,7 @@ import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
 import { FILLER_FIELDS, STIPEND_FIELDS, buildFillerTemplate, suggestColumns } from '../lib/contractFiller.js';
 import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
-import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, newManualType, removeContractType, setContractType, setHolidayPayOnly, setManualPeriods, setPositions, parsePeriodsText, everyNDays, addHoliday, removeHoliday, withClosures } from '../lib/payrollSetupBuild.js';
+import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, markRangeMany, calendarDiffs, flipDay, newManualType, removeContractType, setContractType, setHolidayPayOnly, setManualPeriods, setPositions, parsePeriodsText, everyNDays, addHoliday, removeHoliday, withClosures } from '../lib/payrollSetupBuild.js';
 import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
@@ -104,7 +104,7 @@ function calendarsHTML(p) {
   const mk = p.mark;
   const fix = s.contractTypes.length
     ? `<h3>Mark days by hand</h3><p class="muted">Mark one day or a range (Winter Break, a PD week), or correct the file where it is wrong (a closure with no color, say). Weekends are skipped. Each change is recorded on the day and goes into the shared setup file.</p>
-    <div class="filters"><label>Contract type<select data-in="payMark" data-k="type"><option value="">Choose…</option>${s.contractTypes.map((c) => `<option value="${esc(c.id)}"${mk.type === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <div class="filters"><label>Contract type<select data-in="payMark" data-k="type"><option value="">Choose…</option>${s.contractTypes.length > 1 ? `<option value="all"${mk.type === 'all' ? ' selected' : ''}>All contract types</option>` : ''}${s.contractTypes.map((c) => `<option value="${esc(c.id)}"${mk.type === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
     <label>From<input type="date" data-in="payMark" data-k="date" value="${esc(mk.date)}"></label>
     <label>To (optional)<input type="date" data-in="payMark" data-k="to" value="${esc(mk.to)}"></label>
     <label>Make it<select data-in="payMark" data-k="kind">${DAY_KINDS.map((k) => `<option value="${k}"${mk.kind === k ? ' selected' : ''}>${esc(KIND_LABEL[k] || k)}</option>`).join('')}</select></label>
@@ -126,9 +126,16 @@ function calendarsHTML(p) {
     <button class="btn" data-act="payNewType">Add it: every other weekday starts as instructional</button></div>
   <p class="muted">Calendars and positions can have different numbers of work days, so say how many this type has (the contract days) and its first and last day. Then mark the rest of the days it does not work (breaks, closed days, non-instructional days) below until the work days in the table equal the contract days. Leave the contract days empty only if you do not know them yet.</p>
   ${p.tplMsg ? `<p class="${/could not|no calendar|nothing/i.test(p.tplMsg) ? 'warn' : 'muted'}">${esc(p.tplMsg)}</p>` : ''}`;
+  const diffs = calendarDiffs(s);
+  const dtypes = s.contractTypes.filter((c) => s.calendars[c.id]);
+  const differ = diffs.length
+    ? `<h3>Where the calendars differ</h3><details><summary>${diffs.length} weekday(s) are a work day for some contract types and a day off for others</summary>
+    <p class="muted">Calendars of one school can have different days off (a teacher break the administrators work, a contract that starts later). Check this list against what each group really works. Press a cell to turn that day into a day off or a work day for that type.</p>
+    <div class="scroll"><table class="t"><thead><tr><th>Date</th>${dtypes.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${diffs.slice(0, 300).map((d) => `<tr><td>${esc(d.date)}</td>${dtypes.map((c) => `<td><button class="btn" data-act="payFlip" data-id="${esc(c.id)}" data-date="${esc(d.date)}" title="Change this day for ${esc(c.name)}">${d.cells[c.id] ? 'works' : 'off'}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>${diffs.length > 300 ? `<p class="muted">First 300 of ${diffs.length} shown.</p>` : ''}</details>`
+    : '';
   return `<section class="panel"><h2>Work calendars</h2>
   <div class="toolbar"><label class="btn">Choose the work calendar workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payCalFile" hidden></label> <span class="muted">One tab per contract type. Read in this browser; nothing is uploaded.</span></div>
-  ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${tabs}${manual}${types}${fix}</section>`;
+  ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${tabs}${manual}${types}${differ}${fix}</section>`;
 }
 
 function scheduleHTML(p) {
@@ -241,13 +248,19 @@ export const PAY_ACT = {
     p.setup = withClosures(removeContractType(p.setup, t.dataset.id));
     refresh();
   },
+  payFlip: (t) => {
+    const p = pay();
+    p.setup = flipDay(p.setup, t.dataset.id, t.dataset.date);
+    persist();
+    viewPayroll();
+  },
   payMarkGo: () => {
     const p = pay();
     const m = p.mark;
     if (!m.type || !m.date) return;
-    const r = markRange(p.setup, m.type, m.date, m.to, m.kind, m.note.trim());
+    const r = m.type === 'all' ? markRangeMany(p.setup, 'all', m.date, m.to, m.kind, m.note.trim()) : markRange(p.setup, m.type, m.date, m.to, m.kind, m.note.trim());
     p.setup = withClosures(r.setup);
-    const name = p.setup.contractTypes.find((c) => c.id === m.type)?.name || m.type;
+    const name = m.type === 'all' ? 'every contract type' : p.setup.contractTypes.find((c) => c.id === m.type)?.name || m.type;
     p.calMsg = r.count ? `${r.count} day(s) in ${name} are now "${m.kind}"${m.note.trim() ? ' (' + m.note.trim() + ')' : ''}.` : 'Nothing was changed: that range holds only weekend days.';
     refresh();
   },

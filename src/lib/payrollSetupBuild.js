@@ -272,3 +272,34 @@ export function removeHoliday(setup, date, group = '') {
   const ps = setup.paySchedule;
   return withClosures({ ...setup, paySchedule: { ...ps, holidays: ps.holidays.filter((h) => !(h.date === date && (h.group || '') === (group || ''))) } });
 }
+
+// ---- Calendars of one school can have different days off ----------------------------------------------------------------
+// Dates where the contract types do not all agree on whether it is a work day: [{ date, cells: { typeId: true (work) | false } }].
+export function calendarDiffs(setup) {
+  const ids = setup.contractTypes.map((c) => c.id).filter((id) => setup.calendars[id]);
+  if (ids.length < 2) return [];
+  const kinds = new Map(ids.map((id) => [id, new Map(setup.calendars[id].days.map((d) => [d.date, d.kind]))]));
+  const dates = new Set(ids.flatMap((id) => setup.calendars[id].days.map((d) => d.date)));
+  const out = [];
+  for (const date of [...dates].sort()) {
+    const dow = new Date(date + 'T00:00:00Z').getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    const cells = Object.fromEntries(ids.map((id) => [id, WORK_KINDS.includes(kinds.get(id).get(date))]));
+    if (new Set(Object.values(cells)).size > 1) out.push({ date, cells });
+  }
+  return out;
+}
+// Makes one day a work day (instructional) or a day off (closed) for one contract type. The note records it was done by hand.
+export function flipDay(setup, typeId, date) {
+  const cal = setup.calendars[typeId];
+  const cur = cal?.days.find((d) => d.date === date);
+  const work = cur && WORK_KINDS.includes(cur.kind);
+  return withClosures(markDay(setup, typeId, date, work ? 'closed' : 'instructional', 'changed by hand'));
+}
+// markRange on several contract types at once (every type when `typeIds` is 'all').
+export function markRangeMany(setup, typeIds, from, to, kind, note = '') {
+  const ids = typeIds === 'all' ? setup.contractTypes.map((c) => c.id) : typeIds;
+  let s = setup, count = 0;
+  for (const id of ids) { const r = markRange(s, id, from, to, kind, note); s = r.setup; count += r.count; }
+  return { setup: s, count, types: ids.length };
+}
