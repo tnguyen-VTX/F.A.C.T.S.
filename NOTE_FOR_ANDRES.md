@@ -13,7 +13,7 @@
 |---|---|---|
 | BAR Builder | `npm run build:bar` then upload `dist-bar-builder/` to `/bar-builder/` | `FACTS-BAR-Builder.html` |
 | Journal Entry Maker | `npm run build:jem` then upload `dist-jem/` to `/journal-entry-maker/` | `FACTS-Journal-Entry-Maker.html` |
-| NMPSIA Reconciliation | `NMPSIA-Reconciliation.html` (one file, no build) | same file |
+| NMPSIA Reconciliation | `standalone/NMPSIA-Reconciliation.html` (one file, no build; it is in the repo) | same file |
 
 Use the folder builds on the site, not the single files. Your page's Content-Security-Policy says `script-src 'self'`, and the single file carries its script inline.
 
@@ -23,7 +23,7 @@ NMPSIA is a single file. If you wrap it in your shell, its own header is hidden 
 
 ## Prompt for Claude Code (paste into a session opened in the F.A.C.T.S. repository)
 
-> This repo is the FACTS tools for facts.ledgerandlearning.com (see CLAUDE.md and DEPLOY.md). Check out the branch `facts-tools`. Run `npm install` (if cdn.sheetjs.com is blocked, install `xlsx` 0.20.3 from npm instead), then `npm test`, then `npm run build:bar` and `npm run build:jem`. Replace the existing `/bar-builder/` and `/journal-entry-maker/` folders on the site with `dist-bar-builder/` and `dist-jem/`, keeping our `shell.css`, `shell.js` and the shell markup in each `index.html` (the `<!-- facts-shell -->` block). Put `NMPSIA-Reconciliation.html` at `/nmpsia-reconciliation/index.html`. Do not change the tools' own code. After deploying, check in the browser that each page shows one top bar and one title band (not two), the blue sidebar, Load reports accepts an Account Summary (.xlsx) and a Fund Audit (.csv), and the Network tab shows only same-site requests.
+> This repo is the FACTS tools for facts.ledgerandlearning.com (see CLAUDE.md and DEPLOY.md). Check out the branch `facts-tools`. Run `npm install` (if cdn.sheetjs.com is blocked, install `xlsx` 0.20.3 from npm instead), then `npm test`, then `npm run build:bar` and `npm run build:jem`. Replace the existing `/bar-builder/` and `/journal-entry-maker/` folders on the site with `dist-bar-builder/` and `dist-jem/`, keeping our `shell.css`, `shell.js` and the shell markup in each `index.html` (the `<!-- facts-shell -->` block). Put `standalone/NMPSIA-Reconciliation.html` at `/nmpsia-reconciliation/index.html`. Do not change the tools' own code. After deploying, check in the browser that each page shows one top bar and one title band (not two), the blue sidebar, Load reports accepts an Account Summary (.xlsx) and a Fund Audit (.csv), and the Network tab shows only same-site requests.
 
 ## If something looks off
 
