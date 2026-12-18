@@ -176,7 +176,7 @@ function shellHTML() {
     ? `<div class="word plain">${pageTitle()}</div>`
     : `<div class="band"><img class="logo" src="./brand/vertex-horizontal-white.png" width="800" height="173" alt="Vertex Education"><div class="word">FACTS</div>\n  <div class="expand">Financial Analysis &amp; Control Tracking System</div></div>`;
   const chrome = own
-    ? `<div class="portal-bar"><div class="portal-bar-in"><div class="portal-bar-left"><span class="portal-eyebrow">School Business Office</span><button type="button" class="fb-open" data-act="fbOpen">Suggest an improvement or report an error</button></div><a class="portal-logo-link" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener"><img class="portal-logo" src="${ledgerLogo}" alt="Ledger &amp; Learning" height="46"></a></div></div>
+    ? `<div class="portal-bar"><div class="portal-bar-in"><div class="portal-bar-left"><span class="portal-eyebrow">School Business Office</span><button type="button" class="fb-open" data-act="fbOpen">Suggest an improvement or report an error</button></div><a class="portal-logo-link" href="https://facts.ledgerandlearning.com/"><img class="portal-logo" src="${ledgerLogo}" alt="Ledger &amp; Learning" height="46"></a></div></div>
   
   <dialog id="fbDialog" aria-labelledby="fbTitle"><form id="fbForm" novalidate>
     <h2 id="fbTitle">Suggestions and error reports</h2>
@@ -186,7 +186,7 @@ function shellHTML() {
     <div class="fb-two"><label>Your name (optional)<input id="fbName" type="text" autocomplete="name"></label><label>Your email (optional)<input id="fbEmail" type="email" autocomplete="email"></label></div>
     <div class="fb-foot"><button type="button" class="btn primary" data-act="fbSend">Open email draft</button><button type="button" class="btn" data-act="fbClose">Cancel</button><span class="fb-status" id="fbStatus" aria-live="polite"></span></div>
   </form></dialog>
-  <header class="portal-hero"><div class="portal-hero-in"><h1>${pageTitle()}</h1><p>Part of the Financial Analysis Control &amp; Tracking System. Reports you load stay in your browser.</p><a class="portal-back" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener">&larr; All tools</a></div></header>`
+  <header class="portal-hero"><div class="portal-hero-in"><h1>${pageTitle()}</h1><p>Part of the Financial Analysis Control &amp; Tracking System. Reports you load stay in your browser.</p><a class="portal-back" href="https://facts.ledgerandlearning.com/">&larr; All tools</a></div></header>`
     : '';
   return `${chrome}<div class="app${own ? ' portal' : ''}"><aside class="side"><div class="brand">${head}<div class="school">${schoolPicker()}${D.loaded ? `<span class="muted">${esc(D.school)} · ${esc(D.cycle)}</span>` : ''}</div></div>
   <nav class="nav" aria-label="Sections">${nav.map(([k, l]) => `<button data-act="nav" data-v="${k}">${l}</button>`).join('')}</nav>
