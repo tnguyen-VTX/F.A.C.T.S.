@@ -59,3 +59,18 @@ describe('contract-day aliases and a position\'s own hours', () => {
     expect(positionHours(s, 'Unknown')).toBe(null);
   });
 });
+
+import { compareReportDays } from '../src/lib/paymentSummary.js';
+describe("the Payment Distribution Summary's contract days per pay period (made-up numbers)", () => {
+  const periods = [{ no: 1, from: '2026-10-16', thru: '2026-10-31', payDate: '2026-11-10' }, { no: 2, from: '2026-11-01', thru: '2026-11-15', payDate: '2026-11-25' }, { no: 3, from: '2026-11-16', thru: '2026-11-30', payDate: '2026-12-10' }];
+  const report = [{ period: 'Period 01', payDate: '2026-11-10', contractDays: 5 }, { period: 'Period 02', payDate: '2026-11-25', contractDays: 8 }, { period: 'Period 03', payDate: '2026-12-10', contractDays: 9 }];
+  const days = { '2026-10-26': 5, '2026-10-28': 3, '2026-11-01': 8, '2026-11-16': 9 };
+  const count = (f) => days[f] ?? 0;
+  it('is quiet when the days agree and names the period when they do not', () => {
+    expect(compareReportDays(report, periods, count, { start: '2026-10-26', end: '2027-05-28' })).toEqual([]);
+    expect(compareReportDays(report, periods, count, { start: '2026-10-28', end: '2027-05-28' })).toEqual([{ period: 'Period 01', payDate: '2026-11-10', report: 5, mine: 3 }]);
+  });
+  it('ignores periods that start after the last day', () => {
+    expect(compareReportDays(report, periods, () => 0, { start: '2026-10-26', end: '2026-10-30' }).map((x) => x.period)).toEqual(['Period 01']);
+  });
+});

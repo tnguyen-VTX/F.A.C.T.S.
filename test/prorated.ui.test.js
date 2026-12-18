@@ -72,7 +72,7 @@ describe('prorated salary screen', () => {
     expect($('#prresult').textContent).toMatch(/Type the last day worked/);
     input($('input[data-in="prLast"]'), '2026-09-30');
     input($('input[data-in="prPaid"]'), '999999');
-    expect($('#prresult').textContent).toMatch(/Paid YTD is more than the pro-rated salary/);
+    expect($('#prresult').textContent).toMatch(/Paid YTD \(999999.00\) is more than the pro-rated salary \(4093.02\)/);
     expect($('#prresult').textContent).not.toMatch(/Enter in AptaFund/);
     input($('input[data-in="prPaid"]'), '100');
     expect($('#prresult').textContent).toMatch(/Enter in AptaFund: final payout/);

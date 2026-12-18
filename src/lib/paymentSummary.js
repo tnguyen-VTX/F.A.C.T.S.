@@ -109,3 +109,18 @@ export function paidYtdCheck(paidYtdCents, proratedCents) {
     ? `Paid YTD (${money(paidYtdCents)}) is more than the pro-rated salary (${money(proratedCents)}). Research before using this.`
     : null;
 }
+
+// The Payment Distribution Summary counts "Contract Days" in each pay period. Compare them with the days this calculation counts
+// from the work calendar between the contract's first and last day. periods: the pay schedule's rows for the job's pay calendar
+// [{ no, from, thru, payDate }]; countDays(from, to) counts calendar work days. Returns the periods that differ.
+export function compareReportDays(reportPeriods, periods, countDays, { start, end }) {
+  const out = [];
+  for (const rp of reportPeriods || []) {
+    const sp = (periods || []).find((q) => q.payDate === rp.payDate);
+    if (!sp || !sp.from || sp.from > end) continue; // a period after the last day holds only the days the contract planned
+    const from = sp.from < start ? start : sp.from, to = sp.thru > end ? end : sp.thru;
+    const mine = from > to ? 0 : countDays(from, to);
+    if (Number(rp.contractDays || 0) !== mine) out.push({ period: rp.period, payDate: rp.payDate, report: Number(rp.contractDays || 0), mine });
+  }
+  return out;
+}

@@ -8,6 +8,7 @@ import {
 } from './prorate.js';
 import { validateContract } from './contractRecord.js';
 import { validateSetup } from './payrollSetup.js';
+import { compareReportDays } from './paymentSummary.js';
 
 const chk = (level, id, text) => ({ level, id, text });
 const money = (c) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -121,7 +122,11 @@ export function calculate(setup, input) {
   if (hours > 0 && hourly == null) stop('dock-needs-hours', 'Dock pay needs the hours per day.');
   const paidDollars = input.paid?.cents != null ? fromCents(input.paid.cents) : Number(input.paid?.dollars) || 0;
   const b = balance({ proratedCents: p.proratedCents, paidYtd: paidDollars, dock });
-  checks.push(...payChecks({ paidOverProrated: b.paidOverProrated, balanceCents: b.balanceCents, daysOverride: hasOverride }));
+  checks.push(...payChecks({ paidOverProrated: b.paidOverProrated, balanceCents: b.balanceCents, daysOverride: hasOverride, paidCents: b.paidCents, proratedCents: p.proratedCents }));
+  if (input.paid?.periods?.length && start && end) {
+    const diff = compareReportDays(input.paid.periods, (setup.paySchedule.periods || []).filter((q) => q.calendars?.includes(type.payCalendar)), (f, t) => countWorkDays(cal, f, t), { start, end });
+    if (diff.length) checks.push(chk('warn', 'report-days', `The Payment Distribution Summary counts different contract days than the calendar in ${diff.length} pay period(s): ${diff.slice(0, 4).map((d) => `${d.period} (paid ${d.payDate}) report ${d.report}, calendar ${d.mine}`).join('; ')}${diff.length > 4 ? '; ...' : ''}. Check the contract start and end dates against AptaFund's job.`));
+  }
   if (input.fileHourlyRate != null && hourly != null && Math.abs(input.fileHourlyRate - hourly) > 0.01)
     checks.push(chk('warn', 'rate-differs', `The contract data shows an hourly rate of ${Number(input.fileHourlyRate).toFixed(2)}; salary / contract days / hours gives ${hourly.toFixed(2)}.`));
   if (c.salary && counted(segs) > 0) {

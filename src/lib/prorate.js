@@ -195,9 +195,9 @@ export function datesChecks(cal, { start, end, firstDay, lastDay }) {
   return out;
 }
 
-export function payChecks({ paidOverProrated, balanceCents, daysOverride }) {
+export function payChecks({ paidOverProrated, balanceCents, daysOverride, paidCents, proratedCents }) {
   const out = [];
-  if (paidOverProrated) out.push(chk('stop', 'paid-over', 'Paid YTD is more than the pro-rated salary: research before anything is entered'));
+  if (paidOverProrated) out.push(chk('stop', 'paid-over', paidCents != null && proratedCents != null ? `Paid YTD (${(paidCents / 100).toFixed(2)}) is more than the pro-rated salary (${(proratedCents / 100).toFixed(2)}) by ${((paidCents - proratedCents) / 100).toFixed(2)}: research before anything is entered (for example a regular payment dated after the last day that has already gone out, or a start date that differs from AptaFund's)` : 'Paid YTD is more than the pro-rated salary: research before anything is entered'));
   else if (balanceCents < 0) out.push(chk('stop', 'negative-balance', 'Balance to be paid is negative'));
   if (daysOverride) out.push(chk('warn', 'days-override', 'Contract days were typed by hand, not counted from the calendar'));
   return out;

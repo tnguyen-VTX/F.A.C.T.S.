@@ -35,7 +35,7 @@ const fld = (label, inner, hint = '') => `<label class="fld"><span>${label}</spa
 function paidOf(p) {
   if (p.mode !== 'finalPayout') return p.paidTyped === '' ? null : { dollars: Number(p.paidTyped), source: 'typed' };
   const job = selectedJob(p);
-  if (job) return { cents: job.paidYtdCents, paidThrough: job.paidThrough, source: `Payment Distribution Summary${p.files?.summary ? ' ' + p.files.summary : ''}${p.summary?.createdOn ? ', run ' + p.summary.createdOn : ''}, ${job.job || 'job'} ${job.ordinal ?? ''}`.trim() };
+  if (job) return { cents: job.paidYtdCents, paidThrough: job.paidThrough, periods: job.periods, source: `Payment Distribution Summary${p.files?.summary ? ' ' + p.files.summary : ''}${p.summary?.createdOn ? ', run ' + p.summary.createdOn : ''}, ${job.job || 'job'} ${job.ordinal ?? ''}`.trim() };
   return p.paidTyped === '' ? null : { dollars: Number(p.paidTyped), source: 'typed' };
 }
 const jobChoices = (p) => (p.summary ? p.summary.jobs.filter((j) => sameName(j.employee, p.contract.name)) : []);
