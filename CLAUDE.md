@@ -87,6 +87,10 @@ Every code is checked against the school's AptaFund Chart Of Accounts report (lo
 
 Accreditation component 3.4 check, reached from the nav or from Load reports once reports are loaded (full app only, not the suite pages). Uses the loaded Fund Audit (Account Summary if no Fund Audit) and 910B-5 school-level SEG amounts typed or pasted per site; compares site spending shares with SEG shares, checks Special Education, Gifted and At-Risk program alignment, and flags a charter over the program 0000 limit (default 60%). Rules and their open assumptions are in `context/business-rules.md`.
 
+## Suite page look (BAR Builder, Journal Entry Maker)
+
+Suite builds (`barOnly()`) draw the ledgerandlearning.com chrome themselves: a white top bar (eyebrow, "Suggest an improvement or report an error" link, Ledger & Learning logo from `src/brand/ledger-logo.png`), a Vertex Blue title band (tool name, subtitle, "All tools" link) and a blue left sidebar (`.app.portal`; school picker, nav with a gold active bar). The chrome is built in `shellHTML()` in `main.js` and styled at the end of `styles.css`. When the page is framed or opened with `?embed=1`, `html.embedded` hides the top bar and title band (the site supplies them) and keeps the sidebar. The feedback link only points at the site; the site's own feedback form is not reachable from a standalone file. The standalone NMPSIA Reconciliation page is not in this repo; it was restyled to the same chrome by hand.
+
 ## Hosting (ledgersandlearning.com)
 
 The built app is static files for the ledgerandlearning.com suite (facts.ledgerandlearning.com). Decisions: no sign-in and no

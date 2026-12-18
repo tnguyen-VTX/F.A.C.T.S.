@@ -1,4 +1,5 @@
 import './styles.css';
+import ledgerLogo from './brand/ledger-logo.png';
 import { $, esc, money, num, sumBy } from './lib/format.js';
 import { IDB } from './lib/idb.js';
 import { readAccountSummary, readFundAudit } from './lib/importReport.js';
@@ -126,7 +127,17 @@ export function render() {
   const app = $('#app');
   if (barOnly() && !pageScreens().has(UI.view)) UI.view = D.loaded ? homeScreen() : 'import';
   if (!D.loaded && !LITE.has(UI.view)) UI.view = 'import';
-  if (barOnly()) document.title = pageTitle();
+  if (barOnly()) {
+    document.title = pageTitle();
+    // Inside the site's own frame (iframe or ?embed=1) the site supplies the top bar and title band.
+    let framed = false;
+    try {
+      framed = window.self !== window.top || /[?&]embed=1\b/.test(location.search);
+    } catch {
+      framed = true;
+    }
+    document.documentElement.classList.toggle('embedded', framed);
+  }
   const mode = D.loaded ? 'full' : 'lite';
   if (!$('#main') || app.dataset.mode !== mode) {
     app.innerHTML = shellHTML();
@@ -155,9 +166,13 @@ function shellHTML() {
   const all = navList();
   const nav = D.loaded ? all : all.filter(([k]) => LITE.has(k));
   const head = barOnly()
-    ? `<div class="word plain">${pageTitle()}</div>`
+    ? ''
     : `<div class="band"><img class="logo" src="./brand/vertex-horizontal-white.png" width="800" height="173" alt="Vertex Education"><div class="word">FACTS</div>\n  <div class="expand">Financial Analysis &amp; Control Tracking System</div></div>`;
-  return `<div class="app"><aside class="side"><div class="brand">${head}<div class="school">${schoolPicker()}${D.loaded ? `<span class="muted">${esc(D.school)} · ${esc(D.cycle)}</span>` : ''}</div></div>
+  const chrome = barOnly()
+    ? `<div class="portal-bar"><div class="portal-bar-in"><div class="portal-bar-left"><span class="portal-eyebrow">School Business Office</span><a class="fb-open" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener">Suggest an improvement or report an error</a></div><a class="portal-logo-link" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener"><img class="portal-logo" src="${ledgerLogo}" alt="Ledger &amp; Learning" height="46"></a></div></div>
+  <header class="portal-hero"><div class="portal-hero-in"><h1>${pageTitle()}</h1><p>Part of the Financial Analysis Control &amp; Tracking System. Reports you load stay in your browser.</p><a class="portal-back" href="https://facts.ledgerandlearning.com/" target="_blank" rel="noopener">&larr; All tools</a></div></header>`
+    : '';
+  return `${chrome}<div class="app${barOnly() ? ' portal' : ''}"><aside class="side"><div class="brand">${head}<div class="school">${schoolPicker()}${D.loaded ? `<span class="muted">${esc(D.school)} · ${esc(D.cycle)}</span>` : ''}</div></div>
   <nav class="nav" aria-label="Sections">${nav.map(([k, l]) => `<button data-act="nav" data-v="${k}">${l}</button>`).join('')}</nav>
   <div class="side-foot">${
     D.loaded

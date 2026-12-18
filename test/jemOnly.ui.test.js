@@ -14,7 +14,7 @@ describe('Journal Entry Maker-only mode', () => {
   });
   it('names the page Journal Entry Maker and shows no FACTS band', () => {
     expect($('.brand .band')).toBeNull();
-    expect($('.brand .word').textContent).toBe('Journal Entry Maker');
+    expect($('.portal-hero h1').textContent).toBe('Journal Entry Maker');
     expect(document.title).toBe('Journal Entry Maker');
   });
   it('offers the screens it needs before reports are loaded', () => {
