@@ -48,12 +48,27 @@ export function readContractLines(lines) {
   return { kind: 'unknown', fields: {}, warnings: ['This PDF has text but is not a layout I know (Certified Employee Contract or Additional Services Authorization Form). Type the values in.'] };
 }
 
-function signatures(lines) {
+// An e-signed PDF (Adobe Sign and the like) ends with an audit trail: "Document e-signed by NAME (email)" and a Signature Date.
+// The signer whose name is the employee's is the employee; any other signer is the director. No school's wording is assumed.
+function auditSignatures(lines, employeeName) {
+  const out = [];
+  lines.forEach((l, i) => {
+    const m = l.match(/Document e-signed by\s+(.+?)\s*\(/i);
+    if (!m) return;
+    const name = m[1].trim();
+    const d = lines.slice(i + 1, i + 4).map((x) => x.match(/Signature Date:\s*(\d{4}-\d{2}-\d{2})/)).find(Boolean);
+    out.push({ role: employeeName && sameName(name, employeeName) ? 'Employee' : 'Director', name, date: d ? d[1] : '', source: l });
+  });
+  return out;
+}
+
+function signatures(lines, employeeName) {
   const out = [];
   for (const l of lines) {
     const m = l.match(/(Employee|Director|Instructor|Teacher|Administrator)\b[^()]*?:?\s*([A-Z][\w'’ .-]+?)\s*\(([A-Z][a-z]{2} \d{1,2}, \d{4})/);
     if (m) out.push({ role: m[1], name: m[2].trim(), date: dateText(m[3]), source: l });
   }
+  for (const a of auditSignatures(lines, employeeName)) if (!out.some((o) => o.role === a.role)) out.push(a);
   return out;
 }
 
@@ -80,7 +95,7 @@ function readServices(lines, warnings, found, find) {
   if (di >= 0 && lines[di + 1] && !/^Business Office/i.test(lines[di + 1])) fields.description = found(lines[di + 1].trim(), lines[di + 1]);
   const code = find(CODE);
   if (code) fields.code = found(code.m[0], code.line); else warnings.push('No account code (the business office part may be blank).');
-  const sigs = signatures(lines);
+  const sigs = signatures(lines, fields.name?.value);
   const signed = { employee: sigs.some((s) => /Employee/.test(s.role)), director: sigs.some((s) => /Director/.test(s.role)) };
   if (!signed.employee || !signed.director) warnings.push(`Not fully signed (${!signed.employee ? 'employee' : ''}${!signed.employee && !signed.director ? ' and ' : ''}${!signed.director ? 'director' : ''} missing).`);
   return { kind: 'services', fields, signatures: sigs, signed, warnings };
@@ -107,9 +122,11 @@ function readCertified(lines, warnings, found, find) {
     fields.salaryIsProrated = found(!!sal[1], fields.salary.source);
   } else warnings.push('Could not find the salary amount.');
   const lineRows = [];
-  for (const l of lines) {
-    const m = l.match(/^(.+?)\s+(\d+(?:\.\d+)?)\s+(\d{5}-\d{4}-\d{5}-\d{4}-\d{6}-\d{4}(?:-\d{5})?)\s+([\d.]+)%\s+\$\s*([\d,]+(?:\.\d\d)?)$/);
-    if (m) lineRows.push({ title: m[1].trim(), fte: Number(m[2]), code: m[3], percent: Number(m[4]), amount: money(m[5]), source: l });
+  for (const [i, l] of lines.entries()) {
+    const m = l.match(/^(.*?)\s*(\d+(?:\.\d+)?)\s+(\d{5}-\d{4}-\d{5}-\d{4}-\d{6}-\d{4}(?:-\d{5})?)\s+([\d.]+)%\s+\$\s*([\d,]+(?:\.\d\d)?)$/);
+    // a long job title wraps around the row ("Dean of" / row / "Students"): take the short lines above and below it
+    const wrap = (x) => (x && x.length <= 25 && !/[\d:$]/.test(x) ? x.trim() : '');
+    if (m) lineRows.push({ title: m[1].trim() || [wrap(lines[i - 1]), wrap(lines[i + 1])].filter(Boolean).join(' '), fte: Number(m[2]), code: m[3], percent: Number(m[4]), amount: money(m[5]), source: l });
   }
   if (lineRows.length) {
     fields.lines = found(lineRows, lineRows.map((r) => r.source).join('\n'));
@@ -122,7 +139,7 @@ function readCertified(lines, warnings, found, find) {
   if (first) fields.firstInstall = found(dateText(first[1]), lines.find((l) => /first/i.test(l) && /installment/i.test(l)) || first[0]);
   const days = joined.match(/total of\s+(\d+)\s+working days/i);
   if (days) fields.workDays = found(Number(days[1]), lines.find((l) => /working days/i.test(l)) || days[0]);
-  const sigs = signatures(lines);
+  const sigs = signatures(lines, fields.name?.value);
   // an unsigned line has the label and a blank "Date:"; a signed one carries the e-signature stamp
   const signed = { director: sigs.some((s) => /Director/.test(s.role)), employee: sigs.some((s) => /Instructor|Teacher|Employee|Administrator/.test(s.role)) };
   if (!signed.director || !signed.employee) warnings.push(`Not fully signed (${!signed.employee ? 'employee' : ''}${!signed.employee && !signed.director ? ' and ' : ''}${!signed.director ? 'director' : ''} not signed). The figures are still readable.`);

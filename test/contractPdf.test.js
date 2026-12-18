@@ -87,3 +87,26 @@ describe.skipIf(!existsSync(dir))('real contract PDFs', () => {
     for (const f of ['director.pdf', 'admin-signed.pdf']) expect(readContractLines(await read(f)).kind).toBe('scanned');
   });
 });
+
+describe('e-signed PDFs (audit trail) and a job title that wraps (made-up text)', () => {
+  it('reads the signers from the audit trail: the employee by name, the other signer as director', () => {
+    const lines = ['SOME SCHOOL', 'Additional Services Authorization Form', 'Employee Name: Pat Example', '☐ One-Time Payment ☒ Continuous Payment',
+      '1/4/2027 5/28/2027 N/A N/A $ 900.00', 'Description (duties must exceed current job description)', 'Club', 'Business Office Use Only', 'Account Code', '11000-1000-51300-0000-000001-1411-00000',
+      'Document e-signed by Pat Example (pat@school.example)', 'Signature Date: 2026-12-09 - 2:09:36 PM GMT', 'Document e-signed by Sam Boss (sam@school.example)', 'Signature Date: 2026-12-14 - 6:17:00 PM GMT'];
+    const r = readContractLines(lines);
+    expect(r.signed).toEqual({ employee: true, director: true });
+    expect(r.signatures.map((s) => [s.role, s.name, s.date])).toEqual([['Employee', 'Pat Example', '2026-12-09'], ['Director', 'Sam Boss', '2026-12-14']]);
+    expect(r.warnings).toEqual([]);
+  });
+  it('one signer only is still reported as not fully signed', () => {
+    const r = readContractLines(['S', 'Additional Services Authorization Form', 'Employee Name: Pat Example', '☒ One-Time Payment', '1/4/2027 1/5/2027 N/A N/A $ 50.00', 'Document e-signed by Pat Example (p@x.example)', 'Signature Date: 2026-12-09 - 1:00:00 PM GMT']);
+    expect(r.signed).toEqual({ employee: true, director: false });
+  });
+  it('a wrapped job title around the account row is put back together', () => {
+    const r = readContractLines(['S', 'Certified Employee Contract', 'School Year 2026-2027', 'Rio Gallinas Charter School (“School”) of New Mexico and Example, Pat herein called Dean of',
+      'beginning December 6, 2026 and ending on June 30, 2027', 'salary shall be $45,667.00 less', 'Job Title FTE Account Code % Total Prorated Salary', 'Dean of', '1.00 11000-2100-51100-0000-068004-1218-00000 100.0% $45,666.67', 'Students',
+      'paid to the employee in 13 installments.', 'total of 137 working days']);
+    expect(r.fields.lines.value[0]).toMatchObject({ title: 'Dean of Students', fte: 1, amount: 45666.67 });
+    expect(r.warnings.some((w) => /job title/i.test(w))).toBe(false);
+  });
+});
