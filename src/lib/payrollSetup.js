@@ -79,7 +79,8 @@ export function validateSetup(setup) {
   }
   const ps = setup.paySchedule || {};
   if (!ps.periods?.length) out.push(chk('stop', 'no-pay-schedule', 'No pay schedule is set up'));
-  if (ps.periods?.length && !isIso(ps.balloonPayDate)) out.push(chk('warn', 'no-balloon-date', 'No balloon pay date (fine only if no calendar has summer installments)'));
+  // Only a school with summer rows (pay dates with no pay period) needs a balloon pay date; a school paid on its periods all year (CCC) has none.
+  if (ps.periods?.some((x) => !x.from) && !isIso(ps.balloonPayDate)) out.push(chk('warn', 'no-balloon-date', 'The pay schedule has summer pay dates but no balloon pay date'));
   for (const p of ps.periods || []) {
     const real = p.from || p.thru;
     if (real && (!isIso(p.from) || !isIso(p.thru) || p.from > p.thru)) out.push(chk('stop', 'period-dates', `Pay period ${p.no ?? '?'}: From and Thru are missing or out of order`));
