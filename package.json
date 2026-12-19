@@ -15,7 +15,10 @@
     "format": "prettier --write \"src/**/*.{js,css}\" \"test/**/*.js\" index.html",
     "dev:jem": "vite --mode jem",
     "build:jem": "vite build --mode jem --outDir dist-jem",
-    "build:jem:single": "vite build --mode jem-single --outDir dist-jem-single && node scripts/inline-single-file.mjs dist-jem-single FACTS-Journal-Entry-Maker.html"
+    "build:jem:single": "vite build --mode jem-single --outDir dist-jem-single && node scripts/inline-single-file.mjs dist-jem-single FACTS-Journal-Entry-Maker.html",
+    "dev:prorate": "vite --mode prorate",
+    "build:prorate": "vite build --mode prorate --outDir dist-prorate",
+    "build:prorate:single": "vite build --mode prorate-single --outDir dist-prorate-single && node scripts/inline-single-file.mjs dist-prorate-single FACTS-Prorated-Salary-Calculator.html"
   },
   "dependencies": {
     "fflate": "0.8.2",

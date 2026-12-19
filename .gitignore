@@ -18,4 +18,7 @@ F.A.C.T.S.-claude-new-session-*/
 dist-jem/
 fixtures/*.zip
 dist-bar-single/
+dist-prorate/
 dist-jem-single/
+dist-prorate-single/
+handoff/

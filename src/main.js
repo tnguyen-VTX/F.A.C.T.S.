@@ -68,6 +68,7 @@ import { isSalaryObject } from './lib/fte.js';
 import { AWARD_ACT, AWARD_IN } from './views/awardPanel.js';
 import { suggestJustification } from './lib/justify.js';
 import { parseBenefitLines, splitWith } from './lib/profile.js';
+import { keepDetails, mergePositions, parsePositionLines, positionLines, readPositionFile } from './lib/positionReport.js';
 import { viewBudget } from './views/budget.js';
 import { viewImport } from './views/import.js';
 import { viewCap } from './views/capitalOutlay.js';
@@ -87,9 +88,11 @@ import { jeList, jeResults, viewJE } from './views/journal.js';
 import { viewRfR } from './views/reimbursements.js';
 import { txResults, viewTx } from './views/transactions.js';
 
-import { barOnly, homeScreen, pageScreens, pageTitle } from './mode.js';
+import { barOnly, homeScreen, noReports, pageScreens, pageTitle } from './mode.js';
 import { JEM_ACT, JEM_IN, viewJEM } from './views/jem.js';
 import { SL_ACT, SL_IN, viewSchoolLevel } from './views/schoolLevel.js';
+import { PAY_ACT, PAY_IN, viewPayroll } from './views/payroll.js';
+import { PR_ACT, PR_IN, viewProrated } from './views/prorated.js';
 
 const NAV = [
   ['import', 'Load reports'],
@@ -104,11 +107,13 @@ const NAV = [
   ['sl34', 'School-level spending (PED 3.4)'],
   ['cap', 'Capital outlay'],
   ['schools', 'Schools'],
+  ['prorated', 'Prorated salary'],
+  ['payroll', 'Payroll setup'],
   ['help', 'How to use'],
   ['about', 'About and privacy'],
 ];
 // Screens that work before any report is loaded.
-const LITE = new Set(['import', 'schools', 'about', 'help', 'bars']);
+const LITE = new Set(['import', 'schools', 'prorated', 'payroll', 'about', 'help', 'bars']);
 const navList = () => (barOnly() ? NAV.filter(([k]) => pageScreens().has(k)) : NAV);
 const keepBB = keep;
 // Put the computed FTE adj back into the boxes without redrawing the screen (keeps the cursor).
@@ -126,7 +131,7 @@ const wbKey = () => 'workbook:' + PF.active;
 const LEGACY_KEY = 'workbook';
 export function render() {
   const app = $('#app');
-  if (barOnly() && !pageScreens().has(UI.view)) UI.view = D.loaded ? homeScreen() : 'import';
+  if (barOnly() && !pageScreens().has(UI.view)) UI.view = D.loaded || noReports() ? homeScreen() : 'import';
   if (!D.loaded && !LITE.has(UI.view)) UI.view = 'import';
   if (barOnly()) {
     document.title = pageTitle();
@@ -212,6 +217,8 @@ const VIEWS = {
   sl34: viewSchoolLevel,
   cap: viewCap,
   schools: viewSchools,
+  prorated: viewProrated,
+  payroll: viewPayroll,
   about: viewAbout,
   help: viewHelp,
 };
@@ -267,6 +274,8 @@ const ACT = {
   },
   ...JEM_ACT,
   ...SL_ACT,
+  ...PAY_ACT,
+  ...PR_ACT,
   nav: (t) => {
     UI.view = t.dataset.v;
     render();
@@ -612,6 +621,8 @@ const IN = {
   bbChartFile: (t) => bbCoaChart(t),
   bbPedFile: (t) => bbCoaPed(t),
   ...SL_IN,
+  ...PAY_IN,
+  ...PR_IN,
   file: (t) => t.files[0] && handleFile(t.files[0]),
   overOnly: (t) => {
     UI.overOnly = t.checked;
@@ -828,6 +839,25 @@ const IN = {
     else r.confirmed = t.checked;
     if (k !== 'n') scForm();
     else $('#scerr').innerHTML = scErrors();
+  },
+  scPositions: (t) => {
+    UI.sc.positionsText = t.value;
+    UI.sc.draft.positions = keepDetails(UI.sc.draft.positions, parsePositionLines(t.value));
+    $('#scerr').innerHTML = scErrors();
+  },
+  scPosFile: async (t) => {
+    const f = t.files?.[0];
+    if (!f || !UI.sc) return;
+    try {
+      const r = await readPositionFile(f);
+      const m = mergePositions(UI.sc.draft.positions, r.positions);
+      UI.sc.draft.positions = m.positions;
+      UI.sc.positionsText = positionLines(m.positions);
+      UI.sc.posMsg = r.positions.length ? `Read ${r.positions.length} position(s) from ${f.name} (${r.positions.filter((x) => x.active).length} active); ${m.added} new.` : r.warnings.join(' ');
+    } catch (e) {
+      UI.sc.posMsg = `No positions could be read from ${f.name}: ${e.message || e}`;
+    }
+    scForm();
   },
   scNames: (t) => {
     UI.sc.draft.reportNames = t.value

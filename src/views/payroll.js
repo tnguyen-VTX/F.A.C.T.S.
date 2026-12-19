@@ -1,0 +1,621 @@
+// Payroll setup screen (for the Prorated Salary Calculator): one setup per school and fiscal year.
+// Upload the school's work calendars and pay schedule, confirm what the colors mean, set each contract type's pay calendar,
+// map the school's filler headers, then save or share the setup file. Nothing is uploaded anywhere; no employee data is kept.
+import * as XLSX from 'xlsx';
+import { $, esc } from '../lib/format.js';
+import { FY, PF, UI, storage } from '../state.js';
+import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile.js';
+import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
+import { FILLER_FIELDS, STIPEND_FIELDS, buildFillerTemplate, suggestColumns } from '../lib/contractFiller.js';
+import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
+import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, markRangeMany, calendarDiffs, flipDay, newManualType, removeContractType, setContractType, setHolidayPayOnly, parseDayAliases, dayAliasText, setManualPeriods, setPositions, parsePeriodsText, everyNDays, addHoliday, removeHoliday, withClosures } from '../lib/payrollSetupBuild.js';
+import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
+import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
+import { calendarTotal } from '../lib/prorate.js';
+
+const fyKey = () => `FY${FY.value}`;
+const KIND_LABEL = { instructional: 'Instructional day', 'non-instructional': 'Non-instructional work day', admin: 'Administrative contract day', closed: 'Closed (holiday, break)', unknown: 'Choose…' };
+const PICK_KINDS = ['instructional', 'non-instructional', 'admin', 'closed'];
+const FIELD_LABEL = {
+  name: 'Employee name', salary: 'Full-year salary', start: 'Start date', end: 'End date', first: 'First name', last: 'Last name', middle: 'Middle name', position: 'Position', masterPosition: 'Master position', calendar: 'Calendar / contract type',
+  workDays: 'Contract (work) days', teachingDays: 'Teaching days', nonTeachingDays: 'Non-teaching days', firstInstall: 'First installment', lastInstall: 'Last installment', installments: 'Number of installments', hoursDay: 'Hours per day', hoursWeek: 'Hours per week',
+  hourlyRate: 'Hourly rate', totalFte: 'Total FTE', code1: 'Account code', code2: 'Account code 2', code3: 'Account code 3', jc1: 'Job class', jc2: 'Job class 2', jc3: 'Job class 3', fte1: 'FTE 1', fte2: 'FTE 2', fte3: 'FTE 3', sal1: 'Salary 1', sal2: 'Salary 2', sal3: 'Salary 3',
+  add1: 'Additional pay amount 1', addD1: 'Additional pay description 1', addC1: 'Additional pay account code 1', add2: 'Additional pay amount 2', addD2: 'Additional pay description 2', addC2: 'Additional pay account code 2',
+  description: 'Description', report: 'Reporting description', rate: 'Rate', qty: 'Quantity', schedule: 'Payout schedule', code: 'Account code',
+};
+
+// The state of this screen. The saved setup is the truth; uploaded workbooks are only kept while the screen is open.
+export function pay() {
+  const key = `${PF.active}/${fyKey()}`;
+  if (!UI.pay || UI.pay.key !== key) {
+    const saved = loadSetup(storage, PF.active, fyKey());
+    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, posNew: { title: '', contractTypeId: '' }, posBulk: '', posMsg: '', reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', newOpts: { declaredDays: '', firstDay: '', lastDay: '', hoursPerDay: '', payCalendar: '', useClosures: true }, tplMsg: '' };
+  }
+  return UI.pay;
+}
+const persist = () => {
+  const p = pay();
+  p.setup = { ...p.setup, schoolId: PF.active, fiscalYear: fyKey() };
+  p.isNew = !saveSetup(storage, p.setup) && p.isNew;
+};
+const unconfirmed = (p) => Object.values(p.setup.colorMap).some((m) => m.kind === 'unknown' || !m.confirmed);
+const levelMark = { stop: '⛔', warn: '⚠️', ok: '✓', info: 'ℹ' };
+
+function checksHTML(p) {
+  const list = [...validateSetup(p.setup).filter((c) => c.level !== 'ok'), ...(p.reads.length ? colorChecks(p.reads, p.setup.colorMap) : [])];
+  const stops = list.filter((c) => c.level === 'stop');
+  const rest = list.filter((c) => c.level !== 'stop');
+  const row = (c) => `<li>${levelMark[c.level] || ''} ${esc(c.text)}</li>`;
+  return `<section class="panel"><h2>Checks</h2>${
+    stops.length
+      ? `<div class="warn"><b>This setup cannot be used yet:</b><ul>${stops.map(row).join('')}</ul></div>`
+      : '<p class="muted">✓ Nothing stops this setup from being used.</p>'
+  }${rest.length ? `<ul class="plain">${rest.map(row).join('')}</ul>` : ''}</section>`;
+}
+
+function colorsHTML(p) {
+  const m = p.setup.colorMap;
+  const rgbs = Object.keys(m);
+  if (!rgbs.length) return '';
+  const counts = {};
+  for (const r of p.reads) for (const c of r.read.colors) counts[c.rgb] = (counts[c.rgb] || 0) + c.count;
+  const legendFor = (rgb) => {
+    const names = new Set();
+    for (const r of p.reads) for (const l of r.read.legend) if (l.rgb === rgb) names.add(l.name);
+    return [...names].join(', ');
+  };
+  const rows = rgbs
+    .map(
+      (rgb) => `<tr><td><span class="swatch" style="display:inline-block;width:22px;height:22px;border:1px solid var(--line);border-radius:4px;vertical-align:middle;background:#${esc(rgb)}"></span> <span class="code">#${esc(rgb)}</span></td>
+    <td class="num">${counts[rgb] ?? '—'}</td><td class="muted">${esc(legendFor(rgb) || (m[rgb].suggestion ? 'near: ' + (m[rgb].candidates || []).join(' / ') : ''))}</td>
+    <td><select data-in="payColor" data-rgb="${esc(rgb)}" aria-label="What #${esc(rgb)} means">${[...PICK_KINDS, 'unknown'].map((k) => `<option value="${k}"${m[rgb].kind === k ? ' selected' : ''}>${esc(KIND_LABEL[k])}</option>`).join('')}</select></td>
+    <td><label class="chk"><input type="checkbox" data-in="payColorOk" data-rgb="${esc(rgb)}"${m[rgb].confirmed ? ' checked' : ''}${m[rgb].kind === 'unknown' ? ' disabled' : ''}> Confirmed</label></td></tr>`,
+    )
+    .join('');
+  return `<h3>What each color means</h3><p class="muted">The calendar's day types are only cell colors. Each one is a proposal from the file's legend until you confirm it; nothing is guessed. Uncolored weekdays count as instructional days. Weekends never count.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Color</th><th>Days</th><th>Legend says</th><th>Means</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function calendarsHTML(p) {
+  const s = p.setup;
+  const tabs = p.reads.length
+    ? `<p class="muted">${p.reads.length} calendar tab(s) in the file: ${p.reads.map((r) => esc(r.sheet)).join(', ')}.</p>${colorsHTML(p)}
+    <div class="toolbar"><button class="btn" data-act="payApplyCals"${unconfirmed(p) ? ' disabled title="Confirm every color first"' : ''}>Build the work calendars from this file</button>${unconfirmed(p) ? ' <span class="muted">Confirm every color first.</span>' : ''}</div>`
+    : '';
+  const types = s.contractTypes.length
+    ? `<h3>Contract types</h3><div class="scroll"><table class="t"><thead><tr><th>Name</th><th>Contract days (declared)</th><th>Work days in calendar</th><th>Admin days count</th><th>First day</th><th>Last day</th><th>Pay calendar</th><th>Hours/day</th><th></th></tr></thead><tbody>${s.contractTypes
+        .map((c) => {
+          const total = calendarTotal(s.calendars[c.id]);
+          const pays = payCalendarNames(s);
+          const bad = c.declaredDays != null && total !== Number(c.declaredDays);
+          return `<tr><td><input type="text" data-in="payCt" data-id="${esc(c.id)}" data-k="name" value="${esc(c.name)}" size="18"></td>
+          <td><input type="number" min="1" data-in="payCt" data-id="${esc(c.id)}" data-k="declaredDays" value="${c.declaredDays ?? ''}" style="width:5em"></td>
+          <td class="num${bad ? ' bad' : ''}">${total}${bad ? ' ≠' : ''}</td>
+          <td>${s.calendars[c.id]?.days.some((d) => d.kind === 'admin' || d.adminOnly) ? `<input type="checkbox" data-in="payCt" data-id="${esc(c.id)}" data-k="adminDays"${c.adminDays !== false ? ' checked' : ''} title="Administrative contract days are work days for this contract type">` : '<span class="muted">none</span>'}</td>
+          <td><input type="date" data-in="payCt" data-id="${esc(c.id)}" data-k="firstDay" value="${esc(c.firstDay)}"></td>
+          <td><input type="date" data-in="payCt" data-id="${esc(c.id)}" data-k="lastDay" value="${esc(c.lastDay)}"></td>
+          <td><select data-in="payCt" data-id="${esc(c.id)}" data-k="payCalendar"><option value="">Choose…</option>${pays.map((n) => `<option${c.payCalendar === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></td>
+          <td><input type="number" min="0" step="0.25" data-in="payCt" data-id="${esc(c.id)}" data-k="hoursPerDay" value="${c.hoursPerDay ?? ''}" style="width:5em"></td>
+          <td><button class="btn" data-act="payCtDel" data-id="${esc(c.id)}">Remove</button></td></tr>`;
+        })
+        .join('')}</tbody></table></div>
+      <p class="muted">The declared days are what the school calls the contract (for example 190). The calendar's own count must match them. The pay calendar comes from the pay schedule; pick it for each type.</p>`
+    : '';
+  const mk = p.mark;
+  const fix = s.contractTypes.length
+    ? `<h3>Mark days by hand</h3><p class="muted">Mark one day or a range (Winter Break, a PD week), or correct the file where it is wrong (a closure with no color, say). Weekends are skipped. Each change is recorded on the day and goes into the shared setup file.</p>
+    <div class="filters"><label>Contract type<select data-in="payMark" data-k="type"><option value="">Choose…</option>${s.contractTypes.length > 1 ? `<option value="all"${mk.type === 'all' ? ' selected' : ''}>All contract types</option>` : ''}${s.contractTypes.map((c) => `<option value="${esc(c.id)}"${mk.type === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label>From<input type="date" data-in="payMark" data-k="date" value="${esc(mk.date)}"></label>
+    <label>To (optional)<input type="date" data-in="payMark" data-k="to" value="${esc(mk.to)}"></label>
+    <label>Make it<select data-in="payMark" data-k="kind">${DAY_KINDS.map((k) => `<option value="${k}"${mk.kind === k ? ' selected' : ''}>${esc(KIND_LABEL[k] || k)}</option>`).join('')}</select></label>
+    <label>Why<input type="text" data-in="payMark" data-k="note" value="${esc(mk.note)}" placeholder="Memorial Day" size="18"></label>
+    <button class="btn" data-act="payMarkGo"${mk.type && mk.date ? '' : ' disabled'}>Mark ${mk.to ? 'these days' : 'the day'}</button></div>`
+    : '';
+  const no = p.newOpts || {};
+  const manual = `<h3>No calendar file? Make it by hand</h3>
+  <p class="muted">Two ways. <b>Template:</b> download a blank calendar, mark each day as Instructional, Non-instructional, Admin or Closed (holidays, breaks, school closed days), then open it here. <b>On this screen:</b> add a contract type (every weekday starts as an instructional day), then mark date ranges below.</p>
+  <div class="toolbar"><button class="btn" data-act="payTplDownload">Download the blank calendar template</button> <label class="btn">Open a filled-in template…<input type="file" accept=".xlsx,.xlsm" data-in="payTplFile" hidden></label></div>
+  <div class="filters"><label>New contract type<input type="text" data-in="payNewType" value="${esc(p.newType)}" placeholder="Teachers" size="18"></label>
+    <label>Contract days<input type="number" min="1" style="width:5em" data-in="payNewOpt" data-k="declaredDays" value="${esc(no.declaredDays)}"></label>
+    <label>First day<input type="date" data-in="payNewOpt" data-k="firstDay" value="${esc(no.firstDay)}"></label>
+    <label>Last day<input type="date" data-in="payNewOpt" data-k="lastDay" value="${esc(no.lastDay)}"></label>
+    <label>Hours/day<input type="number" min="0" step="0.25" style="width:5em" data-in="payNewOpt" data-k="hoursPerDay" value="${esc(no.hoursPerDay)}"></label>
+    <label>Pay calendar<select data-in="payNewOpt" data-k="payCalendar"><option value="">Choose…</option>${payCalendarNames(s).map((n) => `<option${no.payCalendar === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <span class="filters">Works ${[['1','Mon'],['2','Tue'],['3','Wed'],['4','Thu'],['5','Fri']].map(([v, n]) => `<label class="chk"><input type="checkbox" data-in="payNewOpt" data-k="wk${v}"${no['wk' + v] !== false ? ' checked' : ''}> ${n}</label>`).join(' ')}</span>
+    <label class="chk"><input type="checkbox" data-in="payNewOpt" data-k="useClosures"${no.useClosures ? ' checked' : ''}> Start with the school's closure list closed (${(s.closures || []).length} dates)</label>
+    <button class="btn" data-act="payNewType">Add it: every other weekday starts as instructional</button></div>
+  <p class="muted">Calendars and positions can have different numbers of work days, so say how many this type has (the contract days) and its first and last day. Then mark the rest of the days it does not work (breaks, closed days, non-instructional days) below until the work days in the table equal the contract days. Leave the contract days empty only if you do not know them yet.</p>
+  ${p.tplMsg ? `<p class="${/could not|no calendar|nothing/i.test(p.tplMsg) ? 'warn' : 'muted'}">${esc(p.tplMsg)}</p>` : ''}`;
+  const diffs = calendarDiffs(s);
+  const dtypes = s.contractTypes.filter((c) => s.calendars[c.id]);
+  const differ = diffs.length
+    ? `<h3>Where the calendars differ</h3><details><summary>${diffs.length} weekday(s) are a work day for some contract types and a day off for others</summary>
+    <p class="muted">Calendars of one school can have different days off (a teacher break the administrators work, a contract that starts later). Check this list against what each group really works. Press a cell to turn that day into a day off or a work day for that type.</p>
+    <div class="scroll"><table class="t"><thead><tr><th>Date</th>${dtypes.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${diffs.slice(0, 300).map((d) => `<tr><td>${esc(d.date)}</td>${dtypes.map((c) => `<td><button class="btn" data-act="payFlip" data-id="${esc(c.id)}" data-date="${esc(d.date)}" title="Change this day for ${esc(c.name)}">${d.cells[c.id] ? 'works' : 'off'}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>${diffs.length > 300 ? `<p class="muted">First 300 of ${diffs.length} shown.</p>` : ''}</details>`
+    : '';
+  return `<section class="panel"><h2>Work calendars</h2>
+  <div class="toolbar"><label class="btn">Choose the work calendar workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payCalFile" hidden></label> <span class="muted">One tab per contract type. Read in this browser; nothing is uploaded.</span></div>
+  ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${tabs}${manual}${types}${differ}${fix}</section>`;
+}
+
+function scheduleHTML(p) {
+  const ps = p.setup.paySchedule;
+  const found = p.sched.length
+    ? `<div class="filters"><label>Pay schedule tab<select data-in="paySchedPick">${p.sched.map((x) => `<option value="${esc(x.sheet)}"${p.schedPick === x.sheet ? ' selected' : ''}>${esc(x.sheet)} (${esc(x.fiscalYear)})</option>`).join('')}</select></label>
+    <button class="btn" data-act="payUseSched">Use this pay schedule</button></div>${(() => {
+      const x = p.sched.find((s) => s.sheet === p.schedPick);
+      return x ? `<p class="muted">${x.schedule.periods.length} rows, balloon pay date ${esc(x.schedule.balloonPayDate || 'not found')}, ${x.schedule.holidays.length} holidays.${x.schedule.warnings?.length ? ' ' + esc(x.schedule.warnings.map((w) => w.text || w).join(' ')) : ''}</p>` : '';
+    })()}`
+    : '';
+  const cur = ps.periods.length
+    ? `<p>In use: <b>${ps.periods.length}</b> rows · pay calendars: ${esc(payCalendarNames(p.setup).join(', ') || 'none')} · ${ps.holidays.length} holidays.</p>
+    <div class="filters"><label>Balloon pay date<input type="date" data-in="payBalloon" value="${esc(ps.balloonPayDate)}"></label><span class="muted">The one pay date the summer installments share. Choose it yourself if the file has more than one.</span></div>
+    <div class="filters"><label class="chk"><input type="checkbox" data-in="payRound"${p.setup.rules?.roundDailyRate ? ' checked' : ''}> Round the daily rate to cents before multiplying by the days</label><span class="muted">Some schools' workbooks do (daily rate = salary / contract days, rounded to the cent); RGS's does not. It changes the prorated dollars.</span></div>
+    <div class="filters"><label>Balloon date AptaFund asks for<select data-in="payBalloonRule"><option value="lastPeriodEnd"${(p.setup.rules?.balloonDate || 'lastPeriodEnd') === 'lastPeriodEnd' ? ' selected' : ''}>End of the last regular pay period</option><option value="balloonPayDate"${p.setup.rules?.balloonDate === 'balloonPayDate' ? ' selected' : ''}>The balloon pay date</option><option value="fixed"${p.setup.rules?.balloonDate === 'fixed' ? ' selected' : ''}>A set month and day</option></select></label>${p.setup.rules?.balloonDate === 'fixed' ? `<label>Month/day<input type="text" size="6" placeholder="5/31" data-in="payBalloonFixed" value="${esc(p.setup.rules?.balloonFixed || '')}"></label>` : ''}<span class="muted">Only for calendars with a balloon. RGS uses the end of the last regular period (5/31); another school may use another date.</span></div>
+    <div class="filters"><label><input type="checkbox" data-in="payThrough"${p.setup.rules?.payThroughSchedule ? ' checked' : ''}> A contract that runs to the end of its calendar is paid over every pay period through the end of the pay schedule (not only the periods inside the contract dates)</label><span class="muted">Cesar Chavez and Gilbert do (a full-year contract is still paid through the summer pay dates); a contract that ends earlier stops at its own pay period. Leave it off for a school that stops at the contract end.</span></div>
+    <div class="filters"><label>Periods per pay calendar<input type="number" min="0" step="1" style="width:5em" data-in="payRule" data-k="periodsPerYear" value="${esc(ps.rule?.periodsPerYear ?? '')}"></label><label>Pay days of the month<input type="text" style="width:8em" data-in="payRule" data-k="payDays" placeholder="10, 25" value="${esc((ps.rule?.payDays || []).join(', '))}"></label><span class="muted">Optional check for this school (RGS: 24 periods, paid on the 10th and 25th, the business day before when that is a weekend or holiday). A pay date that differs is a warning, not a stop. Leave empty for a school with another schedule.</span></div>
+    <details><summary>Holidays (${ps.holidays.length}): which ones close the school</summary><div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday</th><th>School is open</th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''}</td><td><input type="checkbox" data-in="payHolOpen" data-date="${esc(h.date)}"${h.payOnly ? ' checked' : ''}></td></tr>`).join('')}</tbody></table></div><p class="muted">Every holiday moves a pay date to the business day before. Check "School is open" for a day that is only a payroll or bank holiday: employees work it, so it is not a school closure.</p></details>
+    <div class="filters"><label>Exception pay dates<input type="text" style="width:26em" data-in="payRule" data-k="exceptions" placeholder="2026-12-18 winter break, 2027-03-26 spring break" value="${esc((ps.rule?.exceptions || []).map((e) => e.date + (e.note ? ' ' + e.note : '')).join(', '))}"></label><span class="muted">Pay dates that are right even though they break the rule, such as the last day of school before a break. Type each as year-month-day, then an optional note.</span></div>`
+    : '<p class="muted">No pay schedule yet.</p>';
+  const m = p.man || {};
+  const hand = `<details${ps.periods.length ? '' : ' open'}><summary>No pay schedule file? Enter it by hand</summary>
+  <p class="muted">Pay calendars are the groups of employees paid on the same dates (RGS has one per work calendar; other schools may have "Teachers" and "Admin", or one for everyone). Name them, then give the periods either by pasting them or by an even length. Entering periods again replaces the current ones; the holidays, pay rule and balloon date stay.</p>
+  <div class="filters"><label>Pay calendar name(s), separated by commas<input type="text" size="30" data-in="payMan" data-k="cals" placeholder="Teachers, Admin" value="${esc(m.cals || '')}"></label></div>
+  <div class="filters"><label>Paste one period per line: period start, period end, pay date (a line with only a pay date is a summer row)<textarea rows="5" cols="52" data-in="payMan" data-k="paste" placeholder="2026-07-01, 2026-07-15, 2026-07-24">${esc(m.paste || '')}</textarea></label><button class="btn" data-act="payManPaste">Use these periods</button></div>
+  <div class="filters"><b>Or evenly spaced:</b> <label>Days per period<input type="number" min="1" style="width:5em" data-in="payMan" data-k="n" value="${esc(m.n ?? '14')}"></label><label>First period starts<input type="date" data-in="payMan" data-k="first" value="${esc(m.first || '')}"></label><label>First pay date<input type="date" data-in="payMan" data-k="pay" value="${esc(m.pay || '')}"></label><label>Periods<input type="number" min="1" style="width:5em" data-in="payMan" data-k="count" value="${esc(m.count ?? '26')}"></label><button class="btn" data-act="payManEvery">Build the periods</button></div>
+  ${p.manMsg ? `<p class="${/could not|give|line \d|no /i.test(p.manMsg) ? 'warn' : 'muted'}">${esc(p.manMsg)}</p>` : ''}</details>
+  <details><summary>Add a holiday or closure (${ps.holidays.length} on the list)</summary>
+  <div class="filters"><label>Date<input type="date" data-in="payMan" data-k="holDate" value="${esc(m.holDate || '')}"></label><label>Name<input type="text" size="18" data-in="payMan" data-k="holNote" value="${esc(m.holNote || '')}" placeholder="Winter break"></label><label>Only for (optional group)<input type="text" size="12" data-in="payMan" data-k="holGroup" value="${esc(m.holGroup || '')}" placeholder="Teacher"></label><button class="btn" data-act="payHolAdd"${m.holDate ? '' : ' disabled'}>Add it</button></div>
+  ${ps.holidays.length ? `<p class="muted">${ps.holidays.map((h) => `${esc(h.date)} ${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''} <button class="btn" data-act="payHolDel" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}">Remove</button>`).join(' · ')}</p>` : ''}</details>`;
+  return `<section class="panel"><h2>Pay schedule</h2>
+  <div class="toolbar"><label class="btn">Choose the pay schedule workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payPayFile" hidden></label> <span class="muted">One tab per year, named like "FY27 Pay Schedule".</span></div>
+  ${p.schedMsg ? `<p class="${/no pay schedule tab/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}${hand}</section>`;
+}
+
+// Positions: which contract type (work calendar, pay calendar, hours) each position the school hires has.
+const normPos = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function positionsHTML(p) {
+  const types = p.setup.contractTypes;
+  const pos = p.setup.positions || [];
+  const sel = (i, v) => `<select data-in="payPos" data-i="${i}" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${v === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`;
+  const listed = (PF.profiles[PF.active]?.positions || []);
+  const missing = listed.filter((x) => x.active !== false).filter((x) => !pos.some((y) => normPos(y.title) === normPos(x.title)));
+  const rows = pos.map((x, i) => `<tr><td><input type="text" size="30" data-in="payPos" data-i="${i}" data-k="title" value="${esc(x.title)}"></td><td>${sel(i, x.contractTypeId)}</td><td><input type="number" min="0" step="0.25" style="width:5em" data-in="payPos" data-i="${i}" data-k="hoursPerDay" value="${x.hoursPerDay ?? ''}" placeholder="type's"></td><td><button class="btn" data-act="payPosDel" data-i="${i}">Remove</button></td></tr>`).join('');
+  return `<section class="panel"><h2>Positions</h2><p class="muted">The positions this school hires, each with its contract type. A contract type carries the work calendar, pay calendar and hours per day; a position can have its own hours per day (leave empty to use the contract type's). In the calculator, choosing a position picks its contract type; you can still change it for one employee.</p>
+  ${types.length ? '' : '<p class="warn">Add the work calendars first: each position points to a contract type.</p>'}
+  ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Position</th><th>Contract type</th><th>Hours/day</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No positions yet.</p>'}
+  <div class="filters"><label>New position<input type="text" size="30" data-in="payPosNew" data-k="title" value="${esc(p.posNew.title)}" placeholder="Special Education Teacher"></label><label>Contract type<select data-in="payPosNew" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${p.posNew.contractTypeId === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><button class="btn" data-act="payPosAdd"${p.posNew.title.trim() ? '' : ' disabled'}>Add position</button></div>
+  <details><summary>Paste a list</summary><p class="muted">One position per line: the title, a comma or tab, then the contract type's name (for example <code>Math Teacher, Teacher</code>). A type name that does not match is left blank for you to choose.</p>
+  <textarea data-in="payPosBulk" rows="5" cols="60">${esc(p.posBulk)}</textarea><div><button class="btn" data-act="payPosBulkGo"${p.posBulk.trim() ? '' : ' disabled'}>Add these positions</button></div></details>
+  ${listed.length ? `<div class="filters"><label>Contract days in the report that mean another count<input type="text" size="14" data-in="payDayAlias" placeholder="191=190" value="${esc(dayAliasText(p.setup.rules?.dayAliases))}"></label><span class="muted">A Master Positions report may print 191 for what is a 190-day calendar. Used when the positions are added below.</span></div>
+  <div class="toolbar"><button class="btn" data-act="payPosFromSchool"${missing.length ? '' : ' disabled'}>Add the school's positions (${missing.length} not here yet)</button> <span class="muted">From the Positions list on the Schools screen. Then choose each one's contract type.</span></div>` : '<p class="muted">The Schools screen can hold the full list of positions (open a Master Position report there).</p>'}
+  ${p.posMsg ? `<p class="muted">${esc(p.posMsg)}</p>` : ''}</section>`;
+}
+
+function fillersHTML(p) {
+  const f = p.fill;
+  const body = f
+    ? (() => {
+        const fields = f.kind === 'stipend' ? STIPEND_FIELDS : FILLER_FIELDS;
+        const cols = p.setup.fillerColumns[f.kind] || {};
+        const sug = suggestColumns(f.ws, f.kind, cols);
+        const must = f.kind === 'stipend' ? ['name', 'description', 'salary'] : ['name', 'salary', 'start', 'end'];
+        return `<p class="muted">${esc(f.name)}: ${sug.headers.length} headers${sug.missing.length ? '. <b>Still missing: ' + esc(sug.missing.map((k) => FIELD_LABEL[k] || k).join(', ')) + '</b>' : '. Every required field is matched.'}</p>
+        <div class="scroll"><table class="t"><thead><tr><th>Field</th><th>Header in this school's file</th></tr></thead><tbody>${fields
+          .map(
+            (k) => `<tr><td>${esc(FIELD_LABEL[k] || k)}${must.includes(k) ? ' <span class="muted">(required)</span>' : ''}</td><td><select data-in="payFillCol" data-kind="${f.kind}" data-k="${esc(k)}"><option value="">${sug.matched[k] && !cols[k] ? esc(sug.matched[k]) + ' (matched by name)' : 'None'}</option>${sug.headers.map((h) => `<option${cols[k] === h ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select></td></tr>`,
+          )
+          .join('')}</tbody></table></div>`;
+      })()
+    : '';
+  return `<section class="panel"><h2>Contract and stipend fillers</h2><p class="muted">Every school's filler spreadsheet has its own headers. Choose a sample file and say which header holds each field; this is saved with the school's setup.</p>
+  <div class="filters"><label>This file is a<select data-in="payFillKind"><option value="contract"${(f?.kind || 'contract') === 'contract' ? ' selected' : ''}>contract filler</option><option value="stipend"${f?.kind === 'stipend' ? ' selected' : ''}>stipend filler</option></select></label>
+  <label class="btn">Choose a sample filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payFillFile" hidden></label></div>
+  <p class="muted">No filler or contract to upload? Download a blank one, type each employee's contract (or stipend) in it, and open it where the calculator asks for the contract. It uses this school's header names above where you have set them. Or type the contract straight into the calculator.</p>
+  <div class="toolbar"><button class="btn" data-act="payFillBlank" data-kind="contract">Download a blank contract filler</button> <button class="btn" data-act="payFillBlank" data-kind="stipend">Download a blank stipend filler</button></div>${p.fillMsg ? `<p class="muted">${esc(p.fillMsg)}</p>` : ''}${body}</section>`;
+}
+
+function shareHTML(p) {
+  const plan = p.plan;
+  return `<section class="panel"><h2>Save and share</h2><p class="muted">Saved in this browser for ${esc(PF.profiles[PF.active]?.name || PF.active)}, ${esc(fyKey())}${p.isNew ? ' (not saved yet)' : ''}. The setup file has no employee information, so it can go on SharePoint for the rest of the team.</p>
+  <div class="toolbar"><button class="btn" data-act="payExport">Download the setup file</button> <label class="btn">Open a setup file…<input type="file" accept=".json,application/json" data-in="payImportFile" hidden></label></div>
+  ${p.msg ? `<p class="${/not|cannot|refus/i.test(p.msg) ? 'warn' : 'muted'}">${esc(p.msg)}</p>` : ''}
+  ${plan ? `<div class="warn notice"><b>This file would replace the setup in this browser:</b><ul>${plan.diffs.map((d) => `<li>${esc(d)}</li>`).join('')}</ul><button class="btn" data-act="payImportOk">Replace it</button> <button class="btn" data-act="payImportNo">Cancel</button></div>` : ''}</section>`;
+}
+
+export function viewPayroll() {
+  const p = pay();
+  const school = PF.profiles[PF.active]?.name || PF.active;
+  $('#main').innerHTML = `<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
+  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`;
+}
+const refresh = () => {
+  persist();
+  viewPayroll();
+};
+const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());
+
+export const PAY_ACT = {
+  payApplyCals: () => {
+    const p = pay();
+    if (unconfirmed(p)) return;
+    let s = p.setup;
+    const msgs = [];
+    for (const r of p.reads) {
+      const x = applyCalendarTab(s, r, s.colorMap);
+      s = x.setup;
+      msgs.push(`${r.sheet}: ${x.total} work days${x.problems.length ? `, ${x.problems.length} day(s) with no confirmed color` : ''}${x.check.length ? `, ${x.check.length} month(s) differ from the counts typed on the sheet (${x.check.map((c) => `${c.month} ${c.kind} ${c.got} vs ${c.typed}`).join('; ')})` : ', every month matches the counts typed on the sheet'}`);
+    }
+    p.setup = withClosures(s);
+    p.calMsg = msgs.join('. ') + '.';
+    refresh();
+  },
+  payCtDel: (t) => {
+    const p = pay();
+    p.setup = withClosures(removeContractType(p.setup, t.dataset.id));
+    refresh();
+  },
+  payFlip: (t) => {
+    const p = pay();
+    p.setup = flipDay(p.setup, t.dataset.id, t.dataset.date);
+    persist();
+    viewPayroll();
+  },
+  payMarkGo: () => {
+    const p = pay();
+    const m = p.mark;
+    if (!m.type || !m.date) return;
+    const r = m.type === 'all' ? markRangeMany(p.setup, 'all', m.date, m.to, m.kind, m.note.trim()) : markRange(p.setup, m.type, m.date, m.to, m.kind, m.note.trim());
+    p.setup = withClosures(r.setup);
+    const name = m.type === 'all' ? 'every contract type' : p.setup.contractTypes.find((c) => c.id === m.type)?.name || m.type;
+    p.calMsg = r.count ? `${r.count} day(s) in ${name} are now "${m.kind}"${m.note.trim() ? ' (' + m.note.trim() + ')' : ''}.` : 'Nothing was changed: that range holds only weekend days.';
+    refresh();
+  },
+  payTplDownload: () => {
+    const p = pay();
+    const s = p.setup;
+    const types = s.contractTypes.map((c) => ({ name: c.name, declaredDays: c.declaredDays, hoursPerDay: c.hoursPerDay, payCalendar: c.payCalendar }));
+    const calendars = Object.fromEntries(s.contractTypes.map((c) => [c.name, s.calendars[c.id]]).filter(([, v]) => v));
+    const wb = buildTemplateWorkbook({ fiscalYear: fyKey(), schoolName: PF.profiles[PF.active]?.name || '', types, calendars });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `${PF.active}-work-calendar-template-${fyKey()}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  payFillBlank: (t) => {
+    const kind = t.dataset.kind === 'stipend' ? 'stipend' : 'contract';
+    const wb = buildFillerTemplate(kind, pay().setup.fillerColumns[kind] || {});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `${PF.active}-blank-${kind}-filler-${fyKey()}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  payPosAdd: () => {
+    const p = pay();
+    p.setup = setPositions(p.setup, [...(p.setup.positions || []), p.posNew]);
+    p.posNew = { title: '', contractTypeId: '' };
+    p.posMsg = '';
+    refresh();
+  },
+  payPosDel: (t) => {
+    const p = pay();
+    p.setup = setPositions(p.setup, (p.setup.positions || []).filter((_, i) => i !== +t.dataset.i));
+    refresh();
+  },
+  payPosFromSchool: () => {
+    const p = pay();
+    const have = (p.setup.positions || []);
+    // an inactive position (the report's Status) is left out; the contract type is the one whose contract days equal the position's
+    const alias = p.setup.rules?.dayAliases || {};
+    const add = (PF.profiles[PF.active]?.positions || []).filter((x) => x.active !== false && !have.some((y) => normPos(y.title) === normPos(x.title))).map((x) => {
+      const days = x.contractDays ? alias[String(x.contractDays)] ?? x.contractDays : null;
+      const hit = days ? p.setup.contractTypes.filter((c) => Number(c.declaredDays) === Number(days)) : [];
+      // a stipend position is a job that must not count: 0.10 hours per day whatever the report says
+      const hrs = /^stipends?\b/i.test(x.title.trim()) ? 0.1 : x.hoursPerDay;
+      return { title: x.title, contractTypeId: hit.length === 1 ? hit[0].id : '', ...(hrs != null ? { hoursPerDay: hrs } : {}) };
+    });
+    p.setup = setPositions(p.setup, [...have, ...add]);
+    const matched = add.filter((x) => x.contractTypeId).length;
+    p.posMsg = `Added ${add.length} position(s) from the school's list; ${matched} got a contract type from their contract days${add.length - matched ? `, ${add.length - matched} need one chosen` : ''}.`;
+    persist();
+    refresh();
+  },
+  payPosBulkGo: () => {
+    const p = pay();
+    const norm = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const add = [];
+    let blank = 0;
+    for (const line of p.posBulk.split(/\r?\n/)) {
+      const [title, type] = line.split(/\t|,/).map((x) => x.trim());
+      if (!title) continue;
+      const hit = p.setup.contractTypes.find((c) => norm(c.name) === norm(type) || norm(c.id) === norm(type));
+      if (!hit) blank++;
+      add.push({ title, contractTypeId: hit?.id || '' });
+    }
+    p.setup = setPositions(p.setup, [...(p.setup.positions || []), ...add]);
+    p.posMsg = `Added ${add.length} position(s)${blank ? `; ${blank} have no contract type yet` : ''}.`;
+    p.posBulk = '';
+    refresh();
+  },
+  payManPaste: () => manPeriods(parsePeriodsText(pay().man?.paste)),
+  payManEvery: () => {
+    const m = pay().man || {};
+    manPeriods(everyNDays(m.n ?? 14, m.first, m.pay, m.count ?? 26));
+  },
+  payHolAdd: () => {
+    const p = pay(), m = p.man || {};
+    p.setup = addHoliday(p.setup, m.holDate, m.holNote || '', m.holGroup || '');
+    p.man = { ...m, holDate: '', holNote: '' };
+    persist();
+    viewPayroll();
+  },
+  payHolDel: (t) => {
+    const p = pay();
+    p.setup = removeHoliday(p.setup, t.dataset.date, t.dataset.group || '');
+    persist();
+    viewPayroll();
+  },
+  payNewType: () => {
+    const p = pay();
+    const no = p.newOpts || {};
+    const num = (v) => (v === '' || v == null ? null : Number(v));
+    const r = newManualType(p.setup, p.newType, weekdaysOfYear(fyKey()), { declaredDays: num(no.declaredDays), firstDay: no.firstDay, lastDay: no.lastDay, hoursPerDay: num(no.hoursPerDay), payCalendar: no.payCalendar, useClosures: !!no.useClosures, workWeek: [1, 2, 3, 4, 5].filter((v) => no['wk' + v] !== false) });
+    if (r.error) p.tplMsg = r.error;
+    else {
+      p.setup = withClosures(r.setup);
+      const want = num(no.declaredDays);
+      const left = want == null ? '' : r.workDays === want ? ' That matches the contract days.' : r.workDays > want ? ` The type says ${want}, so mark ${r.workDays - want} more day(s) as closed or not a work day below.` : ` The type says ${want}, so ${want - r.workDays} day(s) too many are closed; mark some as work days.`;
+      p.tplMsg = `Added "${p.newType.trim()}" with ${r.workDays} work days${r.closedFromList ? ` (${r.closedFromList} closed from the school's closure list)` : ''}.${left}${want == null ? ' Set its contract days in the table.' : ''}`;
+      p.newType = '';
+      p.newOpts = { ...no, declaredDays: '' };
+    }
+    refresh();
+  },
+  payUseSched: () => {
+    const p = pay();
+    const x = p.sched.find((s) => s.sheet === p.schedPick);
+    if (!x) return;
+    p.setup = applyPaySchedule(p.setup, x.schedule);
+    p.schedMsg = `Using "${x.sheet}".`;
+    refresh();
+  },
+  payExport: () => {
+    const p = pay();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([exportSetup(p.setup)], { type: 'application/json' }));
+    a.download = `${PF.active}-payroll-setup-${fyKey()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  payImportOk: () => {
+    const p = pay();
+    if (!p.plan) return;
+    p.setup = p.plan.setup;
+    p.plan = null;
+    p.msg = 'Replaced with the file you opened.';
+    p.reads = [];
+    refresh();
+  },
+  payImportNo: () => {
+    pay().plan = null;
+    pay().msg = 'Nothing was changed.';
+    viewPayroll();
+  },
+};
+
+function manPeriods(r) {
+  const p = pay();
+  const names = String(p.man?.cals || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!names.length) p.manMsg = 'Give at least one pay calendar name first.';
+  else if (r.problems.length) p.manMsg = r.problems.slice(0, 4).map((x) => x.text).join(' ');
+  else if (!r.periods.length) p.manMsg = 'No periods were found.';
+  else {
+    p.setup = setManualPeriods(p.setup, names, r.periods);
+    p.manMsg = `Using ${r.periods.length} period(s) for ${names.join(', ')}.`;
+    persist();
+  }
+  viewPayroll();
+}
+export const PAY_IN = {
+  payCalFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    try {
+      const wb = XLSX.read(await buf(t), CAL_OPTS);
+      const reads = readCalendarWorkbook(wb);
+      if (!reads.length) {
+        p.calMsg = 'No calendar tabs were found in that file (a calendar tab has the weekday header Su Mo Tu...). Nothing was loaded.';
+      } else {
+        p.reads = reads;
+        p.setup = { ...p.setup, colorMap: colorMapFor(reads, p.setup.colorMap) };
+        p.calMsg = `Read ${reads.length} calendar tab(s). Confirm what each color means, then build the calendars.`;
+      }
+    } catch (e) {
+      p.calMsg = 'That file could not be read as a workbook.';
+    }
+    refresh();
+  },
+  payColor: (t) => {
+    const p = pay();
+    const k = t.dataset.rgb;
+    p.setup = { ...p.setup, colorMap: { ...p.setup.colorMap, [k]: { ...p.setup.colorMap[k], kind: t.value, confirmed: false } } };
+    refresh();
+  },
+  payColorOk: (t) => {
+    const p = pay();
+    const k = t.dataset.rgb;
+    p.setup = { ...p.setup, colorMap: { ...p.setup.colorMap, [k]: { ...p.setup.colorMap[k], confirmed: t.checked } } };
+    refresh();
+  },
+  payCt: (t) => {
+    const p = pay();
+    const k = t.dataset.k;
+    const v = k === 'adminDays' ? t.checked : k === 'declaredDays' || k === 'hoursPerDay' ? (t.value === '' ? null : Number(t.value)) : t.value;
+    p.setup = setContractType(p.setup, t.dataset.id, { [k]: v });
+    persist();
+    const c = $('#paychecks');
+    if (c) c.innerHTML = checksHTML(p);
+    if (k === 'declaredDays' || k === 'payCalendar' || k === 'adminDays') viewPayroll();
+  },
+  payMark: (t) => {
+    pay().mark[t.dataset.k] = t.value;
+    if (t.dataset.k !== 'note') viewPayroll();
+  },
+  payMan: (t) => {
+    const p = pay();
+    p.man = { ...(p.man || {}), [t.dataset.k]: t.value };
+    if (t.dataset.k === 'holDate') viewPayroll(); // enables the Add button
+  },
+  payNewOpt: (t) => {
+    const p = pay();
+    p.newOpts = { ...(p.newOpts || {}), [t.dataset.k]: t.type === 'checkbox' ? t.checked : t.value };
+  },
+  payNewType: (t) => {
+    pay().newType = t.value;
+  },
+  payDayAlias: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), dayAliases: parseDayAliases(t.value) } };
+    persist();
+  },
+  payPos: (t) => {
+    const p = pay();
+    p.setup = setPositions(p.setup, (p.setup.positions || []).map((x, i) => (i === +t.dataset.i ? { ...x, [t.dataset.k]: t.dataset.k === 'hoursPerDay' ? (t.value === '' ? null : Number(t.value)) : t.value } : x)));
+    persist();
+    $('#paychecks').innerHTML = checksHTML(p);
+  },
+  payPosNew: (t) => {
+    const p = pay();
+    p.posNew = { ...p.posNew, [t.dataset.k]: t.value };
+    if (t.dataset.k === 'title') document.querySelector('[data-act="payPosAdd"]').disabled = !t.value.trim();
+  },
+  payPosBulk: (t) => {
+    const p = pay();
+    p.posBulk = t.value;
+    document.querySelector('[data-act="payPosBulkGo"]').disabled = !t.value.trim();
+  },
+  payTplFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    try {
+      const r = readTemplateWorkbook(XLSX.read(await buf(t), TEMPLATE_READ_OPTS), { fiscalYear: fyKey() });
+      if (!r) p.tplMsg = 'No calendar tabs were found in that file (each contract type needs a tab with Date and Kind columns). Nothing was loaded.';
+      else {
+        p.setup = applyTemplateTypes(p.setup, r.types);
+        p.tplMsg = `Loaded ${r.types.map((t) => `${t.name}: ${t.counts.instructional + t.counts['non-instructional'] + t.counts.admin} work days`).join('; ')}.${r.problems.length ? ' ' + r.problems.length + ' problem(s): ' + r.problems.slice(0, 5).map((x) => x.text).join(' ') + (r.problems.length > 5 ? ' (and more)' : '') : ''}`;
+      }
+    } catch (e) {
+      p.tplMsg = 'That file could not be read as a workbook.';
+    }
+    refresh();
+  },
+  payPayFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    try {
+      p.sched = readPayScheduleWorkbook(XLSX.read(await buf(t), PAY_OPTS));
+      const mine = p.sched.find((x) => x.fiscalYear === fyKey());
+      p.schedPick = (mine || p.sched[0])?.sheet || '';
+      p.schedMsg = p.sched.length ? (mine ? `Found ${fyKey()}.` : `${fyKey()} is not in this file; pick a tab.`) : 'No pay schedule tab was found (a tab is named like "FY27 Pay Schedule"). Nothing was loaded.';
+    } catch (e) {
+      p.sched = [];
+      p.schedMsg = 'That file could not be read as a workbook.';
+    }
+    viewPayroll();
+  },
+  paySchedPick: (t) => {
+    pay().schedPick = t.value;
+    viewPayroll();
+  },
+  payBalloonRule: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), balloonDate: t.value } };
+    persist();
+    viewPayroll();
+  },
+  payThrough: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), payThroughSchedule: !!t.checked } };
+    persist();
+    viewPayroll();
+  },
+  payBalloonFixed: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), balloonFixed: t.value.trim() } };
+    persist();
+  },
+  payRound: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), roundDailyRate: !!t.checked } };
+    persist();
+    $('#paychecks').innerHTML = checksHTML(p);
+  },
+  payHolOpen: (t) => {
+    const p = pay();
+    p.setup = setHolidayPayOnly(p.setup, t.dataset.date, t.checked);
+    persist();
+    viewPayroll();
+  },
+  payRule: (t) => {
+    const p = pay();
+    const rule = { ...(p.setup.paySchedule.rule || {}) };
+    if (t.dataset.k === 'periodsPerYear') rule.periodsPerYear = t.value === '' ? 0 : Number(t.value);
+    else if (t.dataset.k === 'exceptions') rule.exceptions = t.value.split(/[,;\n]+/).map((x) => x.trim().match(/^(\d{4}-\d{2}-\d{2})\s*(.*)$/)).filter(Boolean).map((m) => ({ date: m[1], note: m[2] }));
+    else rule.payDays = t.value.split(/[ ,;]+/).map(Number).filter((n) => n >= 1 && n <= 31);
+    const empty = !(rule.periodsPerYear > 0) && !(rule.payDays || []).length && !(rule.exceptions || []).length;
+    const { rule: _old, ...rest } = p.setup.paySchedule;
+    p.setup = { ...p.setup, paySchedule: empty ? rest : { ...rest, rule } };
+    persist();
+    $('#paychecks').innerHTML = checksHTML(p);
+  },
+  payBalloon: (t) => {
+    const p = pay();
+    p.setup = { ...p.setup, paySchedule: { ...p.setup.paySchedule, balloonPayDate: t.value } };
+    persist();
+    $('#paychecks').innerHTML = checksHTML(p);
+  },
+  payFillKind: (t) => {
+    const p = pay();
+    if (p.fill) p.fill.kind = t.value;
+    viewPayroll();
+  },
+  payFillFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    try {
+      const wb = XLSX.read(await buf(t), { cellDates: true });
+      const kind = $('select[data-in="payFillKind"]')?.value || 'contract';
+      const pick = wb.SheetNames.find((n) => suggestColumns(wb.Sheets[n], kind, p.setup.fillerColumns[kind]).headerRow > 0) || wb.SheetNames[0];
+      p.fill = { kind, name: `${t.files[0].name} (${pick})`, ws: wb.Sheets[pick] };
+      p.fillMsg = '';
+    } catch (e) {
+      p.fill = null;
+      p.fillMsg = 'That file could not be read as a workbook.';
+    }
+    viewPayroll();
+  },
+  payFillCol: (t) => {
+    const p = pay();
+    const kind = t.dataset.kind;
+    const cols = { ...(p.setup.fillerColumns[kind] || {}) };
+    if (t.value) cols[t.dataset.k] = t.value;
+    else delete cols[t.dataset.k];
+    p.setup = { ...p.setup, fillerColumns: { ...p.setup.fillerColumns, [kind]: cols } };
+    refresh();
+  },
+  payImportFile: async (t) => {
+    const p = pay();
+    if (!t.files?.[0]) return;
+    const r = parseSetupFile(await t.files[0].text(), { schoolId: PF.active, fiscalYear: fyKey() });
+    if (!r.ok) {
+      p.msg = r.error;
+      p.plan = null;
+    } else {
+      p.plan = { setup: r.setup, diffs: compareSetups(p.isNew ? null : p.setup, r.setup) };
+      p.msg = '';
+    }
+    viewPayroll();
+  },
+};

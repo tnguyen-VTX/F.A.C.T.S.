@@ -24,7 +24,7 @@ export function newProfile(over = {}) {
     entityName: '',
     reportNames: [], // other spellings of the school name that its reports print
     districtCode: '',
-    abbrev: '', // short school name for upload file names, e.g. GSC
+    abbrev: '', // the school's abbreviation (RGS, GSC, CCC): starts upload and printout file names
     locationIds: [], // PED Location IDs (3 digits) this school uses; a BAR line elsewhere gets a warning
     accountingSystem: 'aptafund',
     segments: [seg('fund', 5), seg('func', 4), seg('obj', 5), seg('prog', 4), seg('loc', 6), seg('job', 4)],
@@ -42,6 +42,7 @@ export function newProfile(over = {}) {
     salaryBenefits: {},
     fteObjects: ['511'], // object prefixes whose BAR lines carry an FTE change (salaries)
     defaultCushion: { type: 'amount', value: 0 },
+    positions: [], // { title, code }: the positions the school hires (AptaFund Master Position report or typed); the payroll setup maps each to a contract type
     contacts: [], // { name, title }: typed by the user, never committed
     ...over,
   };
@@ -55,6 +56,7 @@ export function gilbertPreset() {
     name: 'Gilbert L. Sena Charter High School',
     entityName: 'Gilbert L Sena Charter Hs',
     reportNames: ['Gilbert L. Sena High School'], // how Gilbert's own AptaFund reports print the name
+    abbrev: 'GSC',
     districtCode: '001',
     locationIds: ['707'],
     // From the school's FY2027 position budget (tabs A and B): ERA, RHC, FICA and Medicare as a share of salary.
@@ -77,7 +79,7 @@ export function validateProfile(p) {
   if ((p.locationIds || []).some((x) => !/^\d{3}$/.test(String(x))))
     errs.push('PED location IDs are 3 digits each.');
   if (p.abbrev && !/^[A-Za-z0-9-]{1,12}$/.test(String(p.abbrev)))
-    errs.push('The short name for file names is letters, digits and dashes, up to 12 characters.');
+    errs.push('The school abbreviation is letters, digits and dashes, up to 12 characters.');
   const ba = p.bankAccount || {};
   if (ba.pattern && !String(ba.pattern).includes('{fund}'))
     errs.push('The bank account pattern must contain {fund}, which is replaced by the fund code.');

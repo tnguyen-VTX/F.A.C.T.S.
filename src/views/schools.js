@@ -12,6 +12,7 @@ import {
 import { addLocationId, entryToProfileFields, findSchools } from '../lib/schoolDirectory.js';
 import { makeProfileId } from '../lib/profileStore.js';
 import { PF, UI } from '../state.js';
+import { positionLines } from '../lib/positionReport.js';
 
 // PED's directory loads only when someone searches it.
 let DIR = null;
@@ -56,6 +57,7 @@ export function scOpen(id) {
     fundsText: fundLines(base.funds),
     priorityText: base.donorPriority.join(', '),
     benefitsText: benefitLines(base.salaryBenefits),
+    positionsText: positionLines(base.positions),
     errors: [],
   };
 }
@@ -109,7 +111,7 @@ export function scForm() {
   ${field('Entity name in OBMS', `<input type="text" data-in="sc" data-k="entityName" value="${esc(d.entityName)}">`, 'As the OBMS BAR screen shows it.')}
   ${field('Names as reports print them', `<textarea rows="2" data-in="scNames" placeholder="One per line, if reports spell the school differently">${esc((d.reportNames || []).join('\n'))}</textarea>`, 'Reports are checked against this school name and the OBMS entity name too.')}
   ${field('District / parent code', `<input type="text" inputmode="numeric" size="5" data-in="sc" data-k="districtCode" value="${esc(d.districtCode)}">`, 'The code PED uses in the BAR upload header.')}
-  ${field('Short name for file names', `<input type="text" size="8" maxlength="12" data-in="sc" data-k="abbrev" value="${esc(d.abbrev || '')}">`, "Starts the upload file name, for example GSC. Empty uses the school name's initials.")}
+  ${field('School abbreviation', `<input type="text" size="8" maxlength="12" placeholder="RGS" data-in="sc" data-k="abbrev" value="${esc(d.abbrev || '')}">`, "For example RGS, GSC, CCC. It starts the file names of BAR uploads and prorated salary printouts. Empty uses the school name's initials.")}
   ${field('PED location ID(s)', `<input type="text" data-in="scLocIds" size="12" value="${esc((d.locationIds || []).join(', '))}">`, '3 digits each, separated by commas. A BAR line at any other location gets a warning.')}
   </div>
   <h3>Bank account for journal entries</h3>
@@ -136,6 +138,11 @@ export function scForm() {
   <label>Digits<input type="number" min="1" max="${UPLOAD_LOCATION_LEN}" data-in="scLoc" data-k="n" value="${r.n ?? UPLOAD_LOCATION_LEN}"${r.type === 'full' ? ' disabled' : ''}></label>
   <label class="chk"><input type="checkbox" data-in="scLoc" data-k="confirmed"${r.confirmed ? ' checked' : ''}> Checked against an accepted OBMS upload</label></div>
   <p class="muted">Example: location <span class="code">${esc(sample)}</span> becomes <span class="code">${esc(uploadLocation(d, sample) || '(not valid)')}</span>.${r.confirmed ? '' : ' This rule is not yet confirmed.'}</p>
+  <h3>Positions</h3>
+  <p class="muted">The positions this school hires. Open AptaFund's Master Position report, or type them (one per line, a title or a code then the title). On Payroll setup you say which contract type each position has; after that, typing a position on the Prorated salary screen fills in the contract type and calendar. A position can also be typed there without being listed.</p>
+  <div class="toolbar"><label class="btn">Open a Master Position report (.xlsx or .csv)…<input type="file" accept=".xlsx,.xls,.csv" data-in="scPosFile" hidden></label></div>
+  <label class="fld"><span>Positions (${(d.positions || []).length})</span><textarea rows="6" data-in="scPositions" placeholder="Math Teacher&#10;Dean of Students">${esc(sc.positionsText || '')}</textarea></label>
+  ${sc.posMsg ? `<p class="${/no position|no .* column/i.test(sc.posMsg) ? 'warn' : 'muted'}">${esc(sc.posMsg)}</p>` : ''}
   <h3>Funds</h3>
   <label class="fld"><span>One per line: code, name, then F for flowthrough and R for reimbursable</span><textarea rows="6" data-in="scFunds" placeholder="24101, Title I Part A, F">${esc(sc.fundsText)}</textarea></label>
   <h3>BAR defaults</h3>

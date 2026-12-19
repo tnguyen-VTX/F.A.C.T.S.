@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+// The Payroll setup screen with the real RGS files (git-ignored fixtures; skipped when absent): the whole flow a user follows.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+
+const CAL = 'fixtures/rgs-work-calendars-fy2027.xlsx', PAY = 'fixtures/rgs-pay-schedule.xlsx';
+const click = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+const input = (el, v) => { if (v !== undefined) el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+const check = (el, on) => { el.checked = on; el.dispatchEvent(new Event('input', { bubbles: true })); };
+const $ = (s) => document.querySelector(s);
+const flush = () => new Promise((r) => setTimeout(r, 80));
+const file = (path) => { const b = new Uint8Array(readFileSync(path)); return { name: path, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+const pick = (el, f) => { Object.defineProperty(el, 'files', { value: [f], configurable: true }); input(el); };
+
+describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('RGS payroll setup flow', () => {
+  beforeAll(async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    window.scrollTo = () => {};
+    await import('../src/state.js');
+    await import('../src/main.js');
+    await flush();
+    click($('.nav button[data-v="payroll"]'));
+  });
+  it('colors must be confirmed before calendars are built; then every month ties and the pay calendars finish the setup', async () => {
+    pick($('input[data-in="payCalFile"]'), file(CAL));
+    await flush();
+    expect($('button[data-act="payApplyCals"]').disabled).toBe(true);
+    // the one color the legend cannot settle is shown as "Choose…"
+    const unknown = [...document.querySelectorAll('select[data-in="payColor"]')].filter((s) => s.value === 'unknown');
+    expect(unknown.map((s) => s.dataset.rgb)).toEqual(['FFC000']);
+    input(unknown[0], 'non-instructional');
+    // the screen redraws after each choice, as it does for a user clicking one at a time
+    for (const rgb of [...document.querySelectorAll('input[data-in="payColorOk"]')].map((c) => c.dataset.rgb)) check($(`input[data-in="payColorOk"][data-rgb="${rgb}"]`), true);
+    expect($('button[data-act="payApplyCals"]').disabled).toBe(false);
+    click($('button[data-act="payApplyCals"]'));
+    expect($('#main').textContent).toMatch(/190-Day_9-Month: 190 work days, every month matches/);
+    expect($('#main').textContent).not.toMatch(/differ from the counts/);
+    pick($('input[data-in="payPayFile"]'), file(PAY));
+    await flush();
+    input($('select[data-in="paySchedPick"]'), 'FY27 Pay Schedule');
+    click($('button[data-act="payUseSched"]'));
+    const pays = { '240-day-12-month': 'Director', '225-day-12-month': '225-Day_12-Month', '205-day-11-month': '11 month', '190-day-9-month': '9 month' };
+    for (const [id, name] of Object.entries(pays)) input($(`select[data-in="payCt"][data-id="${id}"][data-k="payCalendar"]`), name);
+    expect($('#paychecks').textContent).toMatch(/Nothing stops this setup/);
+  });
+});
