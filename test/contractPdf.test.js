@@ -110,3 +110,76 @@ describe('e-signed PDFs (audit trail) and a job title that wraps (made-up text)'
     expect(r.warnings.some((w) => /job title/i.test(w))).toBe(false);
   });
 });
+
+// A contract that "begins ... and ends ...", then stipend agreements in the same PDF, e-signed (made-up text).
+const combined = [
+  'EXAMPLE CHARTER HIGH SCHOOL', '2026-2027',
+  'Example Charter High School, a New Mexico public charter school located in',
+  'Somewhere, New Mexico (the “School”) and Pat Q Example, a (“Teachers”)',
+  'agree to the following terms and conditions for the position of Teachers.',
+  '1. This contract begins 08/03/2026 and ends 06/04/2027 as specified by the',
+  'make-up days. The salary shall be paid in 24 installments, commencing: 08/25/2026 and terminating on',
+  '06/25/2027. Account Code: 11000-1000-51100-1010-000001-1411-00000',
+  '3. ... the salary is based upon a level and is',
+  '$50,000.00 less required or authorized deductions.',
+  'contract salary is based upon a school year of: 180 teaching',
+  'days plus 5 non-teaching days for a total of 185 working days and subject to the approved',
+  'STIPEND AGREEMENT',
+  'This agreement is made between Example Charter High School and',
+  'The STAFF MEMBER agrees to work as Club - Sponsor. The period of this',
+  'agreement shall be from 8/3/2026 through 6/4/2027.',
+  'STAFF shall be paid a Stipend of $ 1,200.00 less applicable federal and state withholdings, evenly',
+  'distributed over 24 installments beginning 8/25/2026 and terminating on 6/25/2027.',
+  'Account Code: 11000-2100-51300-0000-000001-1214-00000',
+  'STIPEND AGREEMENT',
+  'The STAFF MEMBER agrees to work as Testing - Coordinator. The period of this agreement',
+  'shall be from 1/4/2027 through 5/28/2027.',
+  'STAFF shall be paid a Stipend of $500.00 less applicable federal and state withholdings, evenly',
+  'Account Code: 11000-2100-51300-0000-000001-1214-00000',
+  'Document e-signed by Sam Director (sam@example.org)',
+  'Signature Date: 2026-07-20 - 10:33:07 PM GMT',
+  'Document e-signed by Pat Example (pat@example.org)',
+  'Signature Date: 2026-07-24 - 6:19:24 PM GMT',
+];
+describe('a "This contract begins" contract with stipend agreements (made-up text)', () => {
+  it('reads the contract, each stipend and the signers', () => {
+    const r = readContractLines(combined);
+    expect(r.kind).toBe('agreement');
+    const v = Object.fromEntries(Object.entries(r.fields).map(([k, f]) => [k, f.value]));
+    expect(v).toMatchObject({ name: 'Pat Q Example', position: 'Teachers', start: '2026-08-03', end: '2027-06-04', installments: 24, firstInstall: '2026-08-25', salary: 50000, salaryIsProrated: false, workDays: 185 });
+    expect(v.lines).toEqual([{ title: 'Teachers', code: '11000-1000-51100-1010-000001-1411-00000', percent: 100 }]);
+    expect(r.fields.start.source).toMatch(/contract begins/);
+    expect(r.stipends.map((s) => [s.description, s.start, s.end, s.amount, s.installments, s.firstInstall, s.code])).toEqual([
+      ['Club - Sponsor', '2026-08-03', '2027-06-04', 1200, 24, '2026-08-25', '11000-2100-51300-0000-000001-1214-00000'],
+      ['Testing - Coordinator', '2027-01-04', '2027-05-28', 500, null, '', '11000-2100-51300-0000-000001-1214-00000'],
+    ]);
+    expect(r.signed).toEqual({ employee: true, director: true });
+    expect(r.warnings).toEqual([]);
+  });
+  it('the contract states no FTE, so none is filled in', async () => {
+    const { fromPdf } = await import('../src/lib/contractRecord.js');
+    const c = fromPdf(readContractLines(combined));
+    expect(c.source.fte).toBeUndefined();
+    expect(c.lines).toEqual([{ code: '11000-1000-51100-1010-000001-1411-00000', percent: 100 }]);
+    expect(c.statedSalary).toEqual({ amount: 50000, prorated: false });
+  });
+  it('a stipend it cannot read fully is named in a warning; one signer is not fully signed', () => {
+    const r = readContractLines(combined.filter((l) => !/Stipend of \$500/.test(l) && !/Pat Example/.test(l)));
+    expect(r.warnings.join(' ')).toMatch(/Stipend 2 \(Testing - Coordinator\): could not read its amount/);
+    expect(r.warnings.join(' ')).toMatch(/Not fully signed \(employee not signed/);
+  });
+});
+
+const gsc = 'fixtures/contracts/gsc-combined-signed.pdf';
+describe.skipIf(!existsSync(gsc))('real Gilbert combined contract and stipends PDF', () => {
+  it('reads with no warnings: dates, account code, every stipend with its dates, amount and code, both signers', async () => {
+    const r = readContractLines(await (await import('../src/lib/pdfText.js')).pdfToLines(readFileSync(gsc)));
+    expect(r.kind).toBe('agreement');
+    expect(r.warnings).toEqual([]);
+    expect(r.fields.start.value < r.fields.end.value).toBe(true);
+    expect(r.fields.lines.value).toHaveLength(1);
+    expect(r.stipends.length).toBeGreaterThan(0);
+    for (const s of r.stipends) expect(s.description && s.start && s.end && s.amount > 0 && s.code).toBeTruthy();
+    expect(r.signed).toEqual({ employee: true, director: true });
+  });
+});

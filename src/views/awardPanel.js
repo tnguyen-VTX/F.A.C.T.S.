@@ -157,7 +157,8 @@ export const AWARD_IN = {
         // pdf.js runs its worker code on the page itself (fine for a letter of a few pages).
         let workerSrc;
         // (a literal test, so each build drops the branch it does not use)
-        if (import.meta.env.MODE === 'bar-single') globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
+        // every single-file build runs the worker on the page: its CSP allows no worker file or blob
+      if (import.meta.env.MODE.endsWith('-single')) globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
         else workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
         load(await pdfToLines(new Uint8Array(await file.arrayBuffer()), { workerSrc }), `Read ${file.name}.`);
       } else load((await file.text()).split(/\r?\n/), `Read ${file.name}.`);

@@ -60,7 +60,8 @@ export function fromPdf(read) {
   if (f.lines?.value?.length) {
     c = setField(c, 'lines', f.lines.value.map((l) => ({ code: l.code, percent: l.percent })), 'pdf');
     if (f.lines.value[0].title) c = setField(c, 'position', f.lines.value[0].title, 'pdf');
-    c = setField(c, 'fte', Math.round(f.lines.value.reduce((s, l) => s + (l.fte || 0), 0) * 10000) / 10000, 'pdf');
+    // a contract that states no FTE per line (the "This contract begins" layout) leaves the FTE for the user
+    if (f.lines.value.some((l) => Number(l.fte) > 0)) c = setField(c, 'fte', Math.round(f.lines.value.reduce((s, l) => s + (l.fte || 0), 0) * 10000) / 10000, 'pdf');
   }
   if (f.salary?.value != null) c.statedSalary = { amount: f.salary.value, prorated: !!f.salaryIsProrated?.value }; // shown for comparison only
   return c;
