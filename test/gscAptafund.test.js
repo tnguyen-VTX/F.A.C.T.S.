@@ -74,4 +74,28 @@ describe.skipIf(![CAL, PAY, REP].every((f) => fs.existsSync(f)))('Gilbert new hi
       expect([r.stipends[i].payCents, r.stipends[i].plan.periods, r.stipends[i].installments.each]).toEqual([j.salaryCents, pl.length, pl[0].expenditure]);
     });
   });
+
+  const REP4 = 'fixtures/gsc-payment-distribution-summary-4.xlsx';
+  it.skipIf(!fs.existsSync(REP4))('a full-year Admin with four stipends: plan, installments, stipend totals and contract days match; a final payout pays earned minus paid for each', () => {
+    const jobs = readPaymentSummaryWorkbook(fs.readFileSync(REP4)).jobs;
+    const sal = jobs.find((j) => j.ordinal === 1);
+    const st = { ...s, rules: { ...(s.rules || {}), payThroughSchedule: true } };
+    const stipJobs = jobs.filter((j) => j !== sal);
+    const stips = stipJobs.map((j) => ({ description: `${j.job} ${j.ordinal}`, kind: 'continuous', amount: j.salaryCents / 100, isTotal: true, start: '2026-07-20', end: '2027-06-11', code: 'x' }));
+    const contract = { name: 'Made Up', contractTypeId: 'admin', salary: sal.salaryCents / 100, fte: 1, start: '2026-07-20', end: '2027-06-11', lines: [{ code: '11000-2400-51100-0000-001707-1217-00000', percent: 100 }] };
+    const r = calculate(st, { mode: 'newHire', contract, stipends: stips });
+    const planned = sal.periods.filter((p) => p.expenditure > 0);
+    expect(r.stops).toEqual([]);
+    expect(r.plan.counted.map((p) => p.payDate)).toEqual(planned.map((p) => p.payDate));
+    expect([r.installments.each, r.installments.checks.at(-1).cents]).toEqual([planned[0].expenditure, planned.at(-1).expenditure]);
+    expect(r.workDays).toBe(sal.periods.reduce((a, p) => a + (p.contractDays || 0), 0));
+    stipJobs.forEach((j, i) => {
+      const pl = j.periods.filter((p) => p.expenditure > 0);
+      expect([r.stipends[i].payCents, r.stipends[i].plan.periods, r.stipends[i].installments.each]).toEqual([j.salaryCents, pl.length, pl[0].expenditure]);
+    });
+    const f = calculate(st, { mode: 'finalPayout', contract, lastDay: '2027-02-26', stipends: stips.map((x, i) => ({ ...x, paid: stipJobs[i].paidYtdCents / 100 })), paid: { cents: sal.paidYtdCents, paidThrough: sal.paidThrough, periods: sal.periods, source: 'report' } });
+    expect(f.stops).toEqual([]);
+    expect(f.balanceCents).toBe(f.proratedCents - sal.paidYtdCents);
+    f.stipends.forEach((x, i) => expect(x.payCents).toBe(x.earnedCents - stipJobs[i].paidYtdCents));
+  });
 });

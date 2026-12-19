@@ -101,5 +101,6 @@ Environment note: `cdn.sheetjs.com` is blocked in the cloud session, so `npm ins
 - [x] Gilbert full-year Teacher with three stipends checked against its report (12/19/2026) and a sample final payout run; found and fixed: pay-through-schedule only when the contract runs to the calendar's last day, stipend "amount is the total", report-days compare to the original contract end.
 - [x] Gilbert Teacher contract end date: 6/11 (what AptaFund has) is the one to use; the signed contract text said 6/5 (confirmed 12/19/2026).
 - [x] Gilbert Director (full year, MOU salary, two stipends) matches its report (12/19/2026).
-- [ ] Gilbert: check an Admin contract, and a real final payout.
+- [x] Gilbert Admin (memorandum of employment, four stipends) matches its report; sample final payout run (12/19/2026).
+- [ ] Gilbert: a real final payout (an employee who actually left mid-year).
 - [ ] Balloon paid before the last summer rows (employee ending before June): confirm with a real RGS case.
