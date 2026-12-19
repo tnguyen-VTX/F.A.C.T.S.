@@ -173,6 +173,11 @@ const paidHolder = (j) => (j ? money(j.paidYtdCents).replace(/,/g, '') : '0.00')
 const paidNote = (p, j) =>
   `${j ? `Paid YTD comes from the Payment Distribution Summary: ${j.job} job ${j.ordinal} (plan ${money(j.salaryCents)}), paid ${money(j.paidYtdCents)} through ${j.paidThrough || 'no pay yet'}. Leave the box blank to use it; type a number only to change it.` : `What this stipend has already paid this year. ${p.summary ? 'No stipend job in the Payment Distribution Summary has this amount as its plan; type' : 'Load the Payment Distribution Summary to fill it, or type'} the paid YTD. Blank means nothing has been paid.`} The final payout is what was earned to the last day minus this.`;
 
+// A stipend filler row as a stipend card, and whether the same stipend (description, amount, start, account code) is already listed
+const fillerStipend = (s) => ({ description: s.description, kind: s.kind, amount: s.amount ?? '', rate: s.rate ?? '', start: s.start || '', end: s.end || '', firstInstall: s.firstInstall || '', code: s.code || '', paid: '', fte: s.fte ?? '', jobHours: s.jobHours ?? '' });
+const sameStipend = (a, x) => a.description === x.description && Number(a.amount) === Number(x.amount ?? '') && (a.start || '') === (x.start || '') && (a.code || '') === (x.code || '');
+const listed = (p, x) => p.stipends.some((a) => sameStipend(a, x));
+
 function stipHTML(p) {
   const inp = (i, k, v, extra = '') => `data-in="prStip" data-i="${i}" data-k="${k}" value="${esc(v ?? '')}"${extra}`;
   const jobs = stipJobsFor(p, p.stipends);
@@ -201,7 +206,7 @@ function stipHTML(p) {
   ${jobHint}
   ${rows}
   <div class="toolbar"><button class="btn" data-act="prStipAdd">Add a stipend</button> <label class="btn">Stipend filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prStipFile" hidden></label> ${p.stipMsg ? `<span class="muted">${esc(p.stipMsg)}</span>` : ''}</div>
-  ${matched.length ? `<ul class="plain">${matched.map((s) => `<li>${esc(s.description)} (${esc(s.kind || s.schedule)}, ${dollars(s.amount)}) <button class="btn" data-act="prStipFrom" data-i="${p.stipRows.indexOf(s)}">Add</button></li>`).join('')}</ul>` : ''}`;
+  ${matched.length ? `<p class="muted">The stipend filler has ${matched.length} stipend(s) for ${esc(p.contract.name || 'this employee')}.</p><ul class="plain">${matched.map((s) => `<li>${esc(s.description)} (${esc(s.kind || s.schedule)}, ${dollars(s.amount)}) ${listed(p, fillerStipend(s)) ? '<span class="muted">added</span>' : `<button class="btn" data-act="prStipFrom" data-i="${p.stipRows.indexOf(s)}">Add</button>`}</li>`).join('')}</ul>${matched.some((s) => !listed(p, fillerStipend(s))) ? `<div class="toolbar"><button class="btn primary" data-act="prStipFromAll">${((n) => (n === 1 ? 'Add the remaining stipend' : `Add all ${n} stipends`))(matched.filter((s) => !listed(p, fillerStipend(s))).length)} from the filler</button></div>` : ''}` : ''}`;
 }
 
 // Stipend agreements read from the same PDF as the contract: shown with their source lines, added as stipend cards on request.
@@ -301,8 +306,7 @@ export const PR_ACT = {
   prPdfStips: () => {
     const p = pr();
     const st = p.pdf?.stipends || [];
-    const same = (a, x) => a.description === x.description && Number(a.amount) === Number(x.amount ?? '') && (a.start || '') === (x.start || '') && (a.code || '') === (x.code || '');
-    const fresh = st.filter((x) => !p.stipends.some((a) => same(a, x)));
+    const fresh = st.filter((x) => !listed(p, x));
     for (const x of fresh) p.stipends.push({ description: x.description, kind: 'continuous', amount: x.amount ?? '', rate: '', start: x.start || '', end: x.end || '', firstInstall: x.firstInstall || '', code: x.code || '', paid: '', fte: '', jobHours: '' });
     p.pdfMsg = `${fresh.length} stipend(s) added from the PDF${st.length > fresh.length ? `; ${st.length - fresh.length} already listed, not added again` : ''}. Check each one below.`;
     redraw();
@@ -318,8 +322,16 @@ export const PR_ACT = {
   prStipFrom: (t) => {
     const p = pr();
     const s = p.stipRows[+t.dataset.i];
-    if (!s) return;
-    p.stipends.push({ description: s.description, kind: s.kind, amount: s.amount ?? '', rate: s.rate ?? '', start: s.start || '', end: s.end || '', firstInstall: s.firstInstall || '', code: s.code || '', fte: s.fte ?? '', jobHours: s.jobHours ?? '' });
+    if (!s || listed(p, fillerStipend(s))) return;
+    p.stipends.push(fillerStipend(s));
+    redraw();
+  },
+  // every filler stipend for this employee that is not listed yet
+  prStipFromAll: () => {
+    const p = pr();
+    const fresh = (p.stipRows || []).filter((s) => sameName(s.name, p.contract.name)).map(fillerStipend).filter((x) => !listed(p, x));
+    p.stipends.push(...fresh);
+    p.stipMsg = `${fresh.length} stipend(s) added from the filler. Check each one below.`;
     redraw();
   },
   prExtraAdd: () => {
