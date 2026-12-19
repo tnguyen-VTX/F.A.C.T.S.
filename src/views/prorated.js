@@ -26,7 +26,7 @@ export function pr() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pr || UI.pr.key !== key) {
     UI.pr = { key, setup: loadSetup(storage, PF.active, fyKey()), mode: 'newHire', contract: newContract(), hours: '', dock: '', dockUsd: '', lastDay: '', paidTyped: '', days: '', extra: [], stipends: [],
-      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', files: {} };
+      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfs: [], pdfPick: '', pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', files: {} };
   }
   return UI.pr;
 }
@@ -144,10 +144,11 @@ function contractForm(p) {
 function uploadsHTML(p) {
   const fl = p.filler;
   const filler = `<div class="toolbar"><label class="btn">Contract filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prFillerFile" hidden></label>
-    <label class="btn">Executed contract (PDF)…<input type="file" accept=".pdf,application/pdf" data-in="prPdfFile" hidden></label> <span class="muted">Optional. Read in this browser; nothing is uploaded or saved. Or type the contract below.</span></div>
+    <label class="btn">Executed contract (PDF)…<input type="file" accept=".pdf,application/pdf" multiple data-in="prPdfFile" hidden></label> <span class="muted">Optional. Read in this browser; nothing is uploaded or saved. Or type the contract below.</span></div>
     ${p.fillerMsg ? `<p class="muted">${esc(p.fillerMsg)}</p>` : ''}
     ${fl ? `<div class="filters"><label>Employee in the filler<select data-in="prFillerPick"><option value="">Choose…</option>${fl.employees.map((e, i) => `<option value="${i}"${String(i) === p.fillerPick ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label><button class="btn" data-act="prUseFiller"${p.fillerPick === '' ? ' disabled' : ''}>Use this row</button></div>${fl.warnings.length ? `<p class="muted">${esc(fl.warnings.slice(0, 3).join(' '))}</p>` : ''}` : ''}
-    ${p.pdfMsg ? `<p class="${/no text|scan|not a layout/i.test(p.pdfMsg) ? 'warn' : 'muted'}">${esc(p.pdfMsg)}</p>` : ''}
+    ${p.pdfs.length > 1 ? `<div class="filters"><label>Contract PDF<select data-in="prPdfPick"><option value="">Choose…</option>${p.pdfs.map((x, i) => `<option value="${i}"${String(i) === p.pdfPick ? ' selected' : ''}>${esc(pdfLabel(x))}</option>`).join('')}</select></label><span class="muted">${p.pdfs.length} contract PDFs read. Choose this employee's.</span></div>` : ''}
+    ${p.pdfMsg ? `<p class="${/no text|scan|not a layout|could not be read/i.test(p.pdfMsg) ? 'warn' : 'muted'}">${esc(p.pdfMsg)}</p>` : ''}
     ${p.pdf && p.pdf.kind !== 'scanned' && p.pdf.kind !== 'unknown' ? `<table class="t"><thead><tr><th>Value</th><th>Read as</th><th>From this line of the PDF</th></tr></thead><tbody>${Object.entries(p.pdf.fields).filter(([, f]) => !Array.isArray(f.value)).map(([k, f]) => `<tr><td>${esc(k)}</td><td>${esc(String(f.value))}</td><td class="muted">${esc(f.source)}</td></tr>`).join('')}${(p.pdf.fields.lines?.value || []).map((l) => `<tr><td>account code</td><td>${esc(l.code)}${l.percent != null ? ` (${esc(String(l.percent))}%)` : ''}</td><td class="muted">${esc(p.pdf.fields.lines.source)}</td></tr>`).join('')}</tbody></table><div class="toolbar"><button class="btn" data-act="prUsePdf">Use these values</button> <span class="muted">${p.pdf.signed && (!p.pdf.signed.employee || !p.pdf.signed.director) ? 'Not fully signed. ' : ''}${p.pdf.kind === 'agreement' ? `The contract states ${p.pdf.fields.salary ? esc(String(p.pdf.fields.salary.value)) : 'its salary'} for ${p.pdf.fields.workDays ? esc(String(p.pdf.fields.workDays.value)) + ' working days' : 'its working days'}. If those are the whole contract year, that is the full-year salary; type it, with the FTE (this contract does not state one).` : 'The PDF states the prorated salary, not the full-year one; type the full-year salary.'}</span></div>${pdfStipsHTML(p)}` : ''}`;
   return filler;
 }
@@ -200,6 +201,8 @@ function pdfStipsHTML(p) {
 }
 
 export function viewProrated() {
+  // the Load reports step runs this screen's file handlers too: then this screen is not on view and draws nothing
+  if (UI.view && UI.view !== 'prorated') return;
   const p = pr();
   // the setup is edited on Payroll setup and saved there; read it again so a change shows here
   p.setup = loadSetup(storage, PF.active, fyKey()) || p.setup;
@@ -305,6 +308,17 @@ export const PR_ACT = {
   },
 };
 
+// A contract PDF's text read into values (contractPdf.js). Exported for the Load reports step.
+export async function readPdfFile(file) {
+  const { pdfToLines } = await import('../lib/pdfText.js');
+  let workerSrc;
+  // every single-file build runs the worker on the page: its CSP allows no worker file or blob
+  if (import.meta.env.MODE.endsWith('-single')) globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
+  else workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
+  return readContractLines(await pdfToLines(new Uint8Array(await file.arrayBuffer()), { workerSrc }));
+}
+const pdfLabel = (x) => `${x.read.fields?.name?.value || x.name}${x.read.kind === 'scanned' ? ' (a scan)' : x.read.kind === 'unknown' ? ' (layout not known)' : ''}`;
+
 export const PR_IN = {
   prMode: (t) => {
     pr().mode = t.value;
@@ -370,7 +384,7 @@ export const PR_IN = {
     if (!t.files?.[0]) return;
     try {
       const wb = XLSX.read(await buf(t), { cellDates: true });
-      const cols = p.setup.fillerColumns?.contract || {};
+      const cols = p.setup?.fillerColumns?.contract || {};
       let r = null;
       for (const n of wb.SheetNames) { r = readContractFiller(wb.Sheets[n], { columns: cols }); if (r) break; }
       p.filler = r;
@@ -383,24 +397,34 @@ export const PR_IN = {
     }
     redraw();
   },
+  // one or more executed contract PDFs (one per employee): each is read and listed; the last one read is shown
   prPdfFile: async (t) => {
     const p = pr();
-    if (!t.files?.[0]) return;
-    try {
-      const { pdfToLines } = await import('../lib/pdfText.js');
-      // same worker setup as the award letter reader (the single-file build runs the worker on the page)
-      let workerSrc;
-      // every single-file build runs the worker on the page: its CSP allows no worker file or blob
-      if (import.meta.env.MODE.endsWith('-single')) globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
-      else workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
-      const lines = await pdfToLines(await buf(t), { workerSrc });
-      p.pdf = readContractLines(lines);
-      p.files.pdf = t.files[0].name;
-      p.pdfMsg = p.pdf.warnings.join(' ');
-    } catch (e) {
-      p.pdf = null;
-      p.pdfMsg = 'That PDF could not be read. Type the contract values in.';
+    const files = [...(t.files || [])];
+    if (!files.length) return;
+    const bad = [];
+    for (const f of files) {
+      try {
+        const read = await readPdfFile(f);
+        p.pdfs = [...p.pdfs.filter((x) => x.name !== f.name), { name: f.name, read }];
+      } catch (e) {
+        bad.push(f.name);
+      }
     }
+    p.files.pdf = files.map((f) => f.name).join(', ');
+    const last = p.pdfs.findIndex((x) => x.name === files.filter((f) => !bad.includes(f.name)).slice(-1)[0]?.name);
+    p.pdfPick = last >= 0 ? String(last) : p.pdfPick;
+    p.pdf = last >= 0 ? p.pdfs[last].read : p.pdf;
+    p.pdfMsg = [bad.length ? `${bad.length === files.length && files.length === 1 ? 'That PDF' : bad.join(', ')} could not be read. Type the contract values in.` : '', last >= 0 ? p.pdf.warnings.join(' ') : ''].filter(Boolean).join(' ');
+    if (last < 0 && !bad.length) p.pdf = null;
+    redraw();
+  },
+  prPdfPick: (t) => {
+    const p = pr();
+    const x = p.pdfs[+t.value];
+    p.pdfPick = t.value;
+    p.pdf = x ? x.read : null;
+    p.pdfMsg = x ? x.read.warnings.join(' ') : '';
     redraw();
   },
   prSumFile: async (t) => {
@@ -422,7 +446,7 @@ export const PR_IN = {
     if (!t.files?.[0]) return;
     try {
       const wb = XLSX.read(await buf(t), { cellDates: true });
-      const cols = p.setup.fillerColumns?.stipend || {};
+      const cols = p.setup?.fillerColumns?.stipend || {};
       let r = null;
       for (const n of wb.SheetNames) { r = readStipendFiller(wb.Sheets[n], { columns: cols }); if (r) break; }
       p.stipRows = r ? r.stipends : null;

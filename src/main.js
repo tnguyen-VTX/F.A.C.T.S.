@@ -94,9 +94,11 @@ import { JEM_ACT, JEM_IN, viewJEM } from './views/jem.js';
 import { SL_ACT, SL_IN, viewSchoolLevel } from './views/schoolLevel.js';
 import { PAY_ACT, PAY_IN, viewPayroll } from './views/payroll.js';
 import { PR_ACT, PR_IN, viewProrated } from './views/prorated.js';
+import { PRL_ACT, PRL_IN, prlDrop, viewProLoad } from './views/prorateLoad.js';
 
 const NAV = [
   ['import', 'Load reports'],
+  ['prload', 'Load reports'], // the Prorated Salary Calculator page's own first step (not in the full app)
   ['budget', 'Budget by fund'],
   ['tx', 'Transactions'],
   ['je', 'Journal entries'],
@@ -114,8 +116,9 @@ const NAV = [
   ['about', 'About and privacy'],
 ];
 // Screens that work before any report is loaded.
-const LITE = new Set(['import', 'schools', 'prorated', 'payroll', 'about', 'help', 'bars']);
-const navList = () => (barOnly() ? NAV.filter(([k]) => pageScreens().has(k)) : NAV);
+const LITE = new Set(['import', 'prload', 'schools', 'prorated', 'payroll', 'about', 'help', 'bars']);
+// a suite page lists its screens in its own order (the calculator's steps); the full app keeps NAV's order and has no prload
+const navList = () => (barOnly() ? [...pageScreens()].map((k) => NAV.find(([v]) => v === k)).filter(Boolean) : NAV.filter(([k]) => k !== 'prload'));
 const keepBB = keep;
 // Put the computed FTE adj back into the boxes without redrawing the screen (keeps the cursor).
 const syncFte = () => {
@@ -207,6 +210,7 @@ function shellHTML() {
 
 const VIEWS = {
   import: viewImport,
+  prload: viewProLoad,
   budget: viewBudget,
   tx: viewTx,
   je: viewJE,
@@ -277,6 +281,7 @@ const ACT = {
   ...SL_ACT,
   ...PAY_ACT,
   ...PR_ACT,
+  ...PRL_ACT,
   nav: (t) => {
     UI.view = t.dataset.v;
     render();
@@ -624,6 +629,7 @@ const IN = {
   ...SL_IN,
   ...PAY_IN,
   ...PR_IN,
+  ...PRL_IN,
   file: (t) => t.files[0] && handleFile(t.files[0]),
   overOnly: (t) => {
     UI.overOnly = t.checked;
@@ -920,7 +926,7 @@ document.addEventListener('input', (e) => {
   const t = e.target.closest('[data-in]');
   if (t && IN[t.dataset.in]) IN[t.dataset.in](t, e);
 });
-const DROP = '#drop, .drop[data-kind]';
+const DROP = '#drop, .drop[data-kind], .drop[data-card]';
 document.addEventListener('dragover', (e) => {
   const d = e.target.closest && e.target.closest(DROP);
   if (d) {
@@ -937,6 +943,7 @@ document.addEventListener('drop', (e) => {
   if (!d) return;
   e.preventDefault();
   d.classList.remove('hover');
+  if (d.dataset.card) return prlDrop(d.dataset.card, [...e.dataTransfer.files]);
   const f = e.dataTransfer.files[0];
   if (!f) return;
   if (d.dataset.kind) handleReport(d.dataset.kind, f);

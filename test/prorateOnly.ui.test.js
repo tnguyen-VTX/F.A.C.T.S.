@@ -17,10 +17,15 @@ describe('Prorated Salary Calculator-only mode', () => {
     expect($('.portal-hero h1').textContent).toBe('Prorated Salary Calculator');
     expect(document.title).toBe('Prorated Salary Calculator');
   });
-  it('offers its five screens and opens on the calculator without reports', () => {
-    expect([...document.querySelectorAll('.nav button')].map((b) => b.dataset.v)).toEqual(['schools', 'prorated', 'payroll', 'help', 'about']);
-    expect($('#main h1').textContent).toBe('Prorated salary');
+  it('offers its steps in order and opens on Load reports', () => {
+    expect([...document.querySelectorAll('.nav button')].map((b) => b.dataset.v)).toEqual(['prload', 'payroll', 'prorated', 'schools', 'help', 'about']);
+    expect($('#main h1').textContent).toBe('Load reports');
     expect($('#drop')).toBeNull();
+    expect(document.querySelectorAll('.drop[data-card]').length).toBe(9);
+  });
+  it('skips to Payroll setup with nothing loaded', () => {
+    [...document.querySelectorAll('[data-act="nav"][data-v="payroll"]')].find((b) => /by hand/.test(b.textContent)).click();
+    expect($('#main h1').textContent).toBe('Payroll setup');
   });
   it('has its own help page', () => {
     document.querySelector('[data-v="help"]').click();

@@ -15,12 +15,13 @@ const PAGES = {
     homeLabel: 'Open the Journal Entry Maker',
     screens: ['import', 'jem', 'schools', 'help', 'about'],
   },
-  // The Prorated Salary Calculator: needs no Account Summary or Fund Audit, so it opens without reports.
+  // The Prorated Salary Calculator: needs no Account Summary or Fund Audit. It opens on its own Load reports step (prload),
+  // then Payroll setup, the calculator and Schools, in that order in the sidebar.
   prorate: {
     title: 'Prorated Salary Calculator',
-    home: 'prorated',
+    home: 'prload',
     homeLabel: 'Open the Prorated Salary Calculator',
-    screens: ['prorated', 'payroll', 'schools', 'help', 'about'],
+    screens: ['prload', 'payroll', 'prorated', 'schools', 'help', 'about'],
     noReports: true,
   },
 };
