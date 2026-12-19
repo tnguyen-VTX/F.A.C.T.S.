@@ -22,7 +22,9 @@ stipends. Today that has to be typed again, or read from a contract filler or co
   accepted; the calculator's cent rounding puts the leftover on the largest line). Two stipends with the same
   designation but a different amount or dates are two stipends (this happens; the Employee Jobs Report tells them
   apart by Comment, which this report does not have).
-- **Contract type** comes from the job's Job Name (how exactly is the open question below).
+- **Contract type** comes from the pair Job Name + Work Days, like the Master Positions report's Calendar + Contract
+  Days pair: the first time a pair is seen the app suggests a contract type and the user confirms it; the match is
+  saved in that school's Payroll setup and used from then on. Stipends follow the match of the employee's main job.
 - **Work days are read from the report.** The job's Work Days is its contract days (the daily rate's divisor). The
   days worked to the last day are counted on the school's work calendar (Payroll setup). The report's Work Days is
   also checked against the calendar's count for the job's dates.
@@ -34,17 +36,18 @@ stipends. Today that has to be typed again, or read from a contract filler or co
 - Job Status: Approved, Closed, New. Job Type: Salary, Hourly.
 - One Job Name can have more than one day count (Educational Assistant: two counts), and stipends carry the day count
   and dates of the employee's main job.
+- 3 of 22 employees have more than one non-stipend job: a salary job with an hourly one, a closed salary job with a
+  new hourly one, and a current salary job with a closed one from an earlier position.
 - A job can end early (a Teachers job with about half the days, ending in December): its salary is the job's total
   for its dates, not a full-year salary.
 
 ## Open questions
 
-1. How Job Name picks the contract type when one Job Name has several day counts.
-2. Which job is the salary job when an employee has more than one non-stipend job (the report has no Primary column).
-3. Closed and New jobs: shown, left out, or warned about.
-4. Hourly jobs: left out of the final payout, or listed for information.
-5. A job that ends early: its salary treated as a prorated total (the calculator's `salaryProrated`).
-6. Where the report is dropped: its existing Load reports card (Payroll account codes), which then also offers its
+1. Which job is the salary job when an employee has more than one non-stipend job (the report has no Primary column).
+2. Closed and New jobs: shown, left out, or warned about.
+3. Hourly jobs: left out of the final payout, or listed for information.
+4. A job that ends early: its salary treated as a prorated total (the calculator's `salaryProrated`).
+5. Where the report is dropped: its existing Load reports card (Payroll account codes), which then also offers its
    jobs at a final payout; and whether its employee rows are kept only in the open page unless saved.
-7. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
-8. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
+6. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
+7. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
