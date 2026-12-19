@@ -230,3 +230,4 @@ Plan: `plans/final-payout-from-allocation-report.md` (draft). The user's rules s
 - Contract type comes from the pair Job Name + Work Days, confirmed once per school and saved in its Payroll setup (stipends follow the main job); Work Days is the job's contract days, and the days to the last day are counted on the work calendar.
 - The report is run with the Primary column and the filter Job Status starts with Approved; the salary job is the employee's Primary job (one per employee in an Approved-only report). Rows not Approved are left out with a note.
 - Hourly jobs (Job Type Hourly) are left out of a final payout read from the report: not listed and not in the total.
+- Earned to the last day for a job read from the report = Salary / Work Days (the report's Rate, FTE already in it) x work days to the last day; FTE is not applied again.

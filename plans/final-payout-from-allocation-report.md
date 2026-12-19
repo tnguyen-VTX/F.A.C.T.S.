@@ -29,6 +29,13 @@ stipends. Today that has to be typed again, or read from a contract filler or co
   type, dates). A row whose Job Status is not Approved is left out, and the screen says the report should be run with
   the Approved filter; a parameter line without that filter gets the same note.
 - **Hourly jobs are left out** (Job Type Hourly, main job or stipend): not listed, not in the total final payout.
+- **Earned to the last day = Rate x work days worked; FTE is not applied again.** AptaFund's Salary for a job is the
+  pro-rated salary for the job's dates with FTE already in it (Rate x Work Days = Salary), so the daily amount is
+  Salary / Work Days, times the work days from the job's start to the last day on the work calendar, rounded once to
+  the cent. Balance = earned - Paid YTD (Payment Distribution Summary) - dock. A job that started or ends mid-year
+  needs nothing special. The printout says the salary came from the report, shows "Daily rate (Salary / Work Days)",
+  and shows FTE for information only. Before the build is called done, one real past final payout is checked against
+  AptaFund to the penny.
 - **Contract type** comes from the pair Job Name + Work Days, like the Master Positions report's Calendar + Contract
   Days pair: the first time a pair is seen the app suggests a contract type and the user confirms it; the match is
   saved in that school's Payroll setup and used from then on. Stipends follow the match of the employee's main job.
@@ -54,8 +61,7 @@ stipends. Today that has to be typed again, or read from a contract filler or co
 
 ## Open questions
 
-1. A job that ends early: its salary treated as a prorated total (the calculator's `salaryProrated`).
-2. Where the report is dropped: its existing Load reports card (Payroll account codes), which then also offers its
+1. Where the report is dropped: its existing Load reports card (Payroll account codes), which then also offers its
    jobs at a final payout; and whether its employee rows are kept only in the open page unless saved.
-3. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
-4. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
+2. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
+3. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
