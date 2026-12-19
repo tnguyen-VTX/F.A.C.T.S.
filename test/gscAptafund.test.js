@@ -98,4 +98,25 @@ describe.skipIf(![CAL, PAY, REP].every((f) => fs.existsSync(f)))('Gilbert new hi
     expect(f.balanceCents).toBe(f.proratedCents - sal.paidYtdCents);
     f.stipends.forEach((x, i) => expect(x.payCents).toBe(x.earnedCents - stipJobs[i].paidYtdCents));
   });
+
+  it.skipIf(![2, 3, 4].every((n) => fs.existsSync(`fixtures/gsc-payment-distribution-summary${n === 2 ? '-2' : n === 3 ? '-3' : '-4'}.xlsx`)))('sample final payouts (several term dates, three employees): balance = earned - paid, lump sum on a period end, pay date the next pay date', () => {
+    const st = { ...s, rules: { ...(s.rules || {}), payThroughSchedule: true } };
+    const cases = [['-2', (j) => /teachers/i.test(j.job), 'teacher', '2026-07-24', '2027-06-11', true], ['-3', (j) => /director/i.test(j.job), 'director', '2026-07-01', '2027-06-30', false], ['-4', (j) => j.ordinal === 1, 'admin', '2026-07-20', '2027-06-11', false]];
+    const periods = st.paySchedule.periods;
+    for (const [n, pick, type, start, end, prorated] of cases) {
+      const jobs = readPaymentSummaryWorkbook(fs.readFileSync(`fixtures/gsc-payment-distribution-summary${n}.xlsx`)).jobs;
+      const sal = jobs.find(pick);
+      const stipJobs = jobs.filter((j) => j !== sal && /stipend/i.test(j.job));
+      for (const last of ['2027-01-15', '2027-02-26', '2027-05-14']) {
+        const stips = stipJobs.map((j) => ({ description: `${j.job} ${j.ordinal}`, kind: 'continuous', amount: j.salaryCents / 100, isTotal: true, start, end, code: 'x', paid: j.paidYtdCents / 100 }));
+        const r = calculate(st, { mode: 'finalPayout', contract: { name: 'Made Up', contractTypeId: type, salary: sal.salaryCents / 100, salaryProrated: prorated, fte: 1, start, end, lines: [{ code: '11000-1000-51100-2000-001707-1111-00000', percent: 100 }] }, lastDay: last, stipends: stips, paid: { cents: sal.paidYtdCents, paidThrough: sal.paidThrough, periods: sal.periods, source: 'report' } });
+        expect(r.stops).toEqual([]);
+        expect(r.balanceCents).toBe(r.proratedCents - sal.paidYtdCents);
+        const per = periods.find((p) => p.calendars.includes(st.contractTypes.find((c) => c.id === type).payCalendar) && p.from <= last && p.thru >= last);
+        expect(r.aptafund.newJob.lumpSumDate).toBe(per.thru);
+        expect(r.aptafund.payDate).toBe(per.payDate);
+        expect(r.checks.filter((c) => c.id === 'report-days')).toEqual([]);
+      }
+    }
+  });
 });

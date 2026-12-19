@@ -103,5 +103,6 @@ Environment note: `cdn.sheetjs.com` is blocked in the cloud session, so `npm ins
 - [x] Gilbert Director (full year, MOU salary, two stipends) matches its report (12/19/2026).
 - [x] Gilbert Admin (memorandum of employment, four stipends) matches its report; sample final payout run (12/19/2026).
 - [x] Gilbert Admin end date: 6/11, the calendar's last day (confirmed 12/19/2026).
-- [ ] Gilbert: a real final payout (an employee who actually left mid-year).
+- [x] Gilbert sample final payouts on the Teacher, Director and Admin reports (four term dates each; 12/19/2026; no one has left mid-year).
+- [ ] Compare the first real Gilbert (or any school's) final payout with what AptaFund shows once one happens.
 - [ ] Balloon paid before the last summer rows (employee ending before June): confirm with a real RGS case.

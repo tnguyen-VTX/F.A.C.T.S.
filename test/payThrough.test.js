@@ -41,5 +41,8 @@ describe('a continuous stipend at a final payout', () => {
     const r = stipendResult({ ...base, paid: 60 }, ctx);
     expect([r.earnedCents, r.paidCents, r.payCents]).toEqual([15000, 6000, 9000]);
     expect(stipendResult({ ...base, paid: 200 }, ctx).checks.map((c) => c.id)).toContain('stipend-paid-over');
+    // a few cents over (rounding between pay periods) is not an overpayment
+    const rounded = stipendResult({ ...base, paid: 150.03 }, ctx);
+    expect([rounded.payCents, rounded.checks.length]).toEqual([0, 0]);
   });
 });

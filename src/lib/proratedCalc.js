@@ -79,7 +79,8 @@ export function stipendResult(s, ctx) {
     const paid = s.paid === '' || s.paid == null || !isFinite(Number(s.paid)) ? null : toCents(Number(s.paid));
     if (paid != null) {
       out.earnedCents = cents; out.paidCents = paid; out.payCents = cents - paid;
-      if (out.payCents < 0) out.checks.push(chk('stop', 'stipend-paid-over', `${out.description}: ${money(paid)} is already paid, more than the ${money(cents)} earned to ${lastDay}.`));
+      if (out.payCents < 0 && out.payCents >= -5) { out.notes.push(`Earned ${money(cents)}; already paid ${money(paid)} (${money(-out.payCents)} over, rounding); nothing more to pay.`); out.payCents = 0; } // a few cents of rounding between pay periods is not an overpayment
+      else if (out.payCents < 0) out.checks.push(chk('stop', 'stipend-paid-over', `${out.description}: ${money(paid)} is already paid, more than the ${money(cents)} earned to ${lastDay}.`));
       else out.notes.push(`Earned ${money(cents)} (${share}); already paid ${money(paid)}; balance ${money(out.payCents)} as one lump sum in the pay period holding ${lastDay}.`);
     } else out.notes.push(`Paid ${money(cents)} (${share}) as one lump sum in the pay period holding ${lastDay}. If this stipend has already been paying, type what was paid so far.`);
   } else if (plan.periods > 0) {
