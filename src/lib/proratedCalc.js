@@ -78,11 +78,11 @@ export function stipendResult(s, ctx) {
     // a stipend that has been paying since its start: only what is earned and not yet paid goes out (paid so far typed on the stipend or read from the report)
     const paid = s.paid === '' || s.paid == null || !isFinite(Number(s.paid)) ? null : toCents(Number(s.paid));
     if (paid != null) {
-      out.earnedCents = cents; out.paidCents = paid; out.payCents = cents - paid;
+      out.earnedCents = cents; out.paidCents = paid; out.paidSource = s.paidSource || 'typed'; out.payCents = cents - paid;
       if (out.payCents < 0 && out.payCents >= -5) { out.notes.push(`Earned ${money(cents)}; already paid ${money(paid)} (${money(-out.payCents)} over, rounding); nothing more to pay.`); out.payCents = 0; } // a few cents of rounding between pay periods is not an overpayment
       else if (out.payCents < 0) out.checks.push(chk('stop', 'stipend-paid-over', `${out.description}: ${money(paid)} is already paid, more than the ${money(cents)} earned to ${lastDay}.`));
       else out.notes.push(`Earned ${money(cents)} (${share}); already paid ${money(paid)}; balance ${money(out.payCents)} as one lump sum in the pay period holding ${lastDay}.`);
-    } else out.notes.push(`Paid ${money(cents)} (${share}) as one lump sum in the pay period holding ${lastDay}. If this stipend has already been paying, type what was paid so far.`);
+    } else out.notes.push(`Paid ${money(cents)} (${share}) as one lump sum in the pay period holding ${lastDay}. If this stipend has already been paying, type what was paid (its Paid YTD) or load the Payment Distribution Summary.`);
   } else if (plan.periods > 0) {
     const inst = installments(cents, plan.periods, plan.balloonPeriods);
     out.plan = plan; out.installments = inst;
@@ -207,6 +207,12 @@ export function calculate(setup, input) {
   const ctx = { setup, cal, payCalendar: type.payCalendar, contractDays, hoursPerDay, contractStart: start, contractEnd: c.end, yearEnd: type.lastDay, lastDay: mode === 'finalPayout' ? input.lastDay : null };
   res.stipends = (input.stipends || []).map((s) => stipendResult(s, ctx));
   for (const s of res.stipends) checks.push(...s.checks);
+  const seen = new Set();
+  for (const s of input.stipends || []) {
+    const k = [s.description, s.kind, s.amount, s.start, s.end, s.code].join('|');
+    if (seen.has(k)) checks.push(chk('warn', 'stipend-twice', `${s.description || 'A stipend'} is listed twice with the same amount, dates and account code. Remove one if it is the same stipend.`));
+    seen.add(k);
+  }
   return finish(res);
 }
 // AptaFund's three payment schedules. A pay calendar has a balloon only when 2 or more of its periods share the balloon pay date (RGS Director has none).

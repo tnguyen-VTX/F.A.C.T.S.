@@ -49,6 +49,9 @@ export function printModel(r, ctx) {
     payout: [],
     aptafund: [],
     distribution: [],
+    // at a final payout each stipend is one line: what it earned to the last day, less what it already paid, is what goes out
+    stipendPayout: final ? (r.stipends || []).map((s) => ({ description: s.description, hourly: s.kind === 'hourly', earned: s.kind === 'hourly' ? '' : money(s.earnedCents ?? s.payCents), paid: s.paidCents != null ? money(s.paidCents) : '0.00', payout: s.kind === 'hourly' ? '' : money(s.payCents) })) : [],
+    stipendPayoutTotal: final ? money((r.stipends || []).reduce((t, s) => t + (s.kind === 'hourly' ? 0 : s.payCents || 0), 0)) : '',
     stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: s.notes.join(' ').replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (d) => usDate(d)) + ` AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}.`, pay: s.payCents != null ? money(s.payCents) : '' })),
     warnings: r.warnings.map((w) => w.text),
     sources: [],
@@ -102,7 +105,11 @@ export function printHTML(m) {
         .map((rows) => `<table class="pp-t"><thead><tr><th>Period</th><th>Thru</th><th>Pay date</th><th class="num">Amount</th></tr></thead><tbody>${rows.map((d) => `<tr><td>${esc(d.period)}</td><td>${esc(d.thru)}</td><td>${esc(d.payDate)}</td><td class="num">${esc(d.amount)}</td></tr>`).join('')}</tbody></table>`)
         .join('')}</div>`
     : '';
-  const stip = m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';
+  const stip = m.stipendPayout.length
+    ? `<h3>Stipends and additional pay</h3><table class="pp-t"><thead><tr><th>Stipend</th><th class="num">Earned to the last day</th><th class="num">Paid YTD</th><th class="num">Final payout</th></tr></thead><tbody>${m.stipendPayout
+        .map((s) => (s.hourly ? `<tr><td>${esc(s.description)}</td><td colspan="3">Hourly: paid as hours come in</td></tr>` : `<tr><td>${esc(s.description)}</td><td class="num">${esc(s.earned)}</td><td class="num">− ${esc(s.paid)}</td><td class="num">${esc(s.payout)}</td></tr>`))
+        .join('')}${m.stipendPayout.filter((s) => !s.hourly).length > 1 ? `<tr><td colspan="3"><b>Total stipend payout</b></td><td class="num"><b>${esc(m.stipendPayoutTotal)}</b></td></tr>` : ''}</tbody></table>`
+    : m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';
   const warn = m.warnings.length ? `<h3>Warnings</h3><ul class="pp-list">${m.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
   return `<div class="pp"><header class="pp-h"><div><div class="pp-school">${esc(m.school)} · ${esc(m.fiscalYear)}</div><h2>${esc(m.title)}</h2></div><div class="pp-who"><b>${esc(m.employee)}</b><br>${esc(m.position)}${m.position ? ' · ' : ''}${esc(m.contractType)} · pay calendar ${esc(m.payCalendar)}<br><span class="pp-small">Prepared ${esc(usDate(m.preparedOn))}</span></div></header>
   <div class="pp-cols"><div><h3>Full-time (annualized)</h3>${table(m.fullTime)}</div><div><h3>Balance</h3>${table(m.balance, 'pp-bal')}</div></div>

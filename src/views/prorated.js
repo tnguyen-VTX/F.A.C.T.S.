@@ -10,7 +10,7 @@ import { FIELD_LABEL, contractIsUsable, fromFiller, fromPdf, handFields, newCont
 import { calculate } from '../lib/proratedCalc.js';
 import { readContractFiller, readStipendFiller } from '../lib/contractFiller.js';
 import { readContractLines, sameName } from '../lib/contractPdf.js';
-import { READ_OPTS as SUM_OPTS, readPaymentSummaryWorkbook } from '../lib/paymentSummary.js';
+import { READ_OPTS as SUM_OPTS, matchStipendJobs, readPaymentSummaryWorkbook } from '../lib/paymentSummary.js';
 import { fromCents } from '../lib/prorate.js';
 import { abbrevOf } from '../lib/profile.js';
 import { printFileName, printHTML, printModel } from '../lib/proratedPrint.js';
@@ -51,13 +51,18 @@ function selectedJob(p) {
   return ch.find((j) => String(j.ordinal) === String(p.sumPick)) || null;
 }
 
+// The employee's stipend jobs in the Payment Distribution Summary (final payout only), and which one goes with each stipend.
+const reportStipJobs = (p) => (p.summary && p.mode === 'finalPayout' ? p.summary.jobs.filter((j) => sameName(j.employee, p.contract.name) && /stipend/i.test(`${j.job} ${j.type}`)) : []);
+const stipJobsFor = (p, list) => matchStipendJobs(list.map((s) => ({ ...s, amount: s.amount === '' ? null : Number(s.amount) })), reportStipJobs(p));
+
 function compute(p) {
   if (!p.setup) return null;
   const stip = p.stipends.filter((s) => s.kind);
+  const jobs = stipJobsFor(p, stip);
   return calculate(p.setup, {
     mode: p.mode, contract: p.contract, hoursPerDay: p.hours === '' ? null : Number(p.hours), dockHours: Number(p.dock) || 0, dockDollars: Number(p.dockUsd) || 0, lastDay: p.lastDay,
     paid: paidOf(p), paidBlocked: p.mode === 'finalPayout' && jobChoices(p).length > 1 && !selectedJob(p) ? 'Choose the job in the Payment Distribution Summary: this employee has more than one.' : '', extraSegments: p.extra.filter((s) => s.salary && s.start && s.end).map((s) => ({ salary: Number(s.salary), fte: Number(s.fte) || 1, start: s.start, end: s.end })),
-    daysOverride: p.days === '' ? null : Number(p.days), stipends: stip.map((s) => ({ ...s, amount: s.amount === '' ? null : Number(s.amount), rate: s.rate === '' ? null : Number(s.rate) })),
+    daysOverride: p.days === '' ? null : Number(p.days), stipends: stip.map((s, i) => ({ ...s, amount: s.amount === '' ? null : Number(s.amount), rate: s.rate === '' ? null : Number(s.rate), ...(p.mode === 'finalPayout' && (s.paid === '' || s.paid == null) && jobs[i] ? { paid: jobs[i].paidYtdCents / 100, paidSource: `Payment Distribution Summary, job ${jobs[i].ordinal}` } : {}) })),
   });
 }
 
@@ -163,8 +168,14 @@ function payHTML(p) {
   return `<h3>Paid YTD, last day and dock</h3>${sum}<div class="grid2">${fld('Last day worked', `<input type="date" data-in="prLast" value="${esc(p.lastDay)}">`)}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`)}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'Added to any dock hours.')}${!job ? fld('Paid YTD (typed, if no report)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Marked "typed" on the result.') : ''}</div>`;
 }
 
+// What the Paid YTD box of a final-payout stipend says: the matched report job, or how to fill it
+const paidHolder = (j) => (j ? money(j.paidYtdCents).replace(/,/g, '') : '0.00');
+const paidNote = (p, j) =>
+  `${j ? `Paid YTD comes from the Payment Distribution Summary: ${j.job} job ${j.ordinal} (plan ${money(j.salaryCents)}), paid ${money(j.paidYtdCents)} through ${j.paidThrough || 'no pay yet'}. Leave the box blank to use it; type a number only to change it.` : `What this stipend has already paid this year. ${p.summary ? 'No stipend job in the Payment Distribution Summary has this amount as its plan; type' : 'Load the Payment Distribution Summary to fill it, or type'} the paid YTD. Blank means nothing has been paid.`} The final payout is what was earned to the last day minus this.`;
+
 function stipHTML(p) {
   const inp = (i, k, v, extra = '') => `data-in="prStip" data-i="${i}" data-k="${k}" value="${esc(v ?? '')}"${extra}`;
+  const jobs = stipJobsFor(p, p.stipends);
   const rows = p.stipends
     .map((s, i) => `<div class="stipend-card"><div class="filters">
     <label>Description<input type="text" ${inp(i, 'description', s.description)} size="26"></label>
@@ -176,13 +187,15 @@ function stipHTML(p) {
     <label>Pay date<input type="date" ${inp(i, 'firstInstall', s.firstInstall)}></label>
     <label>Account code<input type="text" list="prCodes" ${inp(i, 'code', s.code)} size="34"></label></div>
     <div class="filters">
-    <label>Paid so far (final payout)<input type="number" step="0.01" min="0" style="width:8em" ${inp(i, 'paid', s.paid, ' placeholder="0.00"')}></label>
+    ${p.mode === 'finalPayout' && s.kind === 'continuous' ? `<label>Paid YTD on this stipend<input type="number" step="0.01" min="0" style="width:8em" id="prStipPaid-${i}" ${inp(i, 'paid', s.paid, ` placeholder="${paidHolder(jobs[i])}"`)}></label>` : ''}
     <label>Job FTE<input type="number" step="0.01" min="0" style="width:6em" ${inp(i, 'fte', s.fte, ` placeholder="${esc(p.setup?.rules?.stipendFte ?? 0)}"`)}></label>
     <label>Job hours/day<input type="number" step="0.01" min="0" style="width:6em" ${inp(i, 'jobHours', s.jobHours, ` placeholder="${esc(p.setup?.rules?.stipendHoursPerDay ?? 0.1)}"`)}></label>
-    <button class="btn" data-act="prStipDel" data-i="${i}">Remove</button></div></div>`)
+    <button class="btn" data-act="prStipDel" data-i="${i}">Remove</button></div>
+    ${p.mode === 'finalPayout' && s.kind === 'continuous' ? `<p class="muted small" id="prStipNote-${i}">${esc(paidNote(p, jobs[i]))}</p>` : ''}</div>`)
     .join('');
-  const stipJobs = p.summary && p.mode === 'finalPayout' ? p.summary.jobs.filter((j) => sameName(j.employee, p.contract.name) && /stipend/i.test(`${j.job} ${j.type}`)) : [];
-  const jobHint = stipJobs.length ? `<p class="muted">Payment Distribution Summary stipend jobs for this employee (type what was paid on the matching stipend): ${stipJobs.map((j) => `${esc(j.job)} (job ${esc(j.ordinal)}, plan ${money(j.salaryCents)}) paid ${money(j.paidYtdCents)} through ${esc(j.paidThrough || 'no pay yet')}`).join('; ')}.</p>` : '';
+  const stipJobs = reportStipJobs(p);
+  const left = stipJobs.filter((j) => !jobs.includes(j));
+  const jobHint = stipJobs.length ? `<p class="muted">The Payment Distribution Summary has ${stipJobs.length} stipend job(s) for this employee; each stipend below takes the job whose plan is its amount.${left.length ? ` Not matched to a stipend: ${left.map((j) => `job ${esc(j.ordinal)} (plan ${money(j.salaryCents)}, paid ${money(j.paidYtdCents)})`).join('; ')}.` : ''}</p>` : '';
   const matched = (p.stipRows || []).filter((s) => sameName(s.name, p.contract.name));
   return `<h3>Stipends and additional pay</h3><p class="muted">One-time: a lump sum, paid in full in the pay period of its pay date. Continuous: like an annual contract; type the full-year amount and it is prorated by work days (start and end default to the contract's) and paid over the pay periods. Hourly: like an hourly contract; type the rate for an estimate, paid as hours come in.</p>
   ${jobHint}
@@ -235,6 +248,15 @@ const live = () => {
   if (el) keepOpen(el, resultHTML(pr()));
   const pp = $('#prprint');
   if (pp) pp.innerHTML = printSection(pr());
+  // a stipend's amount picks its report job: keep each Paid YTD box and its note in step without redrawing the boxes
+  const p = pr();
+  const jobs = stipJobsFor(p, p.stipends);
+  p.stipends.forEach((s, i) => {
+    const box = $(`#prStipPaid-${i}`);
+    if (box) box.placeholder = paidHolder(jobs[i]);
+    const note = $(`#prStipNote-${i}`);
+    if (note) note.textContent = paidNote(p, jobs[i]);
+  });
 };
 const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());
 
@@ -279,8 +301,10 @@ export const PR_ACT = {
   prPdfStips: () => {
     const p = pr();
     const st = p.pdf?.stipends || [];
-    for (const x of st) p.stipends.push({ description: x.description, kind: 'continuous', amount: x.amount ?? '', rate: '', start: x.start || '', end: x.end || '', firstInstall: x.firstInstall || '', code: x.code || '', paid: '', fte: '', jobHours: '' });
-    p.pdfMsg = `${st.length} stipend(s) added from the PDF. Check each one below.`;
+    const same = (a, x) => a.description === x.description && Number(a.amount) === Number(x.amount ?? '') && (a.start || '') === (x.start || '') && (a.code || '') === (x.code || '');
+    const fresh = st.filter((x) => !p.stipends.some((a) => same(a, x)));
+    for (const x of fresh) p.stipends.push({ description: x.description, kind: 'continuous', amount: x.amount ?? '', rate: '', start: x.start || '', end: x.end || '', firstInstall: x.firstInstall || '', code: x.code || '', paid: '', fte: '', jobHours: '' });
+    p.pdfMsg = `${fresh.length} stipend(s) added from the PDF${st.length > fresh.length ? `; ${st.length - fresh.length} already listed, not added again` : ''}. Check each one below.`;
     redraw();
   },
   prStipAdd: () => {
