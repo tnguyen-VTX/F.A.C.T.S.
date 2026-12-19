@@ -193,6 +193,10 @@ export function datesChecks(cal, { start, end, firstDay, lastDay }) {
   if (start > end) out.push(chk('stop', 'dates-order', 'Start date is after the end date'));
   if (firstDay && start < firstDay) out.push(chk('stop', 'start-early', `Start ${start} is before the contract type's first day ${firstDay}`));
   if (lastDay && end > lastDay) out.push(chk('stop', 'end-late', `End ${end} is after the contract type's last day ${lastDay}`));
+  if (lastDay && end < lastDay) {
+    const left = (cal?.days || []).filter((d) => d.date > end && d.date <= lastDay && WORK_KINDS.includes(d.kind)).length;
+    if (left > 0) out.push(chk('warn', 'end-short', `End ${end} is ${left} work day${left === 1 ? '' : 's'} before the contract type's last day ${lastDay}. If this is not a short or fixed-term contract, check the end date: AptaFund jobs for a full contract usually run to the last day, and an earlier end can give fewer installments.`));
+  }
   if (!isWorkDay(cal, start)) {
     const n = nextWorkDay(cal, start);
     out.push(chk('warn', 'start-not-work-day', `Start ${start} is not a work day; counting from ${n || 'no later work day'}`));

@@ -46,3 +46,16 @@ describe('a continuous stipend at a final payout', () => {
     expect([rounded.payCents, rounded.checks.length]).toEqual([0, 0]);
   });
 });
+
+import { datesChecks } from '../src/lib/prorate.js';
+describe('end date before the contract type\'s last day', () => {
+  const cal = { days: ['2027-06-07', '2027-06-08', '2027-06-09', '2027-06-10', '2027-06-11'].map((date) => ({ date, kind: 'instructional' })) };
+  const ids = (end) => datesChecks(cal, { start: '2027-06-07', end, lastDay: '2027-06-11' }).map((c) => c.id);
+  it('warns when work days are left after the end, and not at the last day', () => {
+    expect(ids('2027-06-09')).toContain('end-short');
+    expect(ids('2027-06-11')).not.toContain('end-short');
+  });
+  it('says how many work days earlier', () => {
+    expect(datesChecks(cal, { start: '2027-06-07', end: '2027-06-10', lastDay: '2027-06-11' }).find((c) => c.id === 'end-short').text).toMatch(/1 work day before/);
+  });
+});
