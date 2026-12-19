@@ -93,7 +93,7 @@ function calendarsHTML(p) {
           const bad = c.declaredDays != null && total !== Number(c.declaredDays);
           return `<tr><td><input type="text" data-in="payCt" data-id="${esc(c.id)}" data-k="name" value="${esc(c.name)}" size="18"></td>
           <td><input type="number" min="1" data-in="payCt" data-id="${esc(c.id)}" data-k="declaredDays" value="${c.declaredDays ?? ''}" style="width:5em"></td>
-          <td class="num${bad ? ' bad' : ''}">${total}${bad ? ' ≠' : ''}</td>
+          <td class="num${bad ? ' bad' : ''}" data-days="${esc(c.id)}">${total}${bad ? ' ≠' : ''}</td>
           <td>${s.calendars[c.id]?.days.some((d) => d.kind === 'admin' || d.adminOnly) ? `<input type="checkbox" data-in="payCt" data-id="${esc(c.id)}" data-k="adminDays"${c.adminDays !== false ? ' checked' : ''} title="Administrative contract days are work days for this contract type">` : '<span class="muted">none</span>'}</td>
           <td><input type="date" data-in="payCt" data-id="${esc(c.id)}" data-k="firstDay" value="${esc(c.firstDay)}"></td>
           <td><input type="date" data-in="payCt" data-id="${esc(c.id)}" data-k="lastDay" value="${esc(c.lastDay)}"></td>
@@ -601,16 +601,30 @@ export const PAY_IN = {
     persist();
     const c = $('#paychecks');
     if (c) c.innerHTML = checksHTML(p);
-    if (k === 'declaredDays' || k === 'payCalendar' || k === 'adminDays') viewPayroll();
+    if (k === 'payCalendar' || k === 'adminDays') return viewPayroll();
+    // typed boxes: update what depends on them in place, so the box keeps its focus while the number is typed
+    if (k === 'declaredDays') {
+      const ct = p.setup.contractTypes.find((x) => x.id === t.dataset.id);
+      const total = calendarTotal(p.setup.calendars[t.dataset.id]);
+      const bad = ct?.declaredDays != null && total !== Number(ct.declaredDays);
+      const cell = [...document.querySelectorAll('td[data-days]')].find((x) => x.dataset.days === t.dataset.id);
+      if (cell) { cell.className = `num${bad ? ' bad' : ''}`; cell.textContent = `${total}${bad ? ' ≠' : ''}`; }
+      const pc = $('#payposcals');
+      if (pc) pc.innerHTML = reportCalsHTML(p, PF.profiles[PF.active]?.positions || []);
+    }
   },
   payMark: (t) => {
-    pay().mark[t.dataset.k] = t.value;
-    if (t.dataset.k !== 'note') viewPayroll();
+    const mk = pay().mark;
+    mk[t.dataset.k] = t.value;
+    if (t.dataset.k === 'type' || t.dataset.k === 'kind') return viewPayroll();
+    // a date being typed: only the button changes, so the box keeps its focus
+    const b = document.querySelector('[data-act="payMarkGo"]');
+    if (b) { b.disabled = !(mk.type && mk.date); b.textContent = `Mark ${mk.to ? 'these days' : 'the day'}`; }
   },
   payMan: (t) => {
     const p = pay();
     p.man = { ...(p.man || {}), [t.dataset.k]: t.value };
-    if (t.dataset.k === 'holDate') viewPayroll(); // enables the Add button
+    if (t.dataset.k === 'holDate') { const b = document.querySelector('[data-act="payHolAdd"]'); if (b) b.disabled = !t.value; } // enables the Add button; no redraw, so the date keeps its focus
   },
   payNewOpt: (t) => {
     const p = pay();

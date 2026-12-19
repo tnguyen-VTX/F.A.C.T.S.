@@ -95,8 +95,24 @@ describe('payroll setup by hand (no calendar file)', () => {
     click($('button[data-act="payMarkGo"]'));
     expect($('#main').textContent).toMatch(/10 day\(s\) in Teachers are now "closed" \(Winter Break\)/);
     expect($('tr td.num').textContent).toMatch(/251/);
-    input($('input[data-in="payCt"][data-k="declaredDays"]'), '260');
+    // typed one digit at a time, as a person types: the same box stays on the page (no redraw), so it keeps its focus
+    const box = $('input[data-in="payCt"][data-k="declaredDays"]');
+    box.focus();
+    for (const v of ['2', '25', '251']) {
+      input(box, v);
+      expect($('input[data-in="payCt"][data-k="declaredDays"]')).toBe(box);
+      expect(document.activeElement).toBe(box);
+    }
+    expect($('tr td.num').textContent).toBe('251');
+    input(box, '260');
+    expect($('tr td.num').textContent).toBe('251 ≠');
+    expect($('tr td.num').classList.contains('bad')).toBe(true);
     expect($('#paychecks').textContent).toMatch(/calendar has 251 work days but the type says 260/);
+    // the date boxes of "mark days" and "add a holiday" do not redraw either; their buttons follow
+    const from = $('input[data-in="payMark"][data-k="date"]');
+    input(from, '2027-03-15');
+    expect($('input[data-in="payMark"][data-k="date"]')).toBe(from);
+    expect($('button[data-act="payMarkGo"]').disabled).toBe(false);
   });
   it('refuses a repeated name and a non-calendar template file', async () => {
     input($('input[data-in="payNewType"]'), 'teachers');
