@@ -148,7 +148,7 @@ function uploadsHTML(p) {
     ${p.fillerMsg ? `<p class="muted">${esc(p.fillerMsg)}</p>` : ''}
     ${fl ? `<div class="filters"><label>Employee in the filler<select data-in="prFillerPick"><option value="">Choose…</option>${fl.employees.map((e, i) => `<option value="${i}"${String(i) === p.fillerPick ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label><button class="btn" data-act="prUseFiller"${p.fillerPick === '' ? ' disabled' : ''}>Use this row</button></div>${fl.warnings.length ? `<p class="muted">${esc(fl.warnings.slice(0, 3).join(' '))}</p>` : ''}` : ''}
     ${p.pdfMsg ? `<p class="${/no text|scan|not a layout/i.test(p.pdfMsg) ? 'warn' : 'muted'}">${esc(p.pdfMsg)}</p>` : ''}
-    ${p.pdf && p.pdf.kind !== 'scanned' && p.pdf.kind !== 'unknown' ? `<table class="t"><thead><tr><th>Value</th><th>Read as</th><th>From this line of the PDF</th></tr></thead><tbody>${Object.entries(p.pdf.fields).filter(([, f]) => !Array.isArray(f.value)).map(([k, f]) => `<tr><td>${esc(k)}</td><td>${esc(String(f.value))}</td><td class="muted">${esc(f.source)}</td></tr>`).join('')}</tbody></table><div class="toolbar"><button class="btn" data-act="prUsePdf">Use these values</button> <span class="muted">${p.pdf.signed ? '' : 'Not signed yet. '}The PDF states the prorated salary, not the full-year one; type the full-year salary.</span></div>` : ''}`;
+    ${p.pdf && p.pdf.kind !== 'scanned' && p.pdf.kind !== 'unknown' ? `<table class="t"><thead><tr><th>Value</th><th>Read as</th><th>From this line of the PDF</th></tr></thead><tbody>${Object.entries(p.pdf.fields).filter(([, f]) => !Array.isArray(f.value)).map(([k, f]) => `<tr><td>${esc(k)}</td><td>${esc(String(f.value))}</td><td class="muted">${esc(f.source)}</td></tr>`).join('')}${(p.pdf.fields.lines?.value || []).map((l) => `<tr><td>account code</td><td>${esc(l.code)}${l.percent != null ? ` (${esc(String(l.percent))}%)` : ''}</td><td class="muted">${esc(p.pdf.fields.lines.source)}</td></tr>`).join('')}</tbody></table><div class="toolbar"><button class="btn" data-act="prUsePdf">Use these values</button> <span class="muted">${p.pdf.signed && (!p.pdf.signed.employee || !p.pdf.signed.director) ? 'Not fully signed. ' : ''}${p.pdf.kind === 'agreement' ? `The contract states ${p.pdf.fields.salary ? esc(String(p.pdf.fields.salary.value)) : 'its salary'} for ${p.pdf.fields.workDays ? esc(String(p.pdf.fields.workDays.value)) + ' working days' : 'its working days'}. If those are the whole contract year, that is the full-year salary; type it, with the FTE (this contract does not state one).` : 'The PDF states the prorated salary, not the full-year one; type the full-year salary.'}</span></div>${pdfStipsHTML(p)}` : ''}`;
   return filler;
 }
 
@@ -188,6 +188,15 @@ function stipHTML(p) {
   ${rows}
   <div class="toolbar"><button class="btn" data-act="prStipAdd">Add a stipend</button> <label class="btn">Stipend filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prStipFile" hidden></label> ${p.stipMsg ? `<span class="muted">${esc(p.stipMsg)}</span>` : ''}</div>
   ${matched.length ? `<ul class="plain">${matched.map((s) => `<li>${esc(s.description)} (${esc(s.kind || s.schedule)}, ${dollars(s.amount)}) <button class="btn" data-act="prStipFrom" data-i="${p.stipRows.indexOf(s)}">Add</button></li>`).join('')}</ul>` : ''}`;
+}
+
+// Stipend agreements read from the same PDF as the contract: shown with their source lines, added as stipend cards on request.
+function pdfStipsHTML(p) {
+  const st = p.pdf?.stipends || [];
+  if (!st.length) return '';
+  return `<h3>Stipends in this PDF (${st.length})</h3><div class="scroll"><table class="t"><thead><tr><th>Stipend</th><th class="num">Amount</th><th>From</th><th>Through</th><th class="num">Installments</th><th>First installment</th><th>Account code</th></tr></thead><tbody>${st
+    .map((x) => `<tr title="${esc(x.source)}"><td>${esc(x.description)}</td><td class="num">${x.amount == null ? '' : esc(x.amount.toFixed(2))}</td><td>${esc(x.start)}</td><td>${esc(x.end)}</td><td class="num">${x.installments ?? ''}</td><td>${esc(x.firstInstall)}</td><td>${esc(x.code)}</td></tr>`)
+    .join('')}</tbody></table></div><div class="toolbar"><button class="btn" data-act="prPdfStips">Add these ${st.length} stipends</button> <span class="muted">Each is added as a continuous stipend for its dates. Check the type of each one and tick "The amount is the total for these dates" where the agreement states a total for a part of the year.</span></div>`;
 }
 
 export function viewProrated() {
@@ -262,6 +271,13 @@ export const PR_ACT = {
     if (pc.statedSalary) c = { ...c, statedSalary: pc.statedSalary };
     p.contract = c;
     p.pdfMsg = 'Values filled from the PDF. Choose the contract type and type the full-year salary.';
+    redraw();
+  },
+  prPdfStips: () => {
+    const p = pr();
+    const st = p.pdf?.stipends || [];
+    for (const x of st) p.stipends.push({ description: x.description, kind: 'continuous', amount: x.amount ?? '', rate: '', start: x.start || '', end: x.end || '', firstInstall: x.firstInstall || '', code: x.code || '', paid: '', fte: '', jobHours: '' });
+    p.pdfMsg = `${st.length} stipend(s) added from the PDF. Check each one below.`;
     redraw();
   },
   prStipAdd: () => {
@@ -374,7 +390,8 @@ export const PR_IN = {
       const { pdfToLines } = await import('../lib/pdfText.js');
       // same worker setup as the award letter reader (the single-file build runs the worker on the page)
       let workerSrc;
-      if (import.meta.env.MODE === 'bar-single') globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
+      // every single-file build runs the worker on the page: its CSP allows no worker file or blob
+      if (import.meta.env.MODE.endsWith('-single')) globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
       else workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
       const lines = await pdfToLines(await buf(t), { workerSrc });
       p.pdf = readContractLines(lines);

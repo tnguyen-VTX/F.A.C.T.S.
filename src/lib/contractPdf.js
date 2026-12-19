@@ -1,6 +1,7 @@
 // Reads an executed contract PDF's text lines (from pdfText.js) into values, each with the line it came from, so the
-// screen can show every value beside its source. Two layouts are known: the "Certified Employee Contract" and the
-// "Additional Services Authorization Form" (stipends). A PDF with no text is a scan: nothing is guessed, the user types it.
+// screen can show every value beside its source. Three layouts are known: the "Certified Employee Contract" and the
+// "Additional Services Authorization Form" (stipends), and a contract that says "This contract begins ... and ends ..." followed by
+// any number of stipend agreements in the same PDF ("agrees to work as ... The period of this agreement shall be from ... through ..."). A PDF with no text is a scan: nothing is guessed, the user types it.
 // Pure: no DOM, no PDF library here.
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -45,7 +46,8 @@ export function readContractLines(lines) {
 
   if (/Additional Services Authorization/i.test(text)) return readServices(lines, warnings, found, find);
   if (/Employee Contract/i.test(text) && /installments?/i.test(text)) return readCertified(lines, warnings, found, find);
-  return { kind: 'unknown', fields: {}, warnings: ['This PDF has text but is not a layout I know (Certified Employee Contract or Additional Services Authorization Form). Type the values in.'] };
+  if (/This contract begins/i.test(text) && /installments?/i.test(text)) return readAgreement(lines, warnings, found);
+  return { kind: 'unknown', fields: {}, warnings: ['This PDF has text but is not a layout I know (Certified Employee Contract, Additional Services Authorization Form, or a contract that begins "This contract begins"). Type the values in.'] };
 }
 
 // An e-signed PDF (Adobe Sign and the like) ends with an audit trail: "Document e-signed by NAME (email)" and a Signature Date.
@@ -144,4 +146,69 @@ function readCertified(lines, warnings, found, find) {
   const signed = { director: sigs.some((s) => /Director/.test(s.role)), employee: sigs.some((s) => /Instructor|Teacher|Employee|Administrator/.test(s.role)) };
   if (!signed.director || !signed.employee) warnings.push(`Not fully signed (${!signed.employee ? 'employee' : ''}${!signed.employee && !signed.director ? ' and ' : ''}${!signed.director ? 'director' : ''} not signed). The figures are still readable.`);
   return { kind: 'certified', school, fields, signatures: sigs, signed, warnings };
+}
+
+// "This contract begins MM/DD/YYYY and ends MM/DD/YYYY ... in N installments, commencing: MM/DD/YYYY ... Account Code: CODE ...
+// is $SALARY less required ... a total of N working days", then stipend agreements, one after another, each with its own
+// "agrees to work as TITLE. The period of this agreement shall be from D through D. ... Stipend of $X ... over N installments
+// beginning D ... Account Code: CODE". The stated salary is the contract's salary for its working days.
+function readAgreement(lines, warnings, found) {
+  const fields = {};
+  const D = '(\\d{1,2}\\/\\d{1,2}\\/\\d{4})';
+  const lineOf = (re, from = 0, to = lines.length) => lines.slice(from, to).find((l) => re.test(l)) || '';
+  // the contract is everything before the first stipend agreement
+  const cut = lines.findIndex((l) => /STIPEND AGREEMENT|This agreement is made|agrees to work as/i.test(l));
+  const end = cut > 0 ? cut : lines.length;
+  const head = lines.slice(0, end);
+  const joined = head.join(' ');
+  const emp = joined.match(/\(the\s+[“"]?School[”"]?\)\s+and\s+(.+?),\s+an?\b/i);
+  if (emp) fields.name = found(emp[1].trim(), head.find((l) => l.includes(emp[1].trim())) || emp[0]);
+  else warnings.push('Could not find the employee name ("(the School) and NAME, a ...").');
+  const pos = joined.match(/for the position of\s+(.+?)\./i);
+  if (pos) fields.position = found(pos[1].trim(), lineOf(/position of/i, 0, end));
+  const span = joined.match(new RegExp(`contract begins\\s+${D}\\s+and ends\\s+${D}`, 'i'));
+  if (span) {
+    const src = lineOf(/contract begins/i, 0, end);
+    fields.start = found(dateText(span[1]), src);
+    fields.end = found(dateText(span[2]), src);
+  } else warnings.push('Could not find the contract start and end dates.');
+  const inst = joined.match(new RegExp(`in\\s+(\\d+)\\s+installments?,?\\s+commencing:?\\s+${D}`, 'i'));
+  if (inst) {
+    fields.installments = found(Number(inst[1]), lineOf(/installments/i, 0, end));
+    fields.firstInstall = found(dateText(inst[2]), lineOf(/commencing/i, 0, end));
+  }
+  const sal = joined.match(/is\s+\$\s*([\d,]+(?:\.\d\d)?)\s+less required/i);
+  if (sal) {
+    fields.salary = found(money(sal[1]), lineOf(/less required/i, 0, end));
+    fields.salaryIsProrated = found(false, fields.salary.source);
+  } else warnings.push('Could not find the salary amount.');
+  const days = joined.match(/total of\s+(\d+)\s+working days/i);
+  if (days) fields.workDays = found(Number(days[1]), lineOf(/working days/i, 0, end));
+  const code = joined.match(CODE);
+  if (code) fields.lines = found([{ title: fields.position?.value || '', code: code[0], percent: 100 }], lineOf(CODE, 0, end));
+  else warnings.push('Could not find the account code.');
+
+  // the stipend agreements: each starts at its "agrees to work as" line and runs to the next one
+  const starts = lines.map((l, i) => (/agrees to work as/i.test(l) ? i : -1)).filter((i) => i >= 0);
+  const stipends = starts.map((st, k) => {
+    const block = lines.slice(st, starts[k + 1] ?? lines.length);
+    const j = block.join(' ');
+    const title = j.match(/agrees to work as\s+(.+?)\.\s+The period/i);
+    const per = j.match(new RegExp(`from\\s+${D}\\s+through\\s+${D}`, 'i'));
+    const amt = j.match(/Stipend of\s+\$\s*([\d,]+(?:\.\d\d)?)/i);
+    const ins = j.match(new RegExp(`over\\s+(\\d+)\\s+installments?\\s+beginning\\s+${D}`, 'i'));
+    const c = j.match(CODE);
+    const out = {
+      description: title ? title[1].trim() : '', start: per ? dateText(per[1]) : '', end: per ? dateText(per[2]) : '',
+      amount: amt ? money(amt[1]) : null, installments: ins ? Number(ins[1]) : null, firstInstall: ins ? dateText(ins[2]) : '', code: c ? c[0] : '',
+      source: block.slice(0, 8).join('\n'),
+    };
+    const miss = [!out.description && 'title', !out.start && 'dates', out.amount == null && 'amount', !out.code && 'account code'].filter(Boolean);
+    if (miss.length) warnings.push(`Stipend ${k + 1}${out.description ? ` (${out.description})` : ''}: could not read its ${miss.join(', ')}; type it in.`);
+    return out;
+  });
+  const sigs = auditSignatures(lines, fields.name?.value);
+  const signed = { employee: sigs.some((x) => x.role === 'Employee'), director: sigs.some((x) => x.role === 'Director') };
+  if (!signed.employee || !signed.director) warnings.push(`Not fully signed (${!signed.employee ? 'employee' : ''}${!signed.employee && !signed.director ? ' and ' : ''}${!signed.director ? 'director' : ''} not signed in the e-signature record). The figures are still readable.`);
+  return { kind: 'agreement', school: lines[0], fields, stipends, signatures: sigs, signed, warnings };
 }
