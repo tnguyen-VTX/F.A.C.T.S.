@@ -13,7 +13,8 @@ stipends. Today that has to be typed again, or read from a contract filler or co
 - **Final payouts only.** A new hire has no AptaFund job and no contract yet: the calculation is what builds the
   contract. New hires keep using the contract filler and the stipend filler (or typed values).
 - **The report used:** Employee Job With Allocation Details (not the Employee Jobs Report), run with the **Primary**
-  column added (the user's updated report, 12/19/2026; 16 columns). It has the same jobs, plus each account code's
+  column added and the filter **Job Status starts with Approved** (the user's updated report, 12/19/2026; 16 columns;
+  its parameter line reads `[Cycle Name]: "FY2027", [Job Status]: Starts With Approved`). It has the same jobs, plus each account code's
   percentage where the Employee Jobs Report says "Multiple".
 - **Paid YTD always comes from the Payment Distribution Summary.** The report's Allocated Amount is never used: it
   is not salary x percentage on many jobs, and what it means is not confirmed.
@@ -23,6 +24,10 @@ stipends. Today that has to be typed again, or read from a contract filler or co
   accepted; the calculator's cent rounding puts the leftover on the largest line). Two stipends with the same
   designation but a different amount or dates are two stipends (this happens; the Employee Jobs Report tells them
   apart by Comment, which this report does not have).
+- **The salary job is the employee's Primary job.** With only Approved jobs in the report, every employee has exactly
+  one (20 of 20 in Gilbert's file). If a file has none or two for the employee, the user picks from a list (job name,
+  type, dates). A row whose Job Status is not Approved is left out, and the screen says the report should be run with
+  the Approved filter; a parameter line without that filter gets the same note.
 - **Contract type** comes from the pair Job Name + Work Days, like the Master Positions report's Calendar + Contract
   Days pair: the first time a pair is seen the app suggests a contract type and the user confirms it; the match is
   saved in that school's Payroll setup and used from then on. Stipends follow the match of the employee's main job.
@@ -48,12 +53,9 @@ stipends. Today that has to be typed again, or read from a contract filler or co
 
 ## Open questions
 
-1. Which job is the salary job: the Primary job; when there are two Primary jobs, or the only one is Closed (proposed
-   below, waiting for the user).
-2. Closed and New jobs: shown, left out, or warned about.
-3. Hourly jobs: left out of the final payout, or listed for information.
-4. A job that ends early: its salary treated as a prorated total (the calculator's `salaryProrated`).
-5. Where the report is dropped: its existing Load reports card (Payroll account codes), which then also offers its
+1. Hourly jobs: left out of the final payout, or listed for information.
+2. A job that ends early: its salary treated as a prorated total (the calculator's `salaryProrated`).
+3. Where the report is dropped: its existing Load reports card (Payroll account codes), which then also offers its
    jobs at a final payout; and whether its employee rows are kept only in the open page unless saved.
-6. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
-7. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
+4. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
+5. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
