@@ -50,7 +50,7 @@ function compute(p) {
   const stip = p.stipends.filter((s) => s.kind);
   return calculate(p.setup, {
     mode: p.mode, contract: p.contract, hoursPerDay: p.hours === '' ? null : Number(p.hours), dockHours: Number(p.dock) || 0, dockDollars: Number(p.dockUsd) || 0, lastDay: p.lastDay,
-    paid: paidOf(p), extraSegments: p.extra.filter((s) => s.salary && s.start && s.end).map((s) => ({ salary: Number(s.salary), fte: Number(s.fte) || 1, start: s.start, end: s.end })),
+    paid: paidOf(p), paidBlocked: p.mode === 'finalPayout' && jobChoices(p).length > 1 && !selectedJob(p) ? 'Choose the job in the Payment Distribution Summary: this employee has more than one.' : '', extraSegments: p.extra.filter((s) => s.salary && s.start && s.end).map((s) => ({ salary: Number(s.salary), fte: Number(s.fte) || 1, start: s.start, end: s.end })),
     daysOverride: p.days === '' ? null : Number(p.days), stipends: stip.map((s) => ({ ...s, amount: s.amount === '' ? null : Number(s.amount), rate: s.rate === '' ? null : Number(s.rate) })),
   });
 }
@@ -157,23 +157,29 @@ function payHTML(p) {
 }
 
 function stipHTML(p) {
+  const inp = (i, k, v, extra = '') => `data-in="prStip" data-i="${i}" data-k="${k}" value="${esc(v ?? '')}"${extra}`;
   const rows = p.stipends
-    .map((s, i) => `<tr><td><input type="text" data-in="prStip" data-i="${i}" data-k="description" value="${esc(s.description)}" size="22"></td>
-    <td><select data-in="prStip" data-i="${i}" data-k="kind" data-struct="1"><option value="">Choose…</option>${['one-time', 'continuous', 'hourly'].map((k) => `<option${s.kind === k ? ' selected' : ''}>${k}</option>`).join('')}</select></td>
-    <td><input type="number" step="0.01" style="width:7em" data-in="prStip" data-i="${i}" data-k="${s.kind === 'hourly' ? 'rate' : 'amount'}" value="${s.kind === 'hourly' ? (s.rate ?? '') : (s.amount ?? '')}" placeholder="${s.kind === 'hourly' ? 'rate' : 'amount'}"></td>
-    <td><input type="date" data-in="prStip" data-i="${i}" data-k="start" value="${esc(s.start || '')}"></td><td><input type="date" data-in="prStip" data-i="${i}" data-k="end" value="${esc(s.end || '')}"></td>
-    <td><input type="date" data-in="prStip" data-i="${i}" data-k="firstInstall" value="${esc(s.firstInstall || '')}"></td><td><input type="text" data-in="prStip" data-i="${i}" data-k="code" value="${esc(s.code || '')}" size="30"></td>
-    <td><label class="chk"><input type="checkbox" data-in="prStip" data-i="${i}" data-k="isTotal"${s.isTotal ? ' checked' : ''}> total</label></td>
-    <td><input type="number" step="0.01" min="0" style="width:7em" data-in="prStip" data-i="${i}" data-k="paid" value="${esc(s.paid ?? '')}" placeholder="0.00"></td>
-    <td><input type="number" step="0.01" min="0" style="width:5em" data-in="prStip" data-i="${i}" data-k="fte" value="${esc(s.fte ?? '')}" placeholder="${esc(p.setup?.rules?.stipendFte ?? 0)}"></td><td><input type="number" step="0.01" min="0" style="width:5em" data-in="prStip" data-i="${i}" data-k="jobHours" value="${esc(s.jobHours ?? '')}" placeholder="${esc(p.setup?.rules?.stipendHoursPerDay ?? 0.1)}"></td>
-    <td><button class="btn" data-act="prStipDel" data-i="${i}">Remove</button></td></tr>`)
+    .map((s, i) => `<div class="stipend-card"><div class="filters">
+    <label>Description<input type="text" ${inp(i, 'description', s.description)} size="26"></label>
+    <label>Kind<select data-in="prStip" data-i="${i}" data-k="kind" data-struct="1"><option value="">Choose…</option>${['one-time', 'continuous', 'hourly'].map((k) => `<option${s.kind === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
+    <label>${s.kind === 'hourly' ? 'Hourly rate' : 'Amount'}<input type="number" step="0.01" style="width:8em" ${inp(i, s.kind === 'hourly' ? 'rate' : 'amount', s.kind === 'hourly' ? s.rate : s.amount)}></label>
+    <label class="chk"><input type="checkbox" data-in="prStip" data-i="${i}" data-k="isTotal"${s.isTotal ? ' checked' : ''}> The amount is the total for these dates (not a full-year amount)</label></div>
+    <div class="filters">
+    <label>Start<input type="date" ${inp(i, 'start', s.start)}></label><label>End<input type="date" ${inp(i, 'end', s.end)}></label>
+    <label>Pay date<input type="date" ${inp(i, 'firstInstall', s.firstInstall)}></label>
+    <label>Account code<input type="text" ${inp(i, 'code', s.code)} size="34"></label></div>
+    <div class="filters">
+    <label>Paid so far (final payout)<input type="number" step="0.01" min="0" style="width:8em" ${inp(i, 'paid', s.paid, ' placeholder="0.00"')}></label>
+    <label>Job FTE<input type="number" step="0.01" min="0" style="width:6em" ${inp(i, 'fte', s.fte, ` placeholder="${esc(p.setup?.rules?.stipendFte ?? 0)}"`)}></label>
+    <label>Job hours/day<input type="number" step="0.01" min="0" style="width:6em" ${inp(i, 'jobHours', s.jobHours, ` placeholder="${esc(p.setup?.rules?.stipendHoursPerDay ?? 0.1)}"`)}></label>
+    <button class="btn" data-act="prStipDel" data-i="${i}">Remove</button></div></div>`)
     .join('');
   const stipJobs = p.summary && p.mode === 'finalPayout' ? p.summary.jobs.filter((j) => sameName(j.employee, p.contract.name) && /stipend/i.test(`${j.job} ${j.type}`)) : [];
-  const jobHint = stipJobs.length ? `<p class="muted">Payment Distribution Summary stipend jobs for this employee (type what was paid on the matching stipend): ${stipJobs.map((j) => `${esc(j.job)} paid ${money(j.paidYtdCents)} through ${esc(j.paidThrough || 'no pay yet')}`).join('; ')}.</p>` : '';
+  const jobHint = stipJobs.length ? `<p class="muted">Payment Distribution Summary stipend jobs for this employee (type what was paid on the matching stipend): ${stipJobs.map((j) => `${esc(j.job)} (job ${esc(j.ordinal)}, plan ${money(j.salaryCents)}) paid ${money(j.paidYtdCents)} through ${esc(j.paidThrough || 'no pay yet')}`).join('; ')}.</p>` : '';
   const matched = (p.stipRows || []).filter((s) => sameName(s.name, p.contract.name));
   return `<h3>Stipends and additional pay</h3><p class="muted">One-time: a lump sum, paid in full in the pay period of its pay date. Continuous: like an annual contract; type the full-year amount and it is prorated by work days (start and end default to the contract's) and paid over the pay periods. Hourly: like an hourly contract; type the rate for an estimate, paid as hours come in.</p>
   ${jobHint}
-  ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Description</th><th>Kind</th><th>Amount</th><th>Start</th><th>End</th><th>Pay date</th><th>Account code</th><th>Amount is the total for these dates</th><th>Paid so far (final payout)</th><th>Job FTE</th><th>Job hours/day</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+  ${rows}
   <div class="toolbar"><button class="btn" data-act="prStipAdd">Add a stipend</button> <label class="btn">Stipend filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prStipFile" hidden></label> ${p.stipMsg ? `<span class="muted">${esc(p.stipMsg)}</span>` : ''}</div>
   ${matched.length ? `<ul class="plain">${matched.map((s) => `<li>${esc(s.description)} (${esc(s.kind || s.schedule)}, ${dollars(s.amount)}) <button class="btn" data-act="prStipFrom" data-i="${p.stipRows.indexOf(s)}">Add</button></li>`).join('')}</ul>` : ''}`;
 }

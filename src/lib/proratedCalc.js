@@ -3,7 +3,7 @@
 // leaves early: the balance goes out as one lump sum in the pay period holding the last day). Every number comes from prorate.js
 // rules; every stop or warning is listed, and a result with a stop is not clean. Employee data is only used, never kept.
 import {
-  WORK_KINDS, balance, calendarChecks, calendarTotal, countWorkDays, dailyRate, datesChecks, dockPay, finalPayoutPlan, fromCents,
+  WORK_KINDS, balance, calendarChecks, calendarTotal, countWorkDays, dailyRate, datesChecks, endShortCheck, dockPay, finalPayoutPlan, fromCents,
   hourlyRate, installments, monthCounts, nextWorkDay, payChecks, payPlan, periodContaining, prorate, stipendOneTime, toCents,
 } from './prorate.js';
 import { validateContract } from './contractRecord.js';
@@ -70,7 +70,7 @@ export function stipendResult(s, ctx) {
   const annual = s.isTotal && windowDays > 0 ? (s.amount * contractDays) / windowDays : s.amount;
   const cents = contractDays > 0 ? toCents((annual * worked) / contractDays) : 0;
   out.annualCents = out.amountCents; out.payCents = cents;
-  const share = s.isTotal ? `${money(out.amountCents)} for ${windowDays} work days x ${worked} of ${windowDays}` : `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
+  const share = s.isTotal ? `${money(out.amountCents)} total for its ${windowDays} work days, ${worked} of them worked` : `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
   if (!(cents > 0)) { out.checks.push(chk('stop', 'stipend-days', `${out.description}: no work days fall in ${cs} to ${end}.`)); return out; }
   const plan = payPlan(sched, payCalendar, cs, end, { through: !!setup.rules?.payThroughSchedule, yearEnd: ctx.yearEnd });
   if (lastDay && lastDay < ce) {
@@ -103,6 +103,7 @@ export function calculate(setup, input) {
   for (const v of validateSetup(setup).filter((x) => x.level === 'stop')) stop('setup-' + v.id, `Payroll setup: ${v.text}`);
   for (const v of validateContract(c, setup, { isCode: input.isCode })) checks.push(v);
   if (mode === 'finalPayout' && !input.lastDay) stop('last-day', 'Type the last day worked.');
+  if (input.paidBlocked) stop('paid-job', input.paidBlocked);
   if (!type || !cal) return finish(res);
 
   const contractDays = calendarTotal(cal);
@@ -113,7 +114,8 @@ export function calculate(setup, input) {
   if (mode === 'finalPayout' && input.lastDay && start && input.lastDay < start) stop('last-before-start', 'The last day is before the contract start date.');
   if (mode === 'finalPayout' && input.lastDay && c.end && input.lastDay > c.end) checks.push(chk('warn', 'last-after-end', `The last day is after the contract end date (${c.end}); this is not a leave before the contract ends.`));
   checks.push(...calendarChecks(cal, { declaredDays: type.declaredDays, firstDay: type.firstDay, lastDay: type.lastDay }));
-  if (start && end) checks.push(...datesChecks(cal, { start, end, firstDay: type.firstDay, lastDay: type.lastDay }));
+  if (start && end) checks.push(...datesChecks(cal, { start, end, firstDay: type.firstDay, lastDay: type.lastDay, warnShort: mode !== 'finalPayout' })); // at a final payout the end is the last day worked, early on purpose; the contract's own end is checked instead
+  if (mode === 'finalPayout' && c.end) checks.push(...endShortCheck(cal, { end: c.end, lastDay: type.lastDay }));
   if (!start || !end) return finish(res);
 
   // segments: the contract's own, then any mid-year change (its own dates, salary and FTE)

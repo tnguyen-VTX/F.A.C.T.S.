@@ -206,3 +206,7 @@ No Gilbert employee has left mid-year, so final payouts were run as samples on t
 
 ## End date warning (12/19/2026)
 `datesChecks` (`lib/prorate.js`) now warns (`end-short`) when the typed end date is before the contract type's last day and work days remain after it, with the number of work days. It is a warning, not a stop: a short or fixed-term contract is legitimate. The usual cause is a contract or memorandum whose text gives a different end date than the one AptaFund holds (a Gilbert Teacher typed 6/5 instead of 6/11 pays 23 installments instead of 26).
+
+## Browser walkthrough (anonymous)
+
+Walked the built page (Gilbert setup file imported, made-up people, a real Payment Distribution Summary loaded for the final payout). Found and fixed: the "end before the type's last day" warning fired at a final payout (the last day worked is early on purpose; now the contract's own end is checked instead, `endShortCheck`); with several report jobs for one employee and none chosen, a balance showed with Paid YTD 0 (now a stop until the job is chosen). Stipends are now cards of labeled boxes instead of one wide row. Final payout printout is one Letter page.

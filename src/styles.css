@@ -1047,3 +1047,6 @@ h2 {
     display: block;
   }
 }
+
+.stipend-card { border: 1px solid var(--line, #d7dde4); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--card, #fff); }
+.stipend-card .filters { margin: 4px 0; }

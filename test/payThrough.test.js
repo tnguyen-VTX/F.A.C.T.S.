@@ -59,3 +59,12 @@ describe('end date before the contract type\'s last day', () => {
     expect(datesChecks(cal, { start: '2027-06-07', end: '2027-06-10', lastDay: '2027-06-11' }).find((c) => c.id === 'end-short').text).toMatch(/1 work day before/);
   });
 });
+
+describe('endShortCheck', () => {
+  const cal = { days: ['2027-06-08', '2027-06-09', '2027-06-10', '2027-06-11'].map((date) => ({ date, kind: 'instructional' })) };
+  it('counts work days after the end up to the type\'s last day, and is quiet at or past it', async () => {
+    const { endShortCheck } = await import('../src/lib/prorate.js');
+    expect(endShortCheck(cal, { end: '2027-06-09', lastDay: '2027-06-11' })[0].id).toBe('end-short');
+    expect(endShortCheck(cal, { end: '2027-06-11', lastDay: '2027-06-11' })).toEqual([]);
+  });
+});

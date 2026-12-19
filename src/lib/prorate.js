@@ -187,16 +187,20 @@ export function calendarChecks(cal, { declaredDays, firstDay, lastDay } = {}) {
   return out;
 }
 
-export function datesChecks(cal, { start, end, firstDay, lastDay }) {
+// A typed contract end before the contract type's last day (with work days left) is probably the contract text's date, not AptaFund's.
+export function endShortCheck(cal, { end, lastDay }) {
+  if (!end || !lastDay || end >= lastDay) return [];
+  const left = (cal?.days || []).filter((d) => d.date > end && d.date <= lastDay && WORK_KINDS.includes(d.kind)).length;
+  return left > 0 ? [chk('warn', 'end-short', `End ${end} is ${left} work day${left === 1 ? '' : 's'} before the contract type's last day ${lastDay}. If this is not a short or fixed-term contract, check the end date: AptaFund jobs for a full contract usually run to the last day, and an earlier end can give fewer installments.`)] : [];
+}
+
+export function datesChecks(cal, { start, end, firstDay, lastDay, warnShort = true }) {
   const out = [];
   if (!start || !end) return [chk('stop', 'dates-missing', 'Start and end dates are both needed')];
   if (start > end) out.push(chk('stop', 'dates-order', 'Start date is after the end date'));
   if (firstDay && start < firstDay) out.push(chk('stop', 'start-early', `Start ${start} is before the contract type's first day ${firstDay}`));
   if (lastDay && end > lastDay) out.push(chk('stop', 'end-late', `End ${end} is after the contract type's last day ${lastDay}`));
-  if (lastDay && end < lastDay) {
-    const left = (cal?.days || []).filter((d) => d.date > end && d.date <= lastDay && WORK_KINDS.includes(d.kind)).length;
-    if (left > 0) out.push(chk('warn', 'end-short', `End ${end} is ${left} work day${left === 1 ? '' : 's'} before the contract type's last day ${lastDay}. If this is not a short or fixed-term contract, check the end date: AptaFund jobs for a full contract usually run to the last day, and an earlier end can give fewer installments.`));
-  }
+  if (warnShort) out.push(...endShortCheck(cal, { end, lastDay }));
   if (!isWorkDay(cal, start)) {
     const n = nextWorkDay(cal, start);
     out.push(chk('warn', 'start-not-work-day', `Start ${start} is not a work day; counting from ${n || 'no later work day'}`));
