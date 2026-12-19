@@ -163,6 +163,7 @@ function stipHTML(p) {
     <td><input type="number" step="0.01" style="width:7em" data-in="prStip" data-i="${i}" data-k="${s.kind === 'hourly' ? 'rate' : 'amount'}" value="${s.kind === 'hourly' ? (s.rate ?? '') : (s.amount ?? '')}" placeholder="${s.kind === 'hourly' ? 'rate' : 'amount'}"></td>
     <td><input type="date" data-in="prStip" data-i="${i}" data-k="start" value="${esc(s.start || '')}"></td><td><input type="date" data-in="prStip" data-i="${i}" data-k="end" value="${esc(s.end || '')}"></td>
     <td><input type="date" data-in="prStip" data-i="${i}" data-k="firstInstall" value="${esc(s.firstInstall || '')}"></td><td><input type="text" data-in="prStip" data-i="${i}" data-k="code" value="${esc(s.code || '')}" size="30"></td>
+    <td><label class="chk"><input type="checkbox" data-in="prStip" data-i="${i}" data-k="isTotal"${s.isTotal ? ' checked' : ''}> total</label></td>
     <td><input type="number" step="0.01" min="0" style="width:7em" data-in="prStip" data-i="${i}" data-k="paid" value="${esc(s.paid ?? '')}" placeholder="0.00"></td>
     <td><input type="number" step="0.01" min="0" style="width:5em" data-in="prStip" data-i="${i}" data-k="fte" value="${esc(s.fte ?? '')}" placeholder="${esc(p.setup?.rules?.stipendFte ?? 0)}"></td><td><input type="number" step="0.01" min="0" style="width:5em" data-in="prStip" data-i="${i}" data-k="jobHours" value="${esc(s.jobHours ?? '')}" placeholder="${esc(p.setup?.rules?.stipendHoursPerDay ?? 0.1)}"></td>
     <td><button class="btn" data-act="prStipDel" data-i="${i}">Remove</button></td></tr>`)
@@ -172,7 +173,7 @@ function stipHTML(p) {
   const matched = (p.stipRows || []).filter((s) => sameName(s.name, p.contract.name));
   return `<h3>Stipends and additional pay</h3><p class="muted">One-time: a lump sum, paid in full in the pay period of its pay date. Continuous: like an annual contract; type the full-year amount and it is prorated by work days (start and end default to the contract's) and paid over the pay periods. Hourly: like an hourly contract; type the rate for an estimate, paid as hours come in.</p>
   ${jobHint}
-  ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Description</th><th>Kind</th><th>Amount</th><th>Start</th><th>End</th><th>Pay date</th><th>Account code</th><th>Paid so far (final payout)</th><th>Job FTE</th><th>Job hours/day</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+  ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Description</th><th>Kind</th><th>Amount</th><th>Start</th><th>End</th><th>Pay date</th><th>Account code</th><th>Amount is the total for these dates</th><th>Paid so far (final payout)</th><th>Job FTE</th><th>Job hours/day</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
   <div class="toolbar"><button class="btn" data-act="prStipAdd">Add a stipend</button> <label class="btn">Stipend filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prStipFile" hidden></label> ${p.stipMsg ? `<span class="muted">${esc(p.stipMsg)}</span>` : ''}</div>
   ${matched.length ? `<ul class="plain">${matched.map((s) => `<li>${esc(s.description)} (${esc(s.kind || s.schedule)}, ${dollars(s.amount)}) <button class="btn" data-act="prStipFrom" data-i="${p.stipRows.indexOf(s)}">Add</button></li>`).join('')}</ul>` : ''}`;
 }
@@ -326,7 +327,7 @@ export const PR_IN = {
   prStip: (t) => {
     const s = pr().stipends[+t.dataset.i];
     if (!s) return;
-    s[t.dataset.k] = t.value;
+    s[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value;
     if (t.dataset.struct) redraw();
     else live();
   },

@@ -98,5 +98,6 @@ Environment note: `cdn.sheetjs.com` is blocked in the cloud session, so `npm ins
 - [x] Cesar Chavez final payout checked against its Payment Distribution Summary; found and added the school rule `payThroughSchedule` and the stipend "Paid so far" at a final payout.
 - [ ] Cesar Chavez setup on the Payroll setup screen: tick "Pay a contract over every pay period through the end of the pay schedule", assign pay calendars (Admin -> 218-day, Teachers/Ancillary -> 198-day), mark Veterans Day and Juneteenth open, type hours per day.
 - [x] Gilbert new hire checked against a Gilbert Payment Distribution Summary (12/18/2026; fixed-term teacher, salary stated as the term total; periods, installments and days per period match; Gilbert does not use `payThroughSchedule`; `test/gscAptafund.test.js`).
-- [ ] Gilbert: check a full-year contract (Director, Admin or Teacher) and a final payout against a Gilbert Payment Distribution Summary.
+- [x] Gilbert full-year Teacher with three stipends checked against its report (12/19/2026) and a sample final payout run; found and fixed: pay-through-schedule only when the contract runs to the calendar's last day, stipend "amount is the total", report-days compare to the original contract end.
+- [ ] Gilbert: confirm the Teacher contract end date (contract text 6/5 vs AptaFund 6/11); check a Director and an Admin contract.
 - [ ] Balloon paid before the last summer rows (employee ending before June): confirm with a real RGS case.

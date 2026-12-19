@@ -87,15 +87,18 @@ export function balance({ proratedCents, paidYtd = 0, dock = 0 }) {
 // schedule: { balloonPayDate, periods: [{ no, from, thru, payDate, calendars: ['9 month', ...] }] }
 // A summer installment row has from and thru empty and payDate = the balloon pay date.
 
-// opts.through: the school pays a contract over every pay period of its calendar from the start to the end of the pay schedule, not
-// only those inside the contract dates (CCC: a contract ending 6/9 is still paid through the 8/10 pay date). Setup rule `payThroughSchedule`.
+// opts.through: the school pays a contract that runs to the end of its calendar (end on or after opts.yearEnd, the contract type's last day)
+// over every pay period from the start to the end of the pay schedule, not only those inside the contract dates (CCC: a contract ending
+// 6/9 is still paid through the 8/10 pay date; Gilbert: through 7/30). A contract that ends earlier stops at its own pay period
+// (a Gilbert term ending 12/18 is paid through 12/31). Setup rule `payThroughSchedule`.
 export function payPlan(schedule, payCalendar, start, end, opts = {}) {
+  const through = !!opts.through && (!opts.yearEnd || end >= opts.yearEnd);
   const mine = (schedule.periods || []).filter((p) => p.calendars?.includes(payCalendar));
   const dated = mine.filter((p) => p.from && p.thru);
   // Summer rows (no dates) belong to the contract only when it runs into the last regular period; a contract that ends earlier leaves them out.
   const lastFrom = dated.length ? dated[dated.length - 1].from : null;
   const withSummer = !lastFrom || end >= lastFrom;
-  const counted = mine.filter((p) => (p.from && p.thru ? p.thru >= start && (opts.through || p.from <= end) : opts.through || withSummer));
+  const counted = mine.filter((p) => (p.from && p.thru ? p.thru >= start && (through || p.from <= end) : through || withSummer));
   const balloonDate = schedule.balloonPayDate;
   // Periods paid together on the balloon pay date. One period alone is just a regular period (no balloon).
   const onBalloon = counted.filter((p) => balloonDate && p.payDate === balloonDate).length;

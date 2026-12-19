@@ -32,4 +32,26 @@ describe.skipIf(![CAL, PAY, REP].every((f) => fs.existsSync(f)))('Gilbert new hi
     expect(r.installments.checks.at(-1).cents).toBe(planned.at(-1).expenditure);
     expect(r.workDays).toBe(job.periods.reduce((a, p) => a + (p.contractDays || 0), 0));
   });
+
+  const REP2 = 'fixtures/gsc-payment-distribution-summary-2.xlsx';
+  it.skipIf(!fs.existsSync(REP2))('a full-year teacher with stipends: the school rule pays through the schedule; plan, stipend totals and contract days match', () => {
+    const jobs = readPaymentSummaryWorkbook(fs.readFileSync(REP2)).jobs;
+    const sal = jobs.find((j) => /teachers/i.test(j.job));
+    const st = { ...s, rules: { ...(s.rules || {}), payThroughSchedule: true } };
+    const stips = jobs.filter((j) => j !== sal).map((j) => ({ description: j.job, kind: 'continuous', amount: j.salaryCents / 100, isTotal: true, start: '2026-07-24', end: '2027-06-11', code: 'x' }));
+    const r = calculate(st, { mode: 'newHire', contract: { name: 'Made Up', contractTypeId: 'teacher', salary: sal.salaryCents / 100, salaryProrated: true, fte: 1, start: '2026-07-24', end: '2027-06-11', lines: [{ code: '11000-1000-51100-2000-001707-1412-00000', percent: 100 }] }, stipends: stips });
+    const planned = sal.periods.filter((p) => p.expenditure > 0);
+    expect(r.stops).toEqual([]);
+    expect(r.plan.counted.map((p) => p.payDate)).toEqual(planned.map((p) => p.payDate));
+    expect(r.installments.each).toBe(planned[0].expenditure);
+    expect(r.installments.checks.at(-1).cents).toBe(planned.at(-1).expenditure);
+    expect(r.workDays).toBe(sal.periods.reduce((a, p) => a + (p.contractDays || 0), 0));
+    jobs.filter((j) => j !== sal).forEach((j, i) => {
+      const pl = j.periods.filter((p) => p.expenditure > 0);
+      expect([r.stipends[i].payCents, r.stipends[i].plan.periods, r.stipends[i].installments.each]).toEqual([j.salaryCents, pl.length, pl[0].expenditure]);
+    });
+    // the same contract ending before the year's end is paid only through its own pay period (as the other Gilbert job was)
+    const short = calculate(st, { mode: 'newHire', contract: { name: 'Made Up', contractTypeId: 'teacher', salary: 36793, salaryProrated: true, fte: 1, start: '2026-07-24', end: '2026-12-18', lines: [{ code: '11000-1000-51100-2000-001707-1412-00000', percent: 100 }] } });
+    expect(short.plan.periods).toBe(11);
+  });
 });

@@ -16,6 +16,10 @@ describe('pay through the end of the pay schedule (a school rule)', () => {
     expect(t.counted.map((p) => p.no)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(payPlan(sched, 'Staff', '2026-09-20', '2026-10-20', { through: true }).periods).toBe(4);
   });
+  it('a contract that ends before the calendar\'s last day stops at its own pay period (yearEnd)', () => {
+    expect(payPlan(sched, 'Staff', '2026-08-24', '2026-10-20', { through: true, yearEnd: '2026-11-13' }).periods).toBe(5);
+    expect(payPlan(sched, 'Staff', '2026-08-24', '2026-11-13', { through: true, yearEnd: '2026-11-13' }).periods).toBe(6);
+  });
 });
 
 describe('a continuous stipend at a final payout', () => {
@@ -27,6 +31,11 @@ describe('a continuous stipend at a final payout', () => {
     const r = stipendResult(base, ctx);
     expect(r.payCents).toBe(15000);
     expect(r.notes.join(' ')).toMatch(/type what was paid/);
+  });
+  it('a stipend whose stated amount is the total for its dates pays that total over those dates', () => {
+    const r = stipendResult({ ...base, isTotal: true, lastDay: null }, { ...ctx, lastDay: null });
+    expect(r.annualCents).toBe(40000); // the stated total (not prorated again): 4 work days in its dates of the 8 contract days
+    expect(r.payCents).toBe(40000);
   });
   it('pays only earned minus paid, and stops when more was paid than earned', () => {
     const r = stipendResult({ ...base, paid: 60 }, ctx);

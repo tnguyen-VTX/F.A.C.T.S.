@@ -30,7 +30,8 @@ export function allocate(cents, lines) {
 //   (default: the contract's dates, ending at the last day at a final payout) / the contract type's days, as an installment plan.
 // hourly: like an hourly contract. Rate x hours per day x work days in its dates is an estimate; it is paid as hours come in, so no balance is set up.
 const numOr = (v, d) => (v === '' || v == null || !isFinite(Number(v)) ? d : Number(v));
-export function stipendResult(s, { setup, cal, payCalendar, lastDay, contractDays, hoursPerDay, contractStart, contractEnd }) {
+export function stipendResult(s, ctx) {
+  const { setup, cal, payCalendar, lastDay, contractDays, hoursPerDay, contractStart, contractEnd } = ctx;
   const sched = setup.paySchedule;
   const out = { description: s.description || 'Stipend', kind: s.kind, code: s.code || '', amountCents: s.amount != null ? toCents(s.amount) : 0, notes: [], checks: [],
     // a stipend is its own AptaFund job that must not count as a position: FTE 0 and 0.10 hours per day (a school's setup may say otherwise)
@@ -64,11 +65,14 @@ export function stipendResult(s, { setup, cal, payCalendar, lastDay, contractDay
   if (!cs || !ce) { out.checks.push(chk('stop', 'stipend-dates', `${out.description}: a continuous stipend needs start and end dates.`)); return out; }
   const end = lastDay && lastDay < ce ? lastDay : ce;
   const worked = countWorkDays(cal, cs, end);
-  const cents = contractDays > 0 ? toCents((s.amount * worked) / contractDays) : 0;
+  // the stipend form states the total for its dates (not a full-year amount): the full-year equivalent is that total x contract days / work days in its dates
+  const windowDays = s.isTotal ? countWorkDays(cal, cs, ce) : 0;
+  const annual = s.isTotal && windowDays > 0 ? (s.amount * contractDays) / windowDays : s.amount;
+  const cents = contractDays > 0 ? toCents((annual * worked) / contractDays) : 0;
   out.annualCents = out.amountCents; out.payCents = cents;
-  const share = `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
+  const share = s.isTotal ? `${money(out.amountCents)} for ${windowDays} work days x ${worked} of ${windowDays}` : `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
   if (!(cents > 0)) { out.checks.push(chk('stop', 'stipend-days', `${out.description}: no work days fall in ${cs} to ${end}.`)); return out; }
-  const plan = payPlan(sched, payCalendar, cs, end, { through: !!setup.rules?.payThroughSchedule });
+  const plan = payPlan(sched, payCalendar, cs, end, { through: !!setup.rules?.payThroughSchedule, yearEnd: ctx.yearEnd });
   if (lastDay && lastDay < ce) {
     out.lumpSumDate = periodContaining(sched, payCalendar, lastDay)?.thru || '';
     // a stipend that has been paying since its start: only what is earned and not yet paid goes out (paid so far typed on the stipend or read from the report)
@@ -143,7 +147,7 @@ export function calculate(setup, input) {
   const b = balance({ proratedCents: p.proratedCents, paidYtd: paidDollars, dock });
   checks.push(...payChecks({ paidOverProrated: b.paidOverProrated, balanceCents: b.balanceCents, daysOverride: hasOverride, paidCents: b.paidCents, proratedCents: p.proratedCents }));
   if (input.paid?.periods?.length && start && end) {
-    const diff = compareReportDays(input.paid.periods, (setup.paySchedule.periods || []).filter((q) => q.calendars?.includes(type.payCalendar)), (f, t) => countWorkDays(cal, f, t), { start, end });
+    const diff = compareReportDays(input.paid.periods, (setup.paySchedule.periods || []).filter((q) => q.calendars?.includes(type.payCalendar)), (f, t) => countWorkDays(cal, f, t), { start, end: mode === 'finalPayout' && c.end ? c.end : end }); // the report holds the original job, so compare to the contract's end
     if (diff.length) checks.push(chk('warn', 'report-days', `The Payment Distribution Summary counts different contract days than the calendar in ${diff.length} pay period(s): ${diff.slice(0, 4).map((d) => `${d.period} (paid ${d.payDate}) report ${d.report}, calendar ${d.mine}`).join('; ')}${diff.length > 4 ? '; ...' : ''}. Check the contract start and end dates against AptaFund's job.`));
   }
   if (input.fileHourlyRate != null && hourly != null && Math.abs(input.fileHourlyRate - hourly) > 0.01)
@@ -162,7 +166,7 @@ export function calculate(setup, input) {
   const lines = (c.lines || []).filter((l) => l.code);
   if (!b.paidOverProrated && b.balanceCents >= 0) {
     if (mode === 'newHire') {
-      const plan = payPlan(sched, type.payCalendar, start, end, { through: !!setup.rules?.payThroughSchedule });
+      const plan = payPlan(sched, type.payCalendar, start, end, { through: !!setup.rules?.payThroughSchedule, yearEnd: type.lastDay });
       if (plan.periods < 1) stop('no-periods', `No pay periods on the ${type.payCalendar} calendar fall between ${start} and ${end}.`);
       else {
         const inst = installments(b.balanceCents, plan.periods, plan.balloonPeriods);
@@ -182,7 +186,7 @@ export function calculate(setup, input) {
       }
     } else {
       // The original contract's plan (summer rows included when the contract ran through the year); the prorated amount is by work days to the last day.
-      if (c.start && c.end) res.originalPlan = payPlan(sched, type.payCalendar, c.start, c.end, { through: !!setup.rules?.payThroughSchedule });
+      if (c.start && c.end) res.originalPlan = payPlan(sched, type.payCalendar, c.start, c.end, { through: !!setup.rules?.payThroughSchedule, yearEnd: type.lastDay });
       const fp = finalPayoutPlan(sched, type.payCalendar, input.lastDay, b.balanceCents);
       if (!fp.ok) stop('no-period', fp.error);
       else {
@@ -197,7 +201,7 @@ export function calculate(setup, input) {
       }
     }
   }
-  const ctx = { setup, cal, payCalendar: type.payCalendar, contractDays, hoursPerDay, contractStart: start, contractEnd: c.end, lastDay: mode === 'finalPayout' ? input.lastDay : null };
+  const ctx = { setup, cal, payCalendar: type.payCalendar, contractDays, hoursPerDay, contractStart: start, contractEnd: c.end, yearEnd: type.lastDay, lastDay: mode === 'finalPayout' ? input.lastDay : null };
   res.stipends = (input.stipends || []).map((s) => stipendResult(s, ctx));
   for (const s of res.stipends) checks.push(...s.checks);
   return finish(res);
