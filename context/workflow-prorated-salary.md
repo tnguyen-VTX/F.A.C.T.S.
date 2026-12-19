@@ -220,3 +220,11 @@ On the calculator page the steps are Load reports, Payroll setup, Prorated salar
 A continuous stipend that has been paying since its start pays, at a final payout, what it earned to the last day (full-year amount x work days worked / contract days) minus what it already paid. That Paid YTD comes from the Payment Distribution Summary: the employee's stipend jobs are matched to the stipends by plan total = the stipend's full-year amount, each job used once, in report order. A stipend with no matching job (or no report loaded) takes a typed Paid YTD, or none. The printout shows one row per stipend (earned to the last day, Paid YTD, final payout) and the total; the long notes stay on the screen only.
 
 At a final payout (12/19/2026, the user's rule): the salary balance and every stipend's balance (earned to the last day minus its Paid YTD) are keyed into AptaFund as one new job, the Total final payout, paid as one lump sum. Each stipend's balance goes on its own account code in that job (codes that match are merged; a stipend with no code goes on the salary lines). The screen and printout show Salary balance to be paid, Stipends balance to be paid and Total final payout (enter in AptaFund). Dates on the calculator's screens and printout read M/D/YYYY.
+
+## Final payout from the Employee Job With Allocation Details report (planning, 12/19/2026)
+
+Plan: `plans/final-payout-from-allocation-report.md` (draft). The user's rules so far:
+- Final payouts only; a new hire has no AptaFund job yet, so the contract and stipend fillers are still needed for new hires.
+- Paid YTD always comes from the Payment Distribution Summary; the report's Allocated Amount is never used.
+- A stipend is named `Stipend - [Designation]`. Rows with the same employee, job, designation, dates and salary are one job split over account codes (percentages add up to 100); the same designation with another amount or dates is a second stipend.
+- Contract type comes from Job Name; Work Days is the job's contract days, and the days to the last day are counted on the work calendar.
