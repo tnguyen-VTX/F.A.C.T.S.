@@ -119,6 +119,25 @@ describe('prorated salary screen', () => {
     expect($('#prStipNote-0').textContent).toMatch(/No stipend job .* has this amount as its plan/);
     click($('[data-act="prStipDel"]'));
   });
+
+  it('adds all of the employee\'s stipends from the stipend filler at once, never twice', async () => {
+    const { STANDARD_HEADERS } = await import('../src/lib/contractFiller.js');
+    const h = STANDARD_HEADERS.stipend;
+    const row = (o) => h.map((x) => ({ 'Employee Name': 'Doe, Jane', 'Payout Schedule': 'Continuous', 'Start Date': new Date(Date.UTC(2026, 7, 3)), 'End Date': new Date(Date.UTC(2027, 4, 28)), ...o }[x] ?? null));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([h, row({ Description: 'Coach', 'CY Salary': 600 }), row({ Description: 'Club', 'CY Salary': 400 }), row({ 'Employee Name': 'Someone Else', Description: 'Other', 'CY Salary': 100 })], { cellDates: true }), 'Stipends');
+    pick($('input[data-in="prStipFile"]'), file(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), 'stip.xlsx'));
+    await flush();
+    const before = document.querySelectorAll('.stipend-card').length;
+    click($('[data-act="prStipFrom"]'));
+    expect(document.querySelectorAll('.stipend-card').length).toBe(before + 1);
+    expect($('[data-act="prStipFromAll"]').textContent).toBe('Add the remaining stipend from the filler');
+    click($('[data-act="prStipFromAll"]'));
+    expect(document.querySelectorAll('.stipend-card').length).toBe(before + 2);
+    expect($('[data-act="prStipFromAll"]')).toBeNull();
+    expect($('#main').textContent).not.toMatch(/Other \(/);
+    while ($('[data-act="prStipDel"]')) click($('[data-act="prStipDel"]'));
+  });
 });
 
 describe('prorated salary without a setup', () => {
@@ -155,7 +174,7 @@ describe('printing the result', () => {
     window.print = () => { during = { cls: document.body.classList.contains('printing-pr'), title: document.title }; };
     click($('button[data-act="prPrint"]'));
     expect(during.cls).toBe(true);
-    expect(during.title).toMatch(/- Doe Jane - Prorated Salary Calculation - FY27$/);
+    expect(during.title).toMatch(/- Doe, Jane - Prorated Salary - FY27$/);
     window.dispatchEvent(new Event('afterprint'));
     expect(document.body.classList.contains('printing-pr')).toBe(false);
   });
