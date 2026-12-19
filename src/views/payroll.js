@@ -8,7 +8,7 @@ import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
 import { FILLER_FIELDS, STIPEND_FIELDS, buildFillerTemplate, suggestColumns } from '../lib/contractFiller.js';
 import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
-import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, markRangeMany, calendarDiffs, flipDay, newManualType, removeContractType, setContractType, proposeAdminDays, setHolidayPayOnly, parseDayAliases, dayAliasText, setManualPeriods, setPositions, parsePeriodsText, everyNDays, addHoliday, removeHoliday, withClosures } from '../lib/payrollSetupBuild.js';
+import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, markRangeMany, calendarDiffs, flipDay, newManualType, removeContractType, setContractType, proposeAdminDays, setHolidayPayOnly, setHolidayGroup, holidayGroups, parseDayAliases, dayAliasText, setManualPeriods, setPositions, parsePeriodsText, everyNDays, addHoliday, removeHoliday, withClosures } from '../lib/payrollSetupBuild.js';
 import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
@@ -189,6 +189,14 @@ const holLabel = (h) => {
   return n.toLowerCase().endsWith(`(${String(h.group).toLowerCase()})`) ? n : `${n} (${h.group})`.trim();
 };
 
+// "Only for": Everyone, or one of the school's contract types / pay calendars. A group read from a file that matches none of
+// them is kept and marked, so it can be corrected.
+function groupSel(setup, cur, attrs) {
+  const opts = holidayGroups(setup);
+  const known = !cur || opts.some((o) => o.toLowerCase() === cur.toLowerCase());
+  return `<select ${attrs}><option value=""${cur ? '' : ' selected'}>Everyone</option>${opts.map((o) => `<option value="${esc(o)}"${cur && o.toLowerCase() === cur.toLowerCase() ? ' selected' : ''}>${esc(o)}</option>`).join('')}${known ? '' : `<option value="${esc(cur)}" selected>${esc(cur)} (matches no contract type)</option>`}</select>`;
+}
+
 function scheduleHTML(p) {
   const ps = p.setup.paySchedule;
   const found = p.sched.length
@@ -216,8 +224,8 @@ function scheduleHTML(p) {
   <div class="filters"><b>Or evenly spaced:</b> <label>Days per period<input type="number" min="1" style="width:5em" data-in="payMan" data-k="n" value="${esc(m.n ?? '14')}"></label><label>First period starts<input type="date" data-in="payMan" data-k="first" value="${esc(m.first || '')}"></label><label>First pay date<input type="date" data-in="payMan" data-k="pay" value="${esc(m.pay || '')}"></label><label>Periods<input type="number" min="1" style="width:5em" data-in="payMan" data-k="count" value="${esc(m.count ?? '26')}"></label><button class="btn" data-act="payManEvery">Build the periods</button></div>
   ${p.manMsg ? `<p class="${/could not|give|line \d|no /i.test(p.manMsg) ? 'warn' : 'muted'}">${esc(p.manMsg)}</p>` : ''}</details>
   <details><summary>Add a holiday or closure (${ps.holidays.length} on the list)</summary>
-  <div class="filters"><label>Date<input type="date" data-in="payMan" data-k="holDate" value="${esc(m.holDate || '')}"></label><label>Name<input type="text" size="18" data-in="payMan" data-k="holNote" value="${esc(m.holNote || '')}" placeholder="Winter break"></label><label>Only for (optional group)<input type="text" size="12" data-in="payMan" data-k="holGroup" value="${esc(m.holGroup || '')}" placeholder="Teacher"></label><button class="btn" data-act="payHolAdd"${m.holDate ? '' : ' disabled'}>Add it</button></div>
-  ${ps.holidays.length ? `<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday or closure</th><th>Only for</th><th></th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(holName(h))}</td><td>${esc(h.group || 'Everyone')}</td><td><button class="btn small" data-act="payHolDel" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : ''}</details>`;
+  <div class="filters"><label>Date<input type="date" data-in="payMan" data-k="holDate" value="${esc(m.holDate || '')}"></label><label>Name<input type="text" size="18" data-in="payMan" data-k="holNote" value="${esc(m.holNote || '')}" placeholder="Winter break"></label><label>Only for${groupSel(p.setup, m.holGroup || '', 'data-in="payMan" data-k="holGroup"')}</label><button class="btn" data-act="payHolAdd"${m.holDate ? '' : ' disabled'}>Add it</button></div>
+  ${ps.holidays.length ? `<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday or closure</th><th>Only for</th><th></th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(holName(h))}</td><td>${groupSel(p.setup, h.group || '', `data-in="payHolGroup" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}"`)}</td><td><button class="btn small" data-act="payHolDel" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : ''}</details>`;
   return `<section class="panel"><h2>Pay schedule</h2>
   ${repHTML(p)}
   ${p.schedMsg ? `<p class="${/no pay schedule tab|could not/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}${hand}</section>`;
@@ -730,6 +738,11 @@ export const PAY_IN = {
     p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), roundDailyRate: !!t.checked } };
     persist();
     $('#paychecks').innerHTML = checksHTML(p);
+  },
+  payHolGroup: (t) => {
+    const p = pay();
+    p.setup = setHolidayGroup(p.setup, t.dataset.date, t.dataset.group, t.value);
+    refresh();
   },
   payHolOpen: (t) => {
     const p = pay();

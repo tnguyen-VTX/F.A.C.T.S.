@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { setContractType, proposeAdminDays } from '../src/lib/payrollSetupBuild.js';
+import { setContractType, proposeAdminDays, setHolidayGroup, holidayGroups } from '../src/lib/payrollSetupBuild.js';
 import { calendarTotal } from '../src/lib/prorate.js';
 
 // Made-up calendar: two administrative contract days, then eight instructional days.
@@ -31,5 +31,30 @@ describe('administrative contract days on a contract type', () => {
     expect(s.contractTypes[0].adminDays).toBe(false);
     expect(calendarTotal(s.calendars.teacher)).toBe(8);
     for (const d of [10, 9, null]) { const s1 = setup(d); expect(proposeAdminDays(s1, 'teacher')).toBe(s1); }
+  });
+});
+
+describe('who a holiday is for', () => {
+  const s = {
+    contractTypes: [{ id: 'teacher', name: 'Teacher', payCalendar: 'Teacher' }, { id: 'admin', name: 'Admin', payCalendar: 'Admin' }],
+    calendars: {},
+    paySchedule: { periods: [{ no: 1, calendars: ['Teacher', 'Director'] }], holidays: [
+      { date: '2026-11-25', note: 'School Closed/Holiday (Teacher)', group: 'Teacher' },
+      { date: '2026-11-26', note: 'Thanksgiving' },
+      { date: '2026-11-26', note: 'School Closed/Holiday (Teacher)', group: 'Teacher' },
+    ] },
+  };
+  it('offers the contract types and pay calendars once each', () => {
+    expect(holidayGroups(s)).toEqual(['Teacher', 'Admin', 'Director']);
+  });
+  it('moves a row to everyone or another group; the old group leaves its name', () => {
+    const a = setHolidayGroup(s, '2026-11-25', 'Teacher', '');
+    expect(a.paySchedule.holidays.find((h) => h.date === '2026-11-25')).toEqual({ date: '2026-11-25', note: 'School Closed/Holiday' });
+    const b = setHolidayGroup(s, '2026-11-25', 'Teacher', 'Admin');
+    expect(b.paySchedule.holidays.find((h) => h.date === '2026-11-25')).toMatchObject({ group: 'Admin', note: 'School Closed/Holiday' });
+  });
+  it('a row that already exists for the new group is not repeated', () => {
+    const c = setHolidayGroup(s, '2026-11-26', 'Teacher', '');
+    expect(c.paySchedule.holidays.filter((h) => h.date === '2026-11-26')).toEqual([{ date: '2026-11-26', note: 'Thanksgiving' }]);
   });
 });

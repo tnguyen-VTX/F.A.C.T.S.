@@ -296,6 +296,34 @@ export function addHoliday(setup, date, note = '', group = '') {
   const holidays = [...(ps.holidays || []), { date, note: note.trim(), ...(group.trim() ? { group: group.trim() } : {}) }].sort((a, b) => (a.date < b.date ? -1 : 1));
   return withClosures({ ...setup, paySchedule: { ...ps, holidays } });
 }
+// Who a holiday or closure is for: '' = everyone, or a contract type or pay calendar name. A row that already exists for the
+// new group is not repeated (the changed one is dropped instead).
+export function setHolidayGroup(setup, date, group = '', next = '') {
+  const ps = setup.paySchedule;
+  const g = String(next || '').trim();
+  if ((group || '') === g) return setup;
+  const dup = ps.holidays.some((h) => h.date === date && (h.group || '') === g);
+  const holidays = dup
+    ? ps.holidays.filter((h) => !(h.date === date && (h.group || '') === (group || '')))
+    : ps.holidays.map((h) => {
+        if (!(h.date === date && (h.group || '') === (group || ''))) return h;
+        const { group: _old, ...rest } = h;
+        // "School Closed/Holiday (Teacher)" moved to another group: the old group leaves the name too
+        const old = String(group || '').trim();
+        if (old && rest.note && rest.note.toLowerCase().endsWith(`(${old.toLowerCase()})`)) rest.note = rest.note.slice(0, -(old.length + 2)).trim();
+        return g ? { ...rest, group: g } : rest;
+      });
+  return withClosures({ ...setup, paySchedule: { ...ps, holidays } });
+}
+// The choices for "Only for": the contract types' names and the pay calendars (either one matches a type), without repeats.
+export function holidayGroups(setup) {
+  const seen = new Map();
+  for (const n of [...(setup.contractTypes || []).map((c) => c.name), ...(setup.contractTypes || []).map((c) => c.payCalendar), ...(setup.paySchedule?.periods || []).flatMap((p) => p.calendars || [])]) {
+    const k = String(n || '').trim();
+    if (k && !seen.has(k.toLowerCase())) seen.set(k.toLowerCase(), k);
+  }
+  return [...seen.values()];
+}
 export function removeHoliday(setup, date, group = '') {
   const ps = setup.paySchedule;
   return withClosures({ ...setup, paySchedule: { ...ps, holidays: ps.holidays.filter((h) => !(h.date === date && (h.group || '') === (group || ''))) } });
