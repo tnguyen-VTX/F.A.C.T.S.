@@ -14,6 +14,7 @@ import { READ_OPTS as SUM_OPTS, readPaymentSummaryWorkbook } from '../lib/paymen
 import { fromCents } from '../lib/prorate.js';
 import { abbrevOf } from '../lib/profile.js';
 import { printFileName, printHTML, printModel } from '../lib/proratedPrint.js';
+import { keepOpen } from './keepOpen.js';
 
 const fyKey = () => `FY${FY.value}`;
 const SRC = { hand: 'typed', filler: 'from the filler', pdf: 'from the PDF', setup: 'from the school\'s positions' };
@@ -200,12 +201,12 @@ export function viewProrated() {
     main.innerHTML = `<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}</p></header><div class="warn">${esc(blocked)} Set it up on the <button class="linkbtn" data-act="nav" data-v="payroll">Payroll setup</button> screen first.</div>`;
     return;
   }
-  main.innerHTML = `<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. A new hire's prorated contract amount, or the balance for a final payout. Nothing here is saved: the printed page is the record. Calendars and the pay schedule come from this school's payroll setup.</p></header>
+  keepOpen(main, `<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. A new hire's prorated contract amount, or the balance for a final payout. Nothing here is saved: the printed page is the record. Calendars and the pay schedule come from this school's payroll setup.</p></header>
   <section class="panel"><div class="filters"><label class="chk"><input type="radio" name="prmode" data-in="prMode" value="newHire"${p.mode === 'newHire' ? ' checked' : ''}> New hire (prorate a contract)</label>
   <label class="chk"><input type="radio" name="prmode" data-in="prMode" value="finalPayout"${p.mode === 'finalPayout' ? ' checked' : ''}> Final payout (leaving before the contract ends)</label></div>
   ${uploadsHTML(p)}<div id="prform">${contractForm(p)}</div>${p.mode === 'newHire' ? '' : ''}${payHTML(p)}${p.mode === 'newHire' ? extraHTML(p) : ''}${stipHTML(p)}
   <label class="fld"><span>Contract days typed by hand (exception)</span><input type="number" min="0" data-in="prDays" value="${esc(p.days)}" style="width:6em"><span class="muted hint">Leave empty: the days are counted from the calendar. A typed number is marked on the result.</span></label></section>
-  <div id="prresult">${resultHTML(p)}</div><div id="prprint">${printSection(p)}</div>`;
+  <div id="prresult">${resultHTML(p)}</div><div id="prprint">${printSection(p)}</div>`);
 }
 function extraHTML(p) {
   return `<h3>A change during the year <span class="muted">(optional)</span></h3><p class="muted">If the FTE or salary changes, add a second segment with its own dates. The contract above covers the first.</p>${p.extra
@@ -219,7 +220,7 @@ function printSection(p) {
 const redraw = () => viewProrated();
 const live = () => {
   const el = $('#prresult');
-  if (el) el.innerHTML = resultHTML(pr());
+  if (el) keepOpen(el, resultHTML(pr()));
   const pp = $('#prprint');
   if (pp) pp.innerHTML = printSection(pr());
 };

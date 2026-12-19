@@ -172,7 +172,7 @@ test/                 Vitest: parser checks against real totals + jsdom smoke te
 fixtures/             Put facts.xlsx here to run the data tests (git-ignored)
 ```
 
-Views render HTML strings. Always pass user or workbook text through `esc()`. Events use delegation: add a
+Views render HTML strings. Always pass user or workbook text through `esc()`. A screen that redraws with `<details>` sections uses `keepOpen(el, html)` (`views/keepOpen.js`) so each section stays open or closed as the user left it (Payroll setup, Prorated salary). Events use delegation: add a
 handler to `ACT` (clicks on `[data-act]`) or `IN` (inputs on `[data-in]`) in `main.js`.
 
 ## Commands

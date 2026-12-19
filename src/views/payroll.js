@@ -13,6 +13,7 @@ import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekda
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
 import { applyPayPeriods, calendarRanges, checkPayCalendars, readPayPeriodsFile } from '../lib/payPeriodsReport.js';
+import { keepOpen } from './keepOpen.js';
 import { calKey, reportCalendars, suggestCalendarType, typeForReportPosition } from '../lib/positionReport.js';
 
 const fyKey = () => `FY${FY.value}`;
@@ -179,6 +180,15 @@ function schedCalsHTML(s) {
   }).join('')}</ul>`;
 }
 
+// A holiday's name, and with its group when it is only for one group, without repeating a group the name already ends with
+// ("School Closed/Holiday (Teacher)" for the Teacher group).
+const holName = (h) => String(h.note || '').trim();
+const holLabel = (h) => {
+  const n = holName(h);
+  if (!h.group) return n;
+  return n.toLowerCase().endsWith(`(${String(h.group).toLowerCase()})`) ? n : `${n} (${h.group})`.trim();
+};
+
 function scheduleHTML(p) {
   const ps = p.setup.paySchedule;
   const found = p.sched.length
@@ -195,7 +205,7 @@ function scheduleHTML(p) {
     <div class="filters"><label>Balloon date AptaFund asks for<select data-in="payBalloonRule"><option value="lastPeriodEnd"${(p.setup.rules?.balloonDate || 'lastPeriodEnd') === 'lastPeriodEnd' ? ' selected' : ''}>End of the last regular pay period</option><option value="balloonPayDate"${p.setup.rules?.balloonDate === 'balloonPayDate' ? ' selected' : ''}>The balloon pay date</option><option value="fixed"${p.setup.rules?.balloonDate === 'fixed' ? ' selected' : ''}>A set month and day</option></select></label>${p.setup.rules?.balloonDate === 'fixed' ? `<label>Month/day<input type="text" size="6" placeholder="5/31" data-in="payBalloonFixed" value="${esc(p.setup.rules?.balloonFixed || '')}"></label>` : ''}<span class="muted">Only for calendars with a balloon. RGS uses the end of the last regular period (5/31); another school may use another date.</span></div>
     <div class="filters"><label><input type="checkbox" data-in="payThrough"${p.setup.rules?.payThroughSchedule ? ' checked' : ''}> A contract that runs to the end of its calendar is paid over every pay period through the end of the pay schedule (not only the periods inside the contract dates)</label><span class="muted">Cesar Chavez and Gilbert do (a full-year contract is still paid through the summer pay dates); a contract that ends earlier stops at its own pay period. Leave it off for a school that stops at the contract end.</span></div>
     <div class="filters"><label>Periods per pay calendar<input type="number" min="0" step="1" style="width:5em" data-in="payRule" data-k="periodsPerYear" value="${esc(ps.rule?.periodsPerYear ?? '')}"></label><label>Pay days of the month<input type="text" style="width:8em" data-in="payRule" data-k="payDays" placeholder="10, 25" value="${esc((ps.rule?.payDays || []).join(', '))}"></label><span class="muted">Optional check for this school (RGS: 24 periods, paid on the 10th and 25th, the business day before when that is a weekend or holiday). A pay date that differs is a warning, not a stop. Leave empty for a school with another schedule.</span></div>
-    <details><summary>Holidays (${ps.holidays.length}): which ones close the school</summary><div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday</th><th>School is open</th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''}</td><td><input type="checkbox" data-in="payHolOpen" data-date="${esc(h.date)}"${h.payOnly ? ' checked' : ''}></td></tr>`).join('')}</tbody></table></div><p class="muted">Every holiday moves a pay date to the business day before. Check "School is open" for a day that is only a payroll or bank holiday: employees work it, so it is not a school closure.</p></details>
+    <details><summary>Holidays (${ps.holidays.length}): which ones close the school</summary><div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday</th><th>School is open</th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(holLabel(h))}</td><td><input type="checkbox" data-in="payHolOpen" data-date="${esc(h.date)}"${h.payOnly ? ' checked' : ''}></td></tr>`).join('')}</tbody></table></div><p class="muted">Every holiday moves a pay date to the business day before. Check "School is open" for a day that is only a payroll or bank holiday: employees work it, so it is not a school closure.</p></details>
     <div class="filters"><label>Exception pay dates<input type="text" style="width:26em" data-in="payRule" data-k="exceptions" placeholder="2026-12-18 winter break, 2027-03-26 spring break" value="${esc((ps.rule?.exceptions || []).map((e) => e.date + (e.note ? ' ' + e.note : '')).join(', '))}"></label><span class="muted">Pay dates that are right even though they break the rule, such as the last day of school before a break. Type each as year-month-day, then an optional note.</span></div>`
     : '<p class="muted">No pay schedule yet.</p>';
   const m = p.man || {};
@@ -207,7 +217,7 @@ function scheduleHTML(p) {
   ${p.manMsg ? `<p class="${/could not|give|line \d|no /i.test(p.manMsg) ? 'warn' : 'muted'}">${esc(p.manMsg)}</p>` : ''}</details>
   <details><summary>Add a holiday or closure (${ps.holidays.length} on the list)</summary>
   <div class="filters"><label>Date<input type="date" data-in="payMan" data-k="holDate" value="${esc(m.holDate || '')}"></label><label>Name<input type="text" size="18" data-in="payMan" data-k="holNote" value="${esc(m.holNote || '')}" placeholder="Winter break"></label><label>Only for (optional group)<input type="text" size="12" data-in="payMan" data-k="holGroup" value="${esc(m.holGroup || '')}" placeholder="Teacher"></label><button class="btn" data-act="payHolAdd"${m.holDate ? '' : ' disabled'}>Add it</button></div>
-  ${ps.holidays.length ? `<p class="muted">${ps.holidays.map((h) => `${esc(h.date)} ${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''} <button class="btn" data-act="payHolDel" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}">Remove</button>`).join(' · ')}</p>` : ''}</details>`;
+  ${ps.holidays.length ? `<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Holiday or closure</th><th>Only for</th><th></th></tr></thead><tbody>${ps.holidays.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(holName(h))}</td><td>${esc(h.group || 'Everyone')}</td><td><button class="btn small" data-act="payHolDel" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : ''}</details>`;
   return `<section class="panel"><h2>Pay schedule</h2>
   ${repHTML(p)}
   ${p.schedMsg ? `<p class="${/no pay schedule tab|could not/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}${hand}</section>`;
@@ -288,8 +298,8 @@ function shareHTML(p) {
 export function viewPayroll() {
   const p = pay();
   const school = PF.profiles[PF.active]?.name || PF.active;
-  $('#main').innerHTML = `<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
-  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`;
+  keepOpen($('#main'), `<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
+  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`);
 }
 const refresh = () => {
   persist();
