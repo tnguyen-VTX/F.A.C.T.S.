@@ -232,3 +232,4 @@ Plan: `plans/final-payout-from-allocation-report.md` (draft). The user's rules s
 - Hourly jobs (Job Type Hourly) are left out of a final payout read from the report: not listed and not in the total.
 - Earned to the last day for a job read from the report = Salary / Work Days (the report's Rate, FTE already in it) x work days to the last day; FTE is not applied again.
 - The report's employee jobs are held only in the open page unless "Save this report in this browser" is ticked, like the other employee reports; its account codes still go to the school profile.
+- Proof: one real RGS final payout matched to the penny (the RGS report with the departed employee's job, the Payment Distribution Summary and AptaFund's amount, all in fixtures/).

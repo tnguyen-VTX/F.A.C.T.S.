@@ -1,12 +1,49 @@
 # Prorated Salary Calculator: a final payout read from the Employee Job With Allocation Details report
 
-Status: **draft, not approved** (started 12/19/2026). No code until "Plan approved."
+Status: **written, waiting for approval** (planned 12/19/2026). No code until "Plan approved."
 
 ## The problem
 
 At a final payout the employee's job already exists in AptaFund, with its salary, dates, FTE, hours, account codes and
 stipends. Today that has to be typed again, or read from a contract filler or contract PDF. AptaFund's
 **Employee Job With Allocation Details** report already holds all of it, one row per account code of each job.
+
+## Who it is for
+
+The business manager (and anyone in the business office) doing a final payout at any of the schools: RGS, Gilbert,
+Cesar Chavez and the next ones. One report pulled from AptaFund replaces looking up and typing the contract and each
+stipend.
+
+## The solution in one paragraph
+
+On a final payout, the user drops the school's Employee Job With Allocation Details report (Primary column, Approved
+jobs only) and the Payment Distribution Summary, picks the employee and types the last day. The employee's Primary job
+fills the contract; the stipends are added with one button; hourly jobs are left out. Earned to the last day is the
+job's daily amount (Salary / Work Days) x work days worked, Paid YTD comes from the Payment Distribution Summary, and the
+result is the one AptaFund final payout job for the total, as today.
+
+## What varies by school (none of it in code)
+
+The report's school name and cycle (checked), the school's account code layout (profile), the Job Name + Work Days to
+contract type matches (each school's Payroll setup), the work calendars and pay schedule (Payroll setup), and the
+stipend defaults (setup rules). Each school's saved report rows are kept under its own key; a report for another school
+asks before loading.
+
+## Fixed rules, not AI
+
+Everything here is fixed rules: grouping rows into jobs, picking the Primary job, the daily amount, counting days on the
+calendar, cents rounded once. No AI is used. The user confirms each new contract type match and picks when the report
+is ambiguous.
+
+## Risks and how they are handled
+
+- A report run without Primary or the Approved filter: a missing column loads nothing; non-Approved rows are left out
+  with a note.
+- The wrong school or year: asks before loading.
+- FTE counted twice: the daily amount comes from AptaFund's own Salary and Work Days, and a 0.5 FTE test proves it.
+- A calendar that disagrees with the job's Work Days: a warning with both counts, before any number is trusted.
+- Out-of-date reports: the Payment Distribution Summary's plan vs the report's Salary is compared and warned.
+- Employee data in the browser: held only in the open page unless saved; saved rows pruned after 30 days.
 
 ## Decided so far
 
@@ -82,6 +119,36 @@ salary job whose plan differs from the report's Salary is a warning (one of the 
 - A job can end early (a Teachers job with about half the days, ending in December): its salary is the job's total
   for its dates, not a full-year salary.
 
-## Open questions
+## How we prove it
 
-1. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
+1. Made-up tests in the report's layout (made-up people): a split account code, two stipends with the same designation,
+   a 0.5 FTE job (FTE not applied twice), an hourly job left out, another school or year, percentages not adding to 100,
+   no Primary job and two Primary jobs.
+2. Gilbert's real report in `fixtures/` (git-ignored), fixture-gated, structure only: one Primary job per employee, every
+   job's percentages add up to 100, Rate x Work Days = Salary.
+3. **One real RGS final payout to the penny** (decided 12/19/2026): the user pulls RGS's report (Primary column, with
+   the departed employee's job included, since it is now Closed), the Payment Distribution Summary, and AptaFund's final
+   payout amount for that employee, all into `fixtures/`. A fixture-gated test reads that one employee's job (with an
+   option that keeps Closed rows, used only by the test) and must match AptaFund's amount exactly. The build is not
+   called done until it does. Nothing from those files is written into the repo.
+
+## Build steps, smallest first
+
+1. `lib/jobAllocationReport.js` (pure): read the report into jobs (rows grouped, percentages, Primary, status and
+   type filters, school and cycle from the header lines) with its checks; tests with made-up rows.
+2. The contract type match: Job Name + Work Days pairs, suggested and saved in the school's Payroll setup (beside
+   `rules.positionCalendars`); tests.
+3. The calculation for a contract read from a job: daily = Salary / Work Days, earned = daily x work days to the last
+   day, FTE shown only; the calendar vs Work Days warning and the summary plan warning; tests incl. the 0.5 FTE case.
+4. Load reports: the Payroll account codes card also keeps the jobs (page only unless saved, Remove, 30 days); tests.
+5. Prorated salary: the "Employee in the jobs report" picker at a final payout, the contract filled with "from the jobs
+   report" sources, "Add these N stipends", the printout's daily rate line and footer; UI tests.
+6. Gilbert's report fixture-gated structure test; the RGS penny check once the user has put the files in `fixtures/`.
+7. Docs (CLAUDE.md, How to use, the workflow notes, the checklist), the single file rebuilt and copied.
+
+## How to explain it
+
+To a director or an auditor: "When someone leaves, we no longer retype their contract. We pull AptaFund's own job
+report, the calculator takes the job exactly as AptaFund holds it, counts the days worked on the school's calendar,
+subtracts what AptaFund shows as paid, and prints one page with every source listed. The same steps work at every
+school, and it was checked to the penny on a real payout."
