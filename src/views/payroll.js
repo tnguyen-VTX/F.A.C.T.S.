@@ -13,6 +13,7 @@ import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekda
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
 import { applyPayPeriods, calendarRanges, checkPayCalendars, readPayPeriodsFile } from '../lib/payPeriodsReport.js';
+import { calKey, reportCalendars, suggestCalendarType, typeForReportPosition } from '../lib/positionReport.js';
 
 const fyKey = () => `FY${FY.value}`;
 const KIND_LABEL = { instructional: 'Instructional day', 'non-instructional': 'Non-instructional work day', admin: 'Administrative contract day', closed: 'Closed (holiday, break)', unknown: 'Choose…' };
@@ -214,21 +215,42 @@ function scheduleHTML(p) {
 
 // Positions: which contract type (work calendar, pay calendar, hours) each position the school hires has.
 const normPos = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+// The Master Positions report's Calendar and Contract Days pairs, each pointed at a contract type (confirmed once, saved in the setup).
+function reportCalsHTML(p, listed) {
+  const pairs = reportCalendars(listed);
+  const types = p.setup.contractTypes;
+  if (!pairs.length || !types.length) return '';
+  const set = p.setup.rules?.positionCalendars || {};
+  const how = { name: 'same name', 'pay calendar': 'same pay calendar name', days: 'same contract days' };
+  const rows = pairs.map((x) => {
+    const chosen = set[x.key] && types.some((t) => t.id === set[x.key]) ? set[x.key] : '';
+    const sug = chosen ? null : suggestCalendarType(p.setup, x.calendar, x.days);
+    const v = chosen || sug?.id || '';
+    return `<tr><td>${esc(x.calendar || '(none)')}</td><td>${x.days ?? ''}</td><td>${x.titles.length} <span class="muted">(${esc(x.titles.slice(0, 3).join(', '))}${x.titles.length > 3 ? ', …' : ''})</span></td><td><select data-in="payPosCal" data-key="${esc(x.key)}"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${v === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select> ${chosen ? '<span class="muted">confirmed</span>' : sug ? `<span class="muted">suggested (${esc(how[sug.how])})</span>` : '<span class="warn notice">choose one</span>'}</td></tr>`;
+  }).join('');
+  return `<h3>Calendars in the Master Positions report</h3><p class="muted">The report gives each active position an AptaFund calendar and its contract days. One calendar can hold several day counts, so each pair below points to one contract type. Adding the school's positions uses these; choosing one here also fills positions already listed that have no contract type yet.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Calendar in the report</th><th>Contract days</th><th>Active positions</th><th>Contract type</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${pairs.some((x) => !(set[x.key] && types.some((t) => t.id === set[x.key])) && suggestCalendarType(p.setup, x.calendar, x.days)) ? '<div class="toolbar"><button class="btn" data-act="payPosCalOk">Confirm the suggested contract types</button> <span class="muted">Saves them with the setup, so they stay even if a contract type is renamed or its days change.</span></div>' : ''}`;
+}
+
 function positionsHTML(p) {
   const types = p.setup.contractTypes;
   const pos = p.setup.positions || [];
   const sel = (i, v) => `<select data-in="payPos" data-i="${i}" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${v === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`;
   const listed = (PF.profiles[PF.active]?.positions || []);
   const missing = listed.filter((x) => x.active !== false).filter((x) => !pos.some((y) => normPos(y.title) === normPos(x.title)));
-  const rows = pos.map((x, i) => `<tr><td><input type="text" size="30" data-in="payPos" data-i="${i}" data-k="title" value="${esc(x.title)}"></td><td>${sel(i, x.contractTypeId)}</td><td><input type="number" min="0" step="0.25" style="width:5em" data-in="payPos" data-i="${i}" data-k="hoursPerDay" value="${x.hoursPerDay ?? ''}" placeholder="type's"></td><td><button class="btn" data-act="payPosDel" data-i="${i}">Remove</button></td></tr>`).join('');
+  const fromRep = (title) => listed.find((y) => normPos(y.title) === normPos(title));
+  const repCol = listed.some((y) => y.calendar || y.contractDays != null);
+  const rows = pos.map((x, i) => `<tr><td><input type="text" size="30" data-in="payPos" data-i="${i}" data-k="title" value="${esc(x.title)}"></td>${repCol ? `<td class="muted">${(() => { const y = fromRep(x.title); return y ? esc([y.calendar, y.contractDays].filter((v) => v != null && v !== '').join(', ')) : ''; })()}</td>` : ''}<td>${sel(i, x.contractTypeId)}</td><td><input type="number" min="0" step="0.25" style="width:5em" data-in="payPos" data-i="${i}" data-k="hoursPerDay" value="${x.hoursPerDay ?? ''}" placeholder="type's"></td><td><button class="btn" data-act="payPosDel" data-i="${i}">Remove</button></td></tr>`).join('');
   return `<section class="panel"><h2>Positions</h2><p class="muted">The positions this school hires, each with its contract type. A contract type carries the work calendar, pay calendar and hours per day; a position can have its own hours per day (leave empty to use the contract type's). In the calculator, choosing a position picks its contract type; you can still change it for one employee.</p>
   ${types.length ? '' : '<p class="warn">Add the work calendars first: each position points to a contract type.</p>'}
-  ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Position</th><th>Contract type</th><th>Hours/day</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No positions yet.</p>'}
+  ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>Position</th>${repCol ? '<th>Report calendar, days</th>' : ''}<th>Contract type</th><th>Hours/day</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No positions yet.</p>'}
   <div class="filters"><label>New position<input type="text" size="30" data-in="payPosNew" data-k="title" value="${esc(p.posNew.title)}" placeholder="Special Education Teacher"></label><label>Contract type<select data-in="payPosNew" data-k="contractTypeId"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${p.posNew.contractTypeId === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><button class="btn" data-act="payPosAdd"${p.posNew.title.trim() ? '' : ' disabled'}>Add position</button></div>
   <details><summary>Paste a list</summary><p class="muted">One position per line: the title, a comma or tab, then the contract type's name (for example <code>Math Teacher, Teacher</code>). A type name that does not match is left blank for you to choose.</p>
   <textarea data-in="payPosBulk" rows="5" cols="60">${esc(p.posBulk)}</textarea><div><button class="btn" data-act="payPosBulkGo"${p.posBulk.trim() ? '' : ' disabled'}>Add these positions</button></div></details>
   ${listed.length ? `<div class="filters"><label>Contract days in the report that mean another count<input type="text" size="14" data-in="payDayAlias" placeholder="191=190" value="${esc(dayAliasText(p.setup.rules?.dayAliases))}"></label><span class="muted">A Master Positions report may print 191 for what is a 190-day calendar. Used when the positions are added below.</span></div>
-  <div class="toolbar"><button class="btn" data-act="payPosFromSchool"${missing.length ? '' : ' disabled'}>Add the school's positions (${missing.length} not here yet)</button> <span class="muted">From the Positions list on the Schools screen. Then choose each one's contract type.</span></div>` : '<p class="muted">The Schools screen can hold the full list of positions (open a Master Position report there).</p>'}
+  <div id="payposcals">${reportCalsHTML(p, listed)}</div>
+  <div class="toolbar"><button class="btn" data-act="payPosFromSchool"${missing.length ? '' : ' disabled'}>Add the school's positions (${missing.length} not here yet)</button> <span class="muted">From the Positions list on the Schools screen, each with the contract type its report calendar points to. Choose the rest by hand.</span></div>` : '<p class="muted">The Schools screen can hold the full list of positions (open a Master Position report there).</p>'}
   ${p.posMsg ? `<p class="muted">${esc(p.posMsg)}</p>` : ''}</section>`;
 }
 
@@ -344,21 +366,31 @@ export const PAY_ACT = {
     p.setup = setPositions(p.setup, (p.setup.positions || []).filter((_, i) => i !== +t.dataset.i));
     refresh();
   },
+  payPosCalOk: () => {
+    const p = pay();
+    const map = { ...(p.setup.rules?.positionCalendars || {}) };
+    for (const x of reportCalendars(PF.profiles[PF.active]?.positions || [])) {
+      if (map[x.key] && p.setup.contractTypes.some((t) => t.id === map[x.key])) continue;
+      const s = suggestCalendarType(p.setup, x.calendar, x.days);
+      if (s) map[x.key] = s.id;
+    }
+    p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), positionCalendars: map } };
+    persist();
+    refresh();
+  },
   payPosFromSchool: () => {
     const p = pay();
     const have = (p.setup.positions || []);
     // an inactive position (the report's Status) is left out; the contract type is the one whose contract days equal the position's
-    const alias = p.setup.rules?.dayAliases || {};
     const add = (PF.profiles[PF.active]?.positions || []).filter((x) => x.active !== false && !have.some((y) => normPos(y.title) === normPos(x.title))).map((x) => {
-      const days = x.contractDays ? alias[String(x.contractDays)] ?? x.contractDays : null;
-      const hit = days ? p.setup.contractTypes.filter((c) => Number(c.declaredDays) === Number(days)) : [];
+      const hit = typeForReportPosition(p.setup, x);
       // a stipend position is a job that must not count: 0.10 hours per day whatever the report says
       const hrs = /^stipends?\b/i.test(x.title.trim()) ? 0.1 : x.hoursPerDay;
-      return { title: x.title, contractTypeId: hit.length === 1 ? hit[0].id : '', ...(hrs != null ? { hoursPerDay: hrs } : {}) };
+      return { title: x.title, contractTypeId: hit?.id || '', ...(hrs != null ? { hoursPerDay: hrs } : {}) };
     });
     p.setup = setPositions(p.setup, [...have, ...add]);
     const matched = add.filter((x) => x.contractTypeId).length;
-    p.posMsg = `Added ${add.length} position(s) from the school's list; ${matched} got a contract type from their contract days${add.length - matched ? `, ${add.length - matched} need one chosen` : ''}.`;
+    p.posMsg = `Added ${add.length} position(s) from the school's list; ${matched} got a contract type from their report calendar and contract days${add.length - matched ? `, ${add.length - matched} need one chosen` : ''}.`;
     persist();
     refresh();
   },
@@ -577,10 +609,34 @@ export const PAY_IN = {
   payNewType: (t) => {
     pay().newType = t.value;
   },
+  payPosCal: (t) => {
+    const p = pay();
+    const rules = { ...(p.setup.rules || {}) };
+    const map = { ...(rules.positionCalendars || {}) };
+    if (t.value) map[t.dataset.key] = t.value; else delete map[t.dataset.key];
+    p.setup = { ...p.setup, rules: { ...rules, positionCalendars: map } };
+    // positions already listed with no contract type, whose report calendar is this pair, take it
+    const listed = PF.profiles[PF.active]?.positions || [];
+    let n = 0;
+    const pos = (p.setup.positions || []).map((x) => {
+      if (x.contractTypeId || !t.value) return x;
+      const src = listed.find((y) => normPos(y.title) === normPos(x.title));
+      if (!src || calKey(src.calendar, src.contractDays) !== t.dataset.key) return x;
+      n += 1;
+      return { ...x, contractTypeId: t.value };
+    });
+    if (n) p.setup = setPositions(p.setup, pos);
+    p.posMsg = n ? `${n} position(s) already listed took this contract type.` : '';
+    persist();
+    refresh();
+  },
   payDayAlias: (t) => {
     const p = pay();
     p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), dayAliases: parseDayAliases(t.value) } };
     persist();
+    // the suggestions by contract days use the aliases; redraw only the table so the box keeps its focus
+    const el = $('#payposcals');
+    if (el) el.innerHTML = reportCalsHTML(p, PF.profiles[PF.active]?.positions || []);
   },
   payPos: (t) => {
     const p = pay();

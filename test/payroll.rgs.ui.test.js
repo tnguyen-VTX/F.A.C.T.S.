@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 
-const CAL = 'fixtures/rgs-work-calendars-fy2027.xlsx', PAY = 'fixtures/rgs-pay-schedule.xlsx';
+const CAL = 'fixtures/rgs-work-calendars-fy2027.xlsx', PAY = 'fixtures/rgs-pay-schedule.xlsx', POS = 'fixtures/rgs-master-positions.xlsx';
 const click = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 const input = (el, v) => { if (v !== undefined) el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
 const check = (el, on) => { el.checked = on; el.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -42,5 +42,31 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('RGS payroll setup flow', 
     const pays = { '240-day-12-month': 'Director', '225-day-12-month': '225-Day_12-Month', '205-day-11-month': '11 month', '190-day-9-month': '9 month' };
     for (const [id, name] of Object.entries(pays)) input($(`select[data-in="payCt"][data-id="${id}"][data-k="payCalendar"]`), name);
     expect($('#paychecks').textContent).toMatch(/Nothing stops this setup/);
+  });
+  it.skipIf(!existsSync(POS))('the Master Positions report\'s calendar and contract days give each active position its contract type', async () => {
+    const XLSX = await import('xlsx');
+    const { readPositionRows } = await import('../src/lib/positionReport.js');
+    const { PF } = await import('../src/state.js');
+    const wb = XLSX.read(readFileSync(POS));
+    const listed = readPositionRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null })).positions;
+    PF.profiles[PF.active].positions = listed;
+    click($('.nav button[data-v="payroll"]'));
+    const sel = (key) => $(`select[data-in="payPosCal"][data-key="${key}"]`);
+    // 191 is not a contract type's day count until the school says 191 = 190
+    expect(sel('Staff Calendar|191').value).toBe('');
+    expect(sel('Executive Director|240').value).toBe('240-day-12-month');
+    input($('input[data-in="payDayAlias"]'), '191=190');
+    expect(sel('Staff Calendar|191').value).toBe('190-day-9-month');
+    expect(sel('Staff Calendar|205').value).toBe('205-day-11-month');
+    click($('button[data-act="payPosFromSchool"]'));
+    const active = listed.filter((x) => x.active !== false).length;
+    const chosen = [...document.querySelectorAll('select[data-in="payPos"][data-k="contractTypeId"]')];
+    expect(chosen).toHaveLength(active);
+    expect(chosen.every((s) => s.value)).toBe(true);
+    // confirming the suggestions saves them with the setup
+    expect($('#main').textContent).not.toMatch(/confirmed/);
+    click($('button[data-act="payPosCalOk"]'));
+    expect([...document.querySelectorAll('select[data-in="payPosCal"]')].every((s) => s.nextElementSibling?.textContent === 'confirmed')).toBe(true);
+    expect($('button[data-act="payPosCalOk"]')).toBeNull();
   });
 });
