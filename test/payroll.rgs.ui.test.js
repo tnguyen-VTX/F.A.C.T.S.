@@ -35,7 +35,7 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('RGS payroll setup flow', 
     click($('button[data-act="payApplyCals"]'));
     expect($('#main').textContent).toMatch(/190-Day_9-Month: 190 work days, every month matches/);
     expect($('#main').textContent).not.toMatch(/differ from the counts/);
-    pick($('input[data-in="payPayFile"]'), file(PAY));
+    pick($('input[data-in="payRepFile"]'), file(PAY));
     await flush();
     input($('select[data-in="paySchedPick"]'), 'FY27 Pay Schedule');
     click($('button[data-act="payUseSched"]'));

@@ -1,4 +1,4 @@
-// Reads a school's pay schedule workbook (one tab per fiscal year: "FY27 Pay Schedule") into the shape payroll setup uses:
+// Reads a school's pay schedule workbook (one tab per fiscal year: "FY27", "FY27 Pay Schedule" or "FY27 Pay Periods") into the shape payroll setup uses:
 // { balloonPayDate, periods: [{ no, from, thru, payDate, benefitMonth, calendars: [] }], holidays: [{ date, note }] }.
 // Tolerates the older RGS tabs (text dates, stray rows) and says what it skipped or could not tell. Pure: no DOM, no storage.
 import * as XLSX from 'xlsx';
@@ -101,16 +101,19 @@ export function readHolidays(ws, afterRow = -1) {
   return out;
 }
 
-// Every pay schedule tab of a workbook: [{ sheet, fiscalYear, schedule }]. "FY27 Pay Schedule" is fiscal year 2027.
+// Every pay schedule tab of a workbook: [{ sheet, fiscalYear, schedule }]. A tab named for a fiscal year ("FY27", "FY27 Pay Schedule",
+// "FY27 Pay Periods", "FY 2027 ...") whose rows read as pay periods; "FY27 Holidays" (or Closures) is its holiday list, and other
+// tabs of the year (a school calendar) are not pay schedules. Each pay calendar is a column of the schedule marked 1 on its periods.
+const NOT_SCHEDULE = /holiday|closure|calendar/i;
 export function readPayScheduleWorkbook(wb) {
   const out = [];
   for (const name of wb.SheetNames) {
-    const m = name.trim().match(/^FY\s?(\d{2,4})\s+Pay (?:Schedule|Periods)$/i);
-    if (!m) continue;
+    const m = name.trim().match(/^FY\s?(\d{2}|\d{4})\b/i);
+    if (!m || NOT_SCHEDULE.test(name)) continue;
     const yy = m[1].length === 2 ? 2000 + Number(m[1]) : Number(m[1]);
     const hol = wb.SheetNames.find((n) => new RegExp(`^FY\\s?${m[1]}\\s+(Holidays|Closures)$`, 'i').test(n.trim()));
     const schedule = readPaySchedule(wb.Sheets[name], hol ? wb.Sheets[hol] : null);
-    if (schedule) out.push({ sheet: name, fiscalYear: `FY${yy}`, schedule });
+    if (schedule && schedule.periods.length) out.push({ sheet: name, fiscalYear: `FY${yy}`, schedule });
   }
   return out;
 }

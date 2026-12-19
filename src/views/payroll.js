@@ -154,7 +154,7 @@ const repChecks = (p) => {
 function repHTML(p) {
   const r = p.rep || { cals: [] };
   const has = r.periods?.length;
-  return `<div class="toolbar"><label class="btn primary">Choose the Payroll Pay Periods Report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="payRepFile" hidden></label> <span class="muted">From AptaFund. It lists every pay period but not which pay calendars use them, so you add that below.</span></div>
+  return `<div class="toolbar"><label class="btn primary">Choose the pay schedule (.xlsx)…<input type="file" accept=".xlsx,.xls,.xlsm" data-in="payRepFile" hidden></label> <span class="muted">Either the school's pay schedule workbook (a tab per year, such as "FY27", "FY27 Pay Schedule" or "FY27 Pay Periods", with a column per pay calendar): its pay calendars are added for you. Or AptaFund's Payroll Pay Periods Report: it lists every pay period but not which pay calendars use them, so you add that below.</span></div>
   ${r.msg ? `<p class="${/no |could not|not a/i.test(r.msg) ? 'warn' : 'muted'}">${esc(r.msg)}</p>` : ''}
   ${has ? `<h4>Pay calendars</h4><p class="muted">A pay calendar is a group of employees paid on the same dates (for example Teachers and Admin). Name each one and give its first and last period number from the report.</p>
   ${r.cals.map((c, i) => `<div class="filters"><label>Calendar name<input type="text" size="18" data-in="payRepCal" data-i="${i}" data-k="name" value="${esc(c.name)}" placeholder="Teachers"></label><label>First period<input type="number" min="1" style="width:6em" data-in="payRepCal" data-i="${i}" data-k="from" value="${esc(c.from)}"></label><label>Last period<input type="number" min="1" style="width:6em" data-in="payRepCal" data-i="${i}" data-k="to" value="${esc(c.to)}"></label><button class="btn small" data-act="payRepDel" data-i="${i}">Remove</button></div>`).join('')}
@@ -163,13 +163,28 @@ function repHTML(p) {
   <div id="payrepchecks">${repChecks(p)}</div>` : ''}`;
 }
 
+// The pay calendars of a school pay schedule tab with their first and last period and pay dates.
+function schedCalsHTML(s) {
+  const by = new Map();
+  for (const r of s.periods) for (const n of r.calendars || []) {
+    const e = by.get(n) || { regular: [], summer: 0 };
+    if (r.from) e.regular.push(r); else e.summer += 1;
+    by.set(n, e);
+  }
+  if (!by.size) return '<p class="warn">No pay calendar columns were found on this tab (a column per calendar, marked 1 on its periods).</p>';
+  return `<p>Pay calendars that will be added:</p><ul>${[...by].map(([n, e]) => {
+    const a = e.regular[0], b = e.regular[e.regular.length - 1];
+    return `<li><b>${esc(n)}</b>: ${a ? `periods ${esc(a.no)} to ${esc(b.no)} (${e.regular.length} periods), ${esc(a.from)} to ${esc(b.thru)}, last pay date ${esc(b.payDate)}` : 'no regular periods'}${e.summer ? `, plus ${e.summer} summer installment(s)` : ''}</li>`;
+  }).join('')}</ul>`;
+}
+
 function scheduleHTML(p) {
   const ps = p.setup.paySchedule;
   const found = p.sched.length
     ? `<div class="filters"><label>Pay schedule tab<select data-in="paySchedPick">${p.sched.map((x) => `<option value="${esc(x.sheet)}"${p.schedPick === x.sheet ? ' selected' : ''}>${esc(x.sheet)} (${esc(x.fiscalYear)})</option>`).join('')}</select></label>
     <button class="btn" data-act="payUseSched">Use this pay schedule</button></div>${(() => {
       const x = p.sched.find((s) => s.sheet === p.schedPick);
-      return x ? `<p class="muted">${x.schedule.periods.length} rows, balloon pay date ${esc(x.schedule.balloonPayDate || 'not found')}, ${x.schedule.holidays.length} holidays.${x.schedule.warnings?.length ? ' ' + esc(x.schedule.warnings.map((w) => w.text || w).join(' ')) : ''}</p>` : '';
+      return x ? `<p class="muted">${x.schedule.periods.length} rows, balloon pay date ${esc(x.schedule.balloonPayDate || 'none in the file (set it below after using it, if a calendar has one)')}, ${x.schedule.holidays.length} holidays.${x.schedule.warnings?.length ? ' ' + esc(x.schedule.warnings.map((w) => w.text || w).join(' ')) : ''}</p>${schedCalsHTML(x.schedule)}` : '';
     })()}`
     : '';
   const cur = ps.periods.length
@@ -194,9 +209,7 @@ function scheduleHTML(p) {
   ${ps.holidays.length ? `<p class="muted">${ps.holidays.map((h) => `${esc(h.date)} ${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''} <button class="btn" data-act="payHolDel" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}">Remove</button>`).join(' · ')}</p>` : ''}</details>`;
   return `<section class="panel"><h2>Pay schedule</h2>
   ${repHTML(p)}
-  <details${p.schedMsg || p.sched.length ? ' open' : ''}><summary>Or a school's own pay schedule workbook</summary>
-  <div class="toolbar"><label class="btn">Choose the pay schedule workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payPayFile" hidden></label> <span class="muted">One tab per year, named like "FY27 Pay Schedule". Only for a school whose workbook has one.</span></div>
-  ${p.schedMsg ? `<p class="${/no pay schedule tab/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}</details>${cur}${hand}</section>`;
+  ${p.schedMsg ? `<p class="${/no pay schedule tab|could not/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}${hand}</section>`;
 }
 
 // Positions: which contract type (work calendar, pay calendar, hours) each position the school hires has.
@@ -423,7 +436,8 @@ export const PAY_ACT = {
     const x = p.sched.find((s) => s.sheet === p.schedPick);
     if (!x) return;
     p.setup = applyPaySchedule(p.setup, x.schedule);
-    p.schedMsg = `Using "${x.sheet}".`;
+    p.schedMsg = `Using "${x.sheet}": its pay calendars were added (${payCalendarNames(p.setup).join(', ')}).`;
+    p.sched = [];
     refresh();
   },
   payExport: () => {
@@ -450,6 +464,14 @@ export const PAY_ACT = {
   },
 };
 
+// A school pay schedule workbook was read: offer its tabs, the current fiscal year first.
+function pickSched(p, tabs, fileName) {
+  p.sched = tabs;
+  const mine = tabs.find((x) => x.fiscalYear === fyKey());
+  p.schedPick = (mine || tabs[0]).sheet;
+  p.schedMsg = `Read the pay schedule workbook ${fileName}: ${tabs.length} year tab(s). ${mine ? `Found ${fyKey()} ("${mine.sheet}").` : `${fyKey()} is not in this file; pick a tab.`} Check the pay calendars below, then choose "Use this pay schedule".`;
+}
+
 function manPeriods(r) {
   const p = pay();
   const names = String(p.man?.cals || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -468,6 +490,18 @@ export const PAY_IN = {
     const p = pay();
     const f = t.files?.[0];
     if (!f) return;
+    p.schedMsg = '';
+    p.sched = [];
+    try {
+      // A school's pay schedule workbook (a tab per fiscal year with a column per pay calendar) brings its calendars along.
+      const tabs = readPayScheduleWorkbook(XLSX.read(await buf(t), PAY_OPTS));
+      if (tabs.length) {
+        p.rep = null;
+        pickSched(p, tabs, f.name);
+        viewPayroll();
+        return;
+      }
+    } catch (e) { /* not a workbook this reader knows; try the AptaFund report below */ }
     try {
       const r = await readPayPeriodsFile(f);
       const cals = calendarRanges(p.setup);
@@ -578,20 +612,6 @@ export const PAY_IN = {
       p.tplMsg = 'That file could not be read as a workbook.';
     }
     refresh();
-  },
-  payPayFile: async (t) => {
-    const p = pay();
-    if (!t.files?.[0]) return;
-    try {
-      p.sched = readPayScheduleWorkbook(XLSX.read(await buf(t), PAY_OPTS));
-      const mine = p.sched.find((x) => x.fiscalYear === fyKey());
-      p.schedPick = (mine || p.sched[0])?.sheet || '';
-      p.schedMsg = p.sched.length ? (mine ? `Found ${fyKey()}.` : `${fyKey()} is not in this file; pick a tab.`) : 'No pay schedule tab was found (a tab is named like "FY27 Pay Schedule"). Nothing was loaded. If this is AptaFund\'s Payroll Pay Periods Report, use "Choose the Payroll Pay Periods Report" above.';
-    } catch (e) {
-      p.sched = [];
-      p.schedMsg = 'That file could not be read as a workbook.';
-    }
-    viewPayroll();
   },
   paySchedPick: (t) => {
     pay().schedPick = t.value;

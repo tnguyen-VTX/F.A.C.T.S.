@@ -33,6 +33,6 @@ If `npm install` cannot reach `cdn.sheetjs.com` (the spreadsheet reader is downl
 ## Check after deploying
 
 - Each page loads, its menu shows five items, and the title is "BAR Builder", "Journal Entry Maker" or "Prorated Salary Calculator".
-- On the calculator: one top bar and one title band (not two), Payroll setup opens, and a school's Payroll Pay Periods Report can be chosen there (read in the browser; nothing is sent).
+- On the calculator: one top bar and one title band (not two), Payroll setup opens, and a school's pay schedule workbook or Payroll Pay Periods Report can be chosen there (read in the browser; nothing is sent).
 - Load reports accepts an Account Summary (.xlsx) and a Fund Audit (.csv), on either page, and nothing is sent anywhere (browser developer tools, Network tab: only requests to the same site).
 - Contact for problems: tim.nguyen@vertexeducation.com.
