@@ -36,6 +36,14 @@ stipends. Today that has to be typed again, or read from a contract filler or co
   needs nothing special. The printout says the salary came from the report, shows "Daily rate (Salary / Work Days)",
   and shows FTE for information only. Before the build is called done, one real past final payout is checked against
   AptaFund to the penny.
+- **Where it goes in:** the Load reports card that takes this report today (Payroll account codes) does two things.
+  The account codes go into the school profile as today (codes and job labels only). The employee jobs are held only
+  in the open page, like the other employee reports, unless "Save this report in this browser" is ticked (parsed rows
+  in IndexedDB per school and year, 30 days, Remove); the card says the report has names and pay. Prorated salary
+  gets its own button for the report too. At a final payout a picker "Employee in the jobs report" fills the contract
+  (salary and work days, dates, FTE, hours per day, account codes with percentages, contract type from its match) and
+  offers "Add these N stipends" for the employee's stipends. Each field's source reads "from the jobs report", and the
+  printout footer lists the report.
 - **Contract type** comes from the pair Job Name + Work Days, like the Master Positions report's Calendar + Contract
   Days pair: the first time a pair is seen the app suggests a contract type and the user confirms it; the match is
   saved in that school's Payroll setup and used from then on. Stipends follow the match of the employee's main job.
@@ -61,7 +69,5 @@ stipends. Today that has to be typed again, or read from a contract filler or co
 
 ## Open questions
 
-1. Where the report is dropped: its existing Load reports card (Payroll account codes), which then also offers its
-   jobs at a final payout; and whether its employee rows are kept only in the open page unless saved.
-2. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
-3. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
+1. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
+2. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
