@@ -13,6 +13,7 @@ import { addLocationId, entryToProfileFields, findSchools } from '../lib/schoolD
 import { makeProfileId } from '../lib/profileStore.js';
 import { PF, UI } from '../state.js';
 import { positionLines } from '../lib/positionReport.js';
+import { badCodes, codeLines } from '../lib/allocationReport.js';
 
 // PED's directory loads only when someone searches it.
 let DIR = null;
@@ -58,6 +59,7 @@ export function scOpen(id) {
     priorityText: base.donorPriority.join(', '),
     benefitsText: benefitLines(base.salaryBenefits),
     positionsText: positionLines(base.positions),
+    codesText: codeLines(base.accountCodes),
     errors: [],
   };
 }
@@ -143,6 +145,11 @@ export function scForm() {
   <div class="toolbar"><label class="btn">Open a Master Position report (.xlsx or .csv)…<input type="file" accept=".xlsx,.xls,.csv" data-in="scPosFile" hidden></label></div>
   <label class="fld"><span>Positions (${(d.positions || []).length})</span><textarea rows="6" data-in="scPositions" placeholder="Math Teacher&#10;Dean of Students">${esc(sc.positionsText || '')}</textarea></label>
   ${sc.posMsg ? `<p class="${/no position|no .* column/i.test(sc.posMsg) ? 'warn' : 'muted'}">${esc(sc.posMsg)}</p>` : ''}
+  <h3>Payroll account codes</h3>
+  <p class="muted">The account codes this school pays employees from. Open AptaFund's Employee Job With Allocation Details report to add them (only the codes and the job name are kept: no employee names, pay or dates), or type them (one per line, a code then an optional label). The Prorated salary screen offers them as you type an account code. Adding from a report keeps the codes already listed.</p>
+  <div class="toolbar"><label class="btn">Open an Employee Job With Allocation Details report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="scCodeFile" hidden></label></div>
+  <label class="fld"><span>Account codes (${(d.accountCodes || []).length})</span><textarea rows="6" data-in="scCodes" placeholder="11000-1000-51100-1010-001707-1411, Teacher">${esc(sc.codesText || '')}</textarea></label>
+  ${sc.codeMsg ? `<p class="${/no account|none of|not a|no "/i.test(sc.codeMsg) ? 'warn' : 'muted'}">${esc(sc.codeMsg)}</p>` : ''}
   <h3>Funds</h3>
   <label class="fld"><span>One per line: code, name, then F for flowthrough and R for reimbursable</span><textarea rows="6" data-in="scFunds" placeholder="24101, Title I Part A, F">${esc(sc.fundsText)}</textarea></label>
   <h3>BAR defaults</h3>

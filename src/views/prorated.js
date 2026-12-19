@@ -29,6 +29,11 @@ export function pr() {
   }
   return UI.pr;
 }
+// The school's payroll account codes (Schools screen), offered while typing an account code
+const codeList = () => {
+  const list = PF.profiles[PF.active]?.accountCodes || [];
+  return `<datalist id="prCodes">${list.map((c) => `<option value="${esc(c.code)}">${esc(c.label || '')}</option>`).join('')}</datalist>`;
+};
 const badge = (c, k) => (c.source?.[k] ? `<span class="muted hint">${SRC[c.source[k]] || c.source[k]}</span>` : '');
 const fld = (label, inner, hint = '') => `<label class="fld"><span>${label}</span>${inner}${hint ? `<span class="muted hint">${hint}</span>` : ''}</label>`;
 
@@ -132,7 +137,7 @@ function contractForm(p) {
   ${fld('Start date ' + badge(c, 'start'), `<input type="date" data-in="prC" data-k="start" value="${esc(c.start)}">`)}
   ${fld(p.mode === 'finalPayout' ? 'Contract end date ' + badge(c, 'end') : 'End date ' + badge(c, 'end'), `<input type="date" data-in="prC" data-k="end" value="${esc(c.end)}">`, p.mode === 'newHire' ? 'Usually the contract type\'s last day.' : '')}
   </div>
-  <h4>Account codes <span class="muted">(percent of the salary)</span></h4>${lines.map((l, i) => `<div class="filters"><label>Code<input type="text" size="42" data-in="prLine" data-i="${i}" data-k="code" value="${esc(l.code)}"></label><label>%<input type="number" step="0.01" min="0" max="100" style="width:6em" data-in="prLine" data-i="${i}" data-k="percent" value="${l.percent ?? ''}"></label></div>`).join('')}`;
+  <h4>Account codes <span class="muted">(percent of the salary)</span></h4>${lines.map((l, i) => `<div class="filters"><label>Code<input type="text" size="42" data-in="prLine" data-i="${i}" data-k="code" list="prCodes" value="${esc(l.code)}"></label><label>%<input type="number" step="0.01" min="0" max="100" style="width:6em" data-in="prLine" data-i="${i}" data-k="percent" value="${l.percent ?? ''}"></label></div>`).join('')}${codeList()}`;
 }
 
 function uploadsHTML(p) {
@@ -167,7 +172,7 @@ function stipHTML(p) {
     <div class="filters">
     <label>Start<input type="date" ${inp(i, 'start', s.start)}></label><label>End<input type="date" ${inp(i, 'end', s.end)}></label>
     <label>Pay date<input type="date" ${inp(i, 'firstInstall', s.firstInstall)}></label>
-    <label>Account code<input type="text" ${inp(i, 'code', s.code)} size="34"></label></div>
+    <label>Account code<input type="text" list="prCodes" ${inp(i, 'code', s.code)} size="34"></label></div>
     <div class="filters">
     <label>Paid so far (final payout)<input type="number" step="0.01" min="0" style="width:8em" ${inp(i, 'paid', s.paid, ' placeholder="0.00"')}></label>
     <label>Job FTE<input type="number" step="0.01" min="0" style="width:6em" ${inp(i, 'fte', s.fte, ` placeholder="${esc(p.setup?.rules?.stipendFte ?? 0)}"`)}></label>

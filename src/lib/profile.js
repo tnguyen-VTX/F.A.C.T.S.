@@ -42,6 +42,7 @@ export function newProfile(over = {}) {
     salaryBenefits: {},
     fteObjects: ['511'], // object prefixes whose BAR lines carry an FTE change (salaries)
     defaultCushion: { type: 'amount', value: 0 },
+    accountCodes: [], // { code, label }: payroll account codes the school uses (AptaFund Employee Job With Allocation Details report or typed); offered as suggestions in the Prorated salary calculator
     positions: [], // { title, code }: the positions the school hires (AptaFund Master Position report or typed); the payroll setup maps each to a contract type
     contacts: [], // { name, title }: typed by the user, never committed
     ...over,
@@ -122,6 +123,10 @@ export function validateProfile(p) {
       if (!/^\d{5}$/.test(String(b.obj)) || !(b.pct > 0 && b.pct < 1))
         errs.push(`Benefit for ${sal}: "${b.obj}" needs a 5-digit object and a percent above 0 and below 100.`);
     if ((list || []).reduce((x, b) => x + (b.pct || 0), 0) >= 1) errs.push(`The benefits for ${sal} add up to 100% or more.`);
+  }
+  {
+    const bad = (p.accountCodes || []).filter((c) => !isAccountCode(p, c.code)).map((c) => c.code);
+    if (bad.length) errs.push(`Payroll account code${bad.length === 1 ? '' : 's'} not in this school's account code layout: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? `, and ${bad.length - 3} more` : ''}.`);
   }
   if ((p.fteObjects || []).some((x) => !/^\d{1,5}$/.test(String(x))))
     errs.push('FTE objects are digits, like 511.');
