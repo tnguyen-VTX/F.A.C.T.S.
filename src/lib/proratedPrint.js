@@ -11,11 +11,16 @@ const dollars = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('e
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
-// File name people use for these: "SCHOOL - Last Name First Name - Prorated Salary Calculation - FY27"
+// File name the business office uses: "SCHOOL - Last, First - Prorated Salary - FY27" (or "Final Payout"). A name typed
+// "First Middle Last" is turned around to "Last, First Middle"; one typed "Last, First" is kept.
 export function printFileName({ abbrev, name, fiscalYear, mode }) {
-  const person = String(name || '').includes(',') ? String(name).split(',').map((x) => x.trim()).filter(Boolean).join(' ') : String(name || 'Employee').trim();
+  const raw = String(name || '').trim().replace(/\s+/g, ' ');
+  let person = 'Employee';
+  if (raw.includes(',')) person = raw.split(',').map((x) => x.trim()).filter(Boolean).join(', ');
+  else if (raw.includes(' ')) { const w = raw.split(' '); person = `${w[w.length - 1]}, ${w.slice(0, -1).join(' ')}`; }
+  else if (raw) person = raw;
   const fy = `FY${String(fiscalYear).replace(/\D/g, '').slice(-2)}`;
-  return `${abbrev || 'School'} - ${person} - ${mode === 'finalPayout' ? 'Final Payout' : 'Prorated Salary Calculation'} - ${fy}`.replace(/[\\/:*?"<>|]/g, '');
+  return `${abbrev || 'School'} - ${person} - ${mode === 'finalPayout' ? 'Final Payout' : 'Prorated Salary'} - ${fy}`.replace(/[\\/:*?"<>|]/g, '');
 }
 
 // ctx: { school, abbrev, fiscalYear ('FY2027'), preparedOn (ISO date), sources: { contract, summary, setupSavedAt } }
@@ -44,14 +49,16 @@ export function printModel(r, ctx) {
       ['Pro-rated salary', money(r.proratedCents)],
       [`Paid YTD${r.paid?.source ? ' (' + r.paid.source + ')' : ''}${r.paid?.paidThrough ? ', paid through ' + usDate(r.paid.paidThrough) : ''}`, money(r.paidCents)],
       ...(r.dockCents ? [[`Dock pay (${r.dockNote})`, money(r.dockCents)]] : []),
-      ['Balance to be paid', money(r.balanceCents)],
+      ...(r.stipendPayCents
+        ? [['Salary balance to be paid', money(r.balanceCents)], ['Stipends to be paid (listed below)', money(r.stipendPayCents)], ['Total final payout', money(r.totalPayoutCents)]]
+        : [['Balance to be paid', money(r.balanceCents)]]),
     ],
     payout: [],
     aptafund: [],
     distribution: [],
     // at a final payout each stipend is one line: what it earned to the last day, less what it already paid, is what goes out
     stipendPayout: final ? (r.stipends || []).map((s) => ({ description: s.description, hourly: s.kind === 'hourly', earned: s.kind === 'hourly' ? '' : money(s.earnedCents ?? s.payCents), paid: s.paidCents != null ? money(s.paidCents) : '0.00', payout: s.kind === 'hourly' ? '' : money(s.payCents) })) : [],
-    stipendPayoutTotal: final ? money((r.stipends || []).reduce((t, s) => t + (s.kind === 'hourly' ? 0 : s.payCents || 0), 0)) : '',
+    stipendPayoutTotal: final ? money(r.stipendPayCents || 0) : '',
     stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: s.notes.join(' ').replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (d) => usDate(d)) + ` AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}.`, pay: s.payCents != null ? money(s.payCents) : '' })),
     warnings: r.warnings.map((w) => w.text),
     sources: [],
@@ -108,7 +115,7 @@ export function printHTML(m) {
   const stip = m.stipendPayout.length
     ? `<h3>Stipends and additional pay</h3><table class="pp-t"><thead><tr><th>Stipend</th><th class="num">Earned to the last day</th><th class="num">Paid YTD</th><th class="num">Final payout</th></tr></thead><tbody>${m.stipendPayout
         .map((s) => (s.hourly ? `<tr><td>${esc(s.description)}</td><td colspan="3">Hourly: paid as hours come in</td></tr>` : `<tr><td>${esc(s.description)}</td><td class="num">${esc(s.earned)}</td><td class="num">− ${esc(s.paid)}</td><td class="num">${esc(s.payout)}</td></tr>`))
-        .join('')}${m.stipendPayout.filter((s) => !s.hourly).length > 1 ? `<tr><td colspan="3"><b>Total stipend payout</b></td><td class="num"><b>${esc(m.stipendPayoutTotal)}</b></td></tr>` : ''}</tbody></table>`
+        .join('')}${m.stipendPayout.filter((s) => !s.hourly).length > 1 ? `<tr><td colspan="3"><b>Total stipend payout</b> (included in the Total final payout above)</td><td class="num"><b>${esc(m.stipendPayoutTotal)}</b></td></tr>` : ''}</tbody></table><p class="pp-small">Each stipend is its own AptaFund job and is paid as its own lump sum; the salary balance above does not include them.</p>`
     : m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';
   const warn = m.warnings.length ? `<h3>Warnings</h3><ul class="pp-list">${m.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
   return `<div class="pp"><header class="pp-h"><div><div class="pp-school">${esc(m.school)} · ${esc(m.fiscalYear)}</div><h2>${esc(m.title)}</h2></div><div class="pp-who"><b>${esc(m.employee)}</b><br>${esc(m.position)}${m.position ? ' · ' : ''}${esc(m.contractType)} · pay calendar ${esc(m.payCalendar)}<br><span class="pp-small">Prepared ${esc(usDate(m.preparedOn))}</span></div></header>

@@ -174,7 +174,7 @@ describe('printing the result', () => {
     window.print = () => { during = { cls: document.body.classList.contains('printing-pr'), title: document.title }; };
     click($('button[data-act="prPrint"]'));
     expect(during.cls).toBe(true);
-    expect(during.title).toMatch(/- Doe Jane - Prorated Salary Calculation - FY27$/);
+    expect(during.title).toMatch(/- Doe, Jane - Prorated Salary - FY27$/);
     window.dispatchEvent(new Event('afterprint'));
     expect(document.body.classList.contains('printing-pr')).toBe(false);
   });

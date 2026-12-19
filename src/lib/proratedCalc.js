@@ -207,6 +207,11 @@ export function calculate(setup, input) {
   const ctx = { setup, cal, payCalendar: type.payCalendar, contractDays, hoursPerDay, contractStart: start, contractEnd: c.end, yearEnd: type.lastDay, lastDay: mode === 'finalPayout' ? input.lastDay : null };
   res.stipends = (input.stipends || []).map((s) => stipendResult(s, ctx));
   for (const s of res.stipends) checks.push(...s.checks);
+  // at a final payout each stipend is its own AptaFund job with its own lump sum; the employee's final payout is the salary balance plus these
+  if (mode === 'finalPayout') {
+    res.stipendPayCents = res.stipends.reduce((t, s) => t + (s.kind === 'hourly' ? 0 : s.payCents || 0), 0);
+    res.totalPayoutCents = (res.balanceCents || 0) + res.stipendPayCents;
+  }
   const seen = new Set();
   for (const s of input.stipends || []) {
     const k = [s.description, s.kind, s.amount, s.start, s.end, s.code].join('|');

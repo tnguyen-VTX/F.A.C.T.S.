@@ -54,7 +54,14 @@ describe('final payout stipends', () => {
     expect(m.stipendPayout).toHaveLength(2);
     expect(m.stipendPayout[0]).toMatchObject({ description: 'Coach', paid: '50.00' });
     expect(m.stipendPayout[1].paid).toBe('0.00');
+    // the salary balance, the stipends and their sum: the stipends are not hidden inside the salary balance
+    const bal = Object.fromEntries(m.balance);
+    expect(r.stipendPayCents).toBe(a.payCents + b.payCents);
+    expect(r.totalPayoutCents).toBe(r.balanceCents + r.stipendPayCents);
+    expect(Object.keys(bal).slice(-3)).toEqual(['Salary balance to be paid', 'Stipends to be paid (listed below)', 'Total final payout']);
+    expect(bal['Balance to be paid']).toBeUndefined();
     const html = printHTML(m);
+    expect(html).toMatch(/Total stipend payout<\/b> \(included in the Total final payout above\)/);
     expect(html).toMatch(/Earned to the last day<\/th><th class="num">Paid YTD<\/th><th class="num">Final payout/);
     expect(html).toMatch(/Total stipend payout/);
     expect(html).not.toMatch(/AptaFund job: FTE|If this stipend has already/);

@@ -13,8 +13,10 @@ describe('print helpers', () => {
   it('formats dates and file names the way the business office names them', () => {
     expect(usDate('2026-11-16')).toBe('11/16/2026');
     expect(monthLabel('2026-11')).toBe('Nov 2026');
-    expect(printFileName({ abbrev: 'RGS', name: 'Doe, Jane', fiscalYear: 'FY2027', mode: 'newHire' })).toBe('RGS - Doe Jane - Prorated Salary Calculation - FY27');
-    expect(printFileName({ abbrev: 'RGS', name: 'Doe, Jane', fiscalYear: 'FY2027', mode: 'finalPayout' })).toBe('RGS - Doe Jane - Final Payout - FY27');
+    expect(printFileName({ abbrev: 'RGS', name: 'Doe, Jane', fiscalYear: 'FY2027', mode: 'newHire' })).toBe('RGS - Doe, Jane - Prorated Salary - FY27');
+    expect(printFileName({ abbrev: 'GSC', name: 'Doe, Jane', fiscalYear: 'FY2027', mode: 'finalPayout' })).toBe('GSC - Doe, Jane - Final Payout - FY27');
+    expect(printFileName({ abbrev: 'GSC', name: 'Jane Q Doe', fiscalYear: 'FY2027', mode: 'finalPayout' })).toBe('GSC - Doe, Jane Q - Final Payout - FY27');
+    expect(printFileName({ abbrev: 'GSC', name: '  Doe ,  Jane ', fiscalYear: 'FY2027' })).toBe('GSC - Doe, Jane - Prorated Salary - FY27');
     expect(printFileName({ abbrev: 'A/B', name: 'X: Y', fiscalYear: 'FY2027' })).not.toMatch(/[\\/:*?"<>|]/);
   });
   it('no page for a result with a stop', () => {
@@ -43,7 +45,7 @@ gate(!existsSync(CAL) || !existsSync(PAY))('the printed page for the real RGS ca
   it('new hire page: the numbers payroll needs, all from the result', () => {
     const m = printModel(calculate(setup, { mode: 'newHire', contract: mk() }), ctx);
     expect(m.title).toBe('Prorated Salary Calculation');
-    expect(m.fileName).toBe('MUS - Made Up Jane - Prorated Salary Calculation - FY27'.replace('Made Up Jane', 'Made Up Jane'));
+    expect(m.fileName).toBe('MUS - Made Up, Jane - Prorated Salary - FY27');
     expect(m.totalDays).toBe(119);
     expect(Object.fromEntries(m.balance)['Balance to be paid']).toBe('16,346.84');
     expect(Object.fromEntries(m.payout)).toMatchObject({ 'Pay periods': 17, 'Gross pay per check': '961.58', 'Balloon pay date': '6/10/2027', 'Periods paid on balloon': 5, 'Balloon payment': '4,807.88', 'Total checks': 13 });

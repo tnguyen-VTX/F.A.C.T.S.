@@ -89,7 +89,9 @@ function resultHTML(p) {
       ['Pro-rated salary', money(r.proratedCents)],
       ['Paid YTD' + (r.paid?.source ? ` (${esc(r.paid.source)})` : ''), money(r.paidCents)],
       ...(r.dockCents ? [[`Dock pay (${r.dockNote})`, money(r.dockCents)]] : []),
-      ['<b>Balance to be paid</b>', `<b>${money(r.balanceCents)}</b>`],
+      ...(r.stipendPayCents
+        ? [['Salary balance to be paid', money(r.balanceCents)], ['Stipends to be paid (each its own AptaFund job)', money(r.stipendPayCents)], ['<b>Total final payout</b>', `<b>${money(r.totalPayoutCents)}</b>`]]
+        : [['<b>Balance to be paid</b>', `<b>${money(r.balanceCents)}</b>`]]),
     ])}`
     : '';
   const months = r.months?.length ? `<h3>Work days by month</h3><p>${r.months.map((m) => `${esc(m.month)}: <b>${m.days}</b>`).join(' · ')} · Total <b>${r.workDays}</b></p>` : '';
