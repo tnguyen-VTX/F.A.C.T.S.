@@ -1,6 +1,6 @@
-# Deploying the BAR Builder and the Journal Entry Maker (for the site owner)
+# Deploying the BAR Builder, the Journal Entry Maker and the Prorated Salary Calculator (for the site owner)
 
-Both tools are static files, built from the same code (repository `tnguyen-VTX/F.A.C.T.S.`, branch `facts-tools`). There is no server code, no database and nothing is uploaded: every report is read in the user's browser.
+All three tools are static files, built from the same code (repository `tnguyen-VTX/F.A.C.T.S.`, branch `facts-tools`). There is no server code, no database and nothing is uploaded: every report is read in the user's browser.
 
 ## Build
 
@@ -11,6 +11,7 @@ npm install
 npm run build:bar      # writes dist-bar-builder/  (BAR Builder only; use this one for the suite)
 npm run build:jem      # writes dist-jem/  (Journal Entry Maker only; a second tool page for the suite)
 npm run build:prorate  # writes dist-prorate/  (Prorated Salary Calculator only; works with no reports loaded)
+npm run build:prorate:single  # one self-contained file, dist-prorate-single/FACTS-Prorated-Salary-Calculator.html (for handing out; not for the site)
 npm run build          # writes dist/  (the whole FACTS app, including the older v0.1 screens)
 ```
 
@@ -18,8 +19,8 @@ If `npm install` cannot reach `cdn.sheetjs.com` (the spreadsheet reader is downl
 
 ## Put it on the site
 
-1. Copy the whole `dist-bar-builder/` folder to the web server, for example to `/bar-builder/` on `facts.ledgerandlearning.com`, and the whole `dist-jem/` folder to, for example, `/journal-entry-maker/` on the **same subdomain** (the two pages share browser storage: school profiles and loaded reports). Keep each folder's files together; a page loads `assets/` and `brand/` next to its `index.html`.
-2. Add a link to each in the suite's sidebar. The BAR Builder page has its own menu (Load reports, BAR Builder, Schools, How to use, About) and the Journal Entry Maker page has its own (Load reports, Journal Entry Maker, Schools, How to use, About); each has its own title and neither draws a site header.
+1. Copy the whole `dist-bar-builder/` folder to the web server, for example to `/bar-builder/` on `facts.ledgerandlearning.com`, the whole `dist-jem/` folder to, for example, `/journal-entry-maker/`, and the whole `dist-prorate/` folder to, for example, `/prorated-salary/`, all on the **same subdomain** (the pages share browser storage: school profiles and loaded reports; the calculator also keeps each school's payroll setup there). Keep each folder's files together; a page loads `assets/` and `brand/` next to its `index.html`.
+2. Add a link to each in the suite's sidebar. The BAR Builder page has its own menu (Load reports, BAR Builder, Schools, How to use, About) and the Journal Entry Maker page has its own (Load reports, Journal Entry Maker, Schools, How to use, About); the Prorated Salary Calculator page has Schools, Prorated salary, Payroll setup, How to use and About (it needs no reports; a school must have a payroll setup first); each has its own title and none draws a site header when the site's own top bar and title band are on the page.
 3. Paths are relative, so any folder works. Serve it over HTTPS.
 
 ## Security notes
@@ -31,6 +32,7 @@ If `npm install` cannot reach `cdn.sheetjs.com` (the spreadsheet reader is downl
 
 ## Check after deploying
 
-- Each page loads, its menu shows five items, and the title is "BAR Builder" or "Journal Entry Maker".
+- Each page loads, its menu shows five items, and the title is "BAR Builder", "Journal Entry Maker" or "Prorated Salary Calculator".
+- On the calculator: one top bar and one title band (not two), Payroll setup opens, and a school's Payroll Pay Periods Report can be chosen there (read in the browser; nothing is sent).
 - Load reports accepts an Account Summary (.xlsx) and a Fund Audit (.csv), on either page, and nothing is sent anywhere (browser developer tools, Network tab: only requests to the same site).
 - Contact for problems: tim.nguyen@vertexeducation.com.
