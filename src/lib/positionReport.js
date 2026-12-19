@@ -73,7 +73,8 @@ export function keepDetails(old, parsed) {
   const by = new Map((old || []).map((p) => [norm(p.title), p]));
   return parsed.map((p) => ({ ...(by.get(norm(p.title)) || {}), ...p, code: p.code || by.get(norm(p.title))?.code || '' }));
 }
-export const positionLines = (list) => (list || []).map((p) => (p.code ? `${p.code}, ${p.title}` : p.title)).join('\n');
+// Titles only: the report's prefix (code) is kept on the position but not shown. A typed "code, title" line is still read.
+export const positionLines = (list) => (list || []).map((p) => p.title).join('\n');
 
 // Adds `incoming` to `current`, keeping what is there (a title already listed is not repeated).
 export function mergePositions(current, incoming) {

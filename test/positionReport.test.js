@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readPositionRows, parsePositionLines, positionLines, mergePositions } from '../src/lib/positionReport.js';
+import { readPositionRows, parsePositionLines, positionLines, mergePositions, keepDetails } from '../src/lib/positionReport.js';
 import { balloonDateFor } from '../src/lib/proratedCalc.js';
 import { newProfile } from '../src/lib/profile.js';
 
@@ -23,7 +23,8 @@ describe('positions list (made-up report)', () => {
   it('typed lines, with an optional code, round-trip and merge without repeats', () => {
     const list = parsePositionLines('Math Teacher\nT9, Art Teacher\n\nDean of Students');
     expect(list.map((p) => [p.code, p.title])).toEqual([['', 'Math Teacher'], ['T9', 'Art Teacher'], ['', 'Dean of Students']]);
-    expect(parsePositionLines(positionLines(list))).toEqual(list);
+    expect(positionLines(list)).toBe('Math Teacher\nArt Teacher\nDean of Students'); // no prefix shown
+    expect(keepDetails(list, parsePositionLines(positionLines(list)))).toEqual(list); // and none lost when the box is edited
     const m = mergePositions(list, [{ title: 'math teacher', code: '' }, { title: 'Cook', code: 'C1' }]);
     expect([m.added, m.positions.length]).toEqual([1, 4]);
   });
