@@ -155,8 +155,29 @@ export function applyPaySchedule(setup, schedule) {
 }
 
 export function setContractType(setup, id, patch) {
-  if ('adminDays' in patch && setup.calendars[id]) setup = { ...setup, calendars: { ...setup.calendars, [id]: setAdminDays(setup.calendars[id], !!patch.adminDays) } };
+  if ('adminDays' in patch && setup.calendars[id]) {
+    // the type's first and last day follow its own work days when they were the calendar's first and last work day
+    const before = workDates(setup.calendars[id]).sort();
+    const cal = setAdminDays(setup.calendars[id], !!patch.adminDays);
+    const after = workDates(cal).sort();
+    const ct = setup.contractTypes.find((c) => c.id === id);
+    patch = { ...patch };
+    if (ct && !('firstDay' in patch) && ct.firstDay === before[0] && after[0]) patch.firstDay = after[0];
+    if (ct && !('lastDay' in patch) && ct.lastDay === before[before.length - 1] && after.length) patch.lastDay = after[after.length - 1];
+    setup = { ...setup, calendars: { ...setup.calendars, [id]: cal } };
+  }
   return { ...setup, contractTypes: setup.contractTypes.map((c) => (c.id === id ? { ...c, ...patch } : c)) };
+}
+
+// When a type's declared days are entered: leave its administrative contract days out when that is what makes its count equal
+// the declared days (the same proposal as when a calendar file is read). Returns the setup unchanged otherwise.
+export function proposeAdminDays(setup, id) {
+  const ct = setup.contractTypes.find((c) => c.id === id);
+  const cal = setup.calendars[id];
+  if (!ct || !cal || !hasAdmin(cal) || ct.adminDays === false || ct.declaredDays == null) return setup;
+  const declared = Number(ct.declaredDays);
+  if (calendarTotal(setAdminDays(cal, true)) === declared || calendarTotal(setAdminDays(cal, false)) !== declared) return setup;
+  return setContractType(setup, id, { adminDays: false });
 }
 export function removeContractType(setup, id) {
   const { [id]: _drop, ...rest } = setup.calendars;

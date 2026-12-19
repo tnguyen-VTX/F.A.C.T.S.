@@ -8,7 +8,7 @@ import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
 import { FILLER_FIELDS, STIPEND_FIELDS, buildFillerTemplate, suggestColumns } from '../lib/contractFiller.js';
 import { DAY_KINDS, compareSetups, exportSetup, newPayrollSetup, parseSetupFile, payCalendarNames, validateSetup } from '../lib/payrollSetup.js';
-import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, markRangeMany, calendarDiffs, flipDay, newManualType, removeContractType, setContractType, setHolidayPayOnly, parseDayAliases, dayAliasText, setManualPeriods, setPositions, parsePeriodsText, everyNDays, addHoliday, removeHoliday, withClosures } from '../lib/payrollSetupBuild.js';
+import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, colorMapFor, markRange, markRangeMany, calendarDiffs, flipDay, newManualType, removeContractType, setContractType, proposeAdminDays, setHolidayPayOnly, parseDayAliases, dayAliasText, setManualPeriods, setPositions, parsePeriodsText, everyNDays, addHoliday, removeHoliday, withClosures } from '../lib/payrollSetupBuild.js';
 import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
@@ -86,7 +86,7 @@ function calendarsHTML(p) {
     <div class="toolbar"><button class="btn" data-act="payApplyCals"${unconfirmed(p) ? ' disabled title="Confirm every color first"' : ''}>Build the work calendars from this file</button>${unconfirmed(p) ? ' <span class="muted">Confirm every color first.</span>' : ''}</div>`
     : '';
   const types = s.contractTypes.length
-    ? `<h3>Contract types</h3><div class="scroll"><table class="t"><thead><tr><th>Name</th><th>Contract days (declared)</th><th>Work days in calendar</th><th>Admin days count</th><th>First day</th><th>Last day</th><th>Pay calendar</th><th>Hours/day</th><th></th></tr></thead><tbody>${s.contractTypes
+    ? `<h3>Contract types</h3><div class="scroll"><table class="t"><thead><tr><th>Name</th><th>Contract days (declared)</th><th>Work days in calendar</th><th title="The calendar's administrative contract days (the green days in Gilbert's file)">Admin contract days count</th><th>First day</th><th>Last day</th><th>Pay calendar</th><th>Hours/day</th><th></th></tr></thead><tbody>${s.contractTypes
         .map((c) => {
           const total = calendarTotal(s.calendars[c.id]);
           const pays = payCalendarNames(s);
@@ -102,7 +102,7 @@ function calendarsHTML(p) {
           <td><button class="btn" data-act="payCtDel" data-id="${esc(c.id)}">Remove</button></td></tr>`;
         })
         .join('')}</tbody></table></div>
-      <p class="muted">The declared days are what the school calls the contract (for example 190). The calendar's own count must match them. The pay calendar comes from the pay schedule; pick it for each type.</p>`
+      <p class="muted">The declared days are what the school calls the contract (for example 190). The calendar's own count must match them. "Admin contract days count": untick it for a type that does not work the calendar's administrative contract days (teachers usually do not); its count then leaves them out. It is unticked for you when the declared days equal the count without them. The pay calendar comes from the pay schedule; pick it for each type.</p>`
     : '';
   const mk = p.mark;
   const fix = s.contractTypes.length
@@ -604,6 +604,17 @@ export const PAY_IN = {
     if (k === 'payCalendar' || k === 'adminDays') return viewPayroll();
     // typed boxes: update what depends on them in place, so the box keeps its focus while the number is typed
     if (k === 'declaredDays') {
+      // the count with the admin days left out is the declared days: untick "Admin contract days count" for this type
+      const next = proposeAdminDays(p.setup, t.dataset.id);
+      if (next !== p.setup) {
+        p.setup = next;
+        persist();
+        const cb = document.querySelector(`input[data-in="payCt"][data-k="adminDays"][data-id="${t.dataset.id.replace(/"/g, '')}"]`);
+        if (cb) cb.checked = false;
+        const now = p.setup.contractTypes.find((x) => x.id === t.dataset.id);
+        for (const f of ['firstDay', 'lastDay']) { const el = [...document.querySelectorAll(`input[data-in="payCt"][data-k="${f}"]`)].find((x) => x.dataset.id === t.dataset.id); if (el) el.value = now?.[f] || ''; }
+        if (c) c.innerHTML = checksHTML(p);
+      }
       const ct = p.setup.contractTypes.find((x) => x.id === t.dataset.id);
       const total = calendarTotal(p.setup.calendars[t.dataset.id]);
       const bad = ct?.declaredDays != null && total !== Number(ct.declaredDays);
