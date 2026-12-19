@@ -103,6 +103,19 @@ export function findJob(summary, { employee, job, ordinal } = {}) {
   return list.length ? { choices: list } : { none: true };
 }
 
+// A final payout's stipends against the employee's stipend jobs in the report: a continuous stipend takes the job whose plan total is its
+// amount (each job once, in report order). Returns one job or null per stipend, in the stipends' order.
+export function matchStipendJobs(stipends, jobs) {
+  const used = new Set();
+  return (stipends || []).map((s) => {
+    const cents = Math.round(Number(s.amount) * 100);
+    if (s.kind !== 'continuous' || !(cents > 0)) return null;
+    const j = (jobs || []).find((x) => !used.has(x) && x.salaryCents === cents);
+    if (j) used.add(j);
+    return j || null;
+  });
+}
+
 // Paid YTD may never be more than the pro-rated salary; if it is, research it. Cents in, a message or null out.
 export function paidYtdCheck(paidYtdCents, proratedCents) {
   return paidYtdCents > proratedCents

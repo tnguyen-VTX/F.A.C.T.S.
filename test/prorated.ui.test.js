@@ -92,6 +92,33 @@ describe('prorated salary screen', () => {
     expect($('#main').textContent).toMatch(/paid YTD 500\.00/);
     expect($('#prresult').textContent).toMatch(/Payment Distribution Summary sum.xlsx.*Teacher 1/);
   });
+
+  it('a stipend at a final payout takes its Paid YTD from the report job whose plan is its amount', async () => {
+    const block = (job, ord, rows) => [['Employee', 'Job/Addenda', 'Ordinal Job ID', 'Payment Plan', 'Department', 'Paycheck Site', 'Type', 'Job Category'], ['Doe, Jane', job, ord, 'Evenly', null, 'X', 'Salary', 'Regular'], [''],
+      ['Payroll Period', 'Pay Date', 'Payable Days', 'Contract Days', 'Pay Averaged Hours', 'Expenditure', 'Actuals', 'Remaining'], ...rows];
+    const rows = [['Made Up School'], ['Payment Distribution Summary Report'], ['Accounting Cycle: FY26-27; Payroll Cycle: FY 26-27; Employee: Jane Doe'], [''],
+      ...block('Teacher', 1, [['Period 01', new Date(Date.UTC(2026, 8, 10)), 10, 10, 0, 500, 500, 500], ['Period 02', new Date(Date.UTC(2026, 9, 10)), 10, 10, 0, 500, 0, 500], ['Sub Total', '', 20, 20, 0, 1000, 500, '']]),
+      ...block('Stipend', 2, [['Period 01', new Date(Date.UTC(2026, 8, 10)), 10, 10, 0, 300, 30, 270], ['Period 02', new Date(Date.UTC(2026, 9, 10)), 10, 10, 0, 300, 0, 270], ['Sub Total', '', 20, 20, 0, 600, 30, '']]),
+      ['Grand Total', '', 40, 40, 0, 1600, 530, '']];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows, { cellDates: true }), 'Report');
+    pick($('input[data-in="prSumFile"]'), file(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), 'sum2.xlsx'));
+    await flush();
+    const pickJob = $('select[data-in="prSumPick"]');
+    if (pickJob) input(pickJob, '1');
+    click($('[data-act="prStipAdd"]'));
+    input($('select[data-in="prStip"][data-k="kind"]'), 'continuous');
+    input($('input[data-in="prStip"][data-k="description"]'), 'Coach');
+    input($('input[data-in="prStip"][data-k="amount"]'), '600');
+    // typed without a redraw: the box keeps its place and its hint follows the amount
+    expect($('#prStipPaid-0').placeholder).toBe('30.00');
+    expect($('#prStipNote-0').textContent).toMatch(/Stipend job 2 \(plan 600\.00\), paid 30\.00/);
+    expect($('#prresult').textContent).toMatch(/already paid 30\.00/);
+    input($('input[data-in="prStip"][data-k="amount"]'), '601');
+    expect($('#prStipPaid-0').placeholder).toBe('0.00');
+    expect($('#prStipNote-0').textContent).toMatch(/No stipend job .* has this amount as its plan/);
+    click($('[data-act="prStipDel"]'));
+  });
 });
 
 describe('prorated salary without a setup', () => {
