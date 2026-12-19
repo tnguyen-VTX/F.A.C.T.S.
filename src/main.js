@@ -68,6 +68,7 @@ import { isSalaryObject } from './lib/fte.js';
 import { AWARD_ACT, AWARD_IN } from './views/awardPanel.js';
 import { suggestJustification } from './lib/justify.js';
 import { parseBenefitLines, splitWith } from './lib/profile.js';
+import { codeLines, mergeCodes, parseCodeLines, readAllocationFile } from './lib/allocationReport.js';
 import { keepDetails, mergePositions, parsePositionLines, positionLines, readPositionFile } from './lib/positionReport.js';
 import { viewBudget } from './views/budget.js';
 import { viewImport } from './views/import.js';
@@ -844,6 +845,27 @@ const IN = {
     UI.sc.positionsText = t.value;
     UI.sc.draft.positions = keepDetails(UI.sc.draft.positions, parsePositionLines(t.value));
     $('#scerr').innerHTML = scErrors();
+  },
+  scCodes: (t) => {
+    UI.sc.codesText = t.value;
+    UI.sc.draft.accountCodes = parseCodeLines(t.value);
+    $('#scerr').innerHTML = scErrors();
+  },
+  scCodeFile: async (t) => {
+    const f = t.files?.[0];
+    if (!f || !UI.sc) return;
+    try {
+      const r = await readAllocationFile(f, UI.sc.draft);
+      const m = mergeCodes(UI.sc.draft.accountCodes, r.codes);
+      UI.sc.draft.accountCodes = m.codes;
+      UI.sc.codesText = codeLines(m.codes);
+      UI.sc.codeMsg = r.codes.length
+        ? `Read ${r.codes.length} account code(s) from ${f.name}${r.school ? ` (${r.school}${r.cycle ? ', ' + r.cycle : ''})` : ''}; ${m.added} new. ${r.warnings.join(' ')} Save the school to keep them.`
+        : r.warnings.join(' ');
+    } catch (e) {
+      UI.sc.codeMsg = `No account codes could be read from ${f.name}: ${e.message || e}`;
+    }
+    scForm();
   },
   scPosFile: async (t) => {
     const f = t.files?.[0];
