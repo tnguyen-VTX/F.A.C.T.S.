@@ -28,6 +28,8 @@ const PAGES = {
 PAGES['bar-single'] = PAGES['bar-builder'];
 // `jem-single`: the Journal Entry Maker as one self-contained .html file (npm run build:jem:single).
 PAGES['jem-single'] = PAGES.jem;
+// `prorate-single`: the Prorated Salary Calculator as one self-contained .html file (npm run build:prorate:single).
+PAGES['prorate-single'] = PAGES.prorate;
 const page = () => PAGES[MODE()] || null;
 export const barOnly = () => !!page(); // true for either suite page
 export const pageTitle = () => page()?.title || '';
