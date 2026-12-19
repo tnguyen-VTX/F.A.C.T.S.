@@ -229,3 +229,4 @@ Plan: `plans/final-payout-from-allocation-report.md` (draft). The user's rules s
 - A stipend is named `Stipend - [Designation]`. Rows with the same employee, job, designation, dates and salary are one job split over account codes (percentages add up to 100); the same designation with another amount or dates is a second stipend.
 - Contract type comes from the pair Job Name + Work Days, confirmed once per school and saved in its Payroll setup (stipends follow the main job); Work Days is the job's contract days, and the days to the last day are counted on the work calendar.
 - The report is run with the Primary column and the filter Job Status starts with Approved; the salary job is the employee's Primary job (one per employee in an Approved-only report). Rows not Approved are left out with a note.
+- Hourly jobs (Job Type Hourly) are left out of a final payout read from the report: not listed and not in the total.
