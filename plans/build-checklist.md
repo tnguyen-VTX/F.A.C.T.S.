@@ -102,5 +102,6 @@ Environment note: `cdn.sheetjs.com` is blocked in the cloud session, so `npm ins
 - [x] Gilbert Teacher contract end date: 6/11 (what AptaFund has) is the one to use; the signed contract text said 6/5 (confirmed 12/19/2026).
 - [x] Gilbert Director (full year, MOU salary, two stipends) matches its report (12/19/2026).
 - [x] Gilbert Admin (memorandum of employment, four stipends) matches its report; sample final payout run (12/19/2026).
+- [x] Gilbert Admin end date: 6/11, the calendar's last day (confirmed 12/19/2026).
 - [ ] Gilbert: a real final payout (an employee who actually left mid-year).
 - [ ] Balloon paid before the last summer rows (employee ending before June): confirm with a real RGS case.
