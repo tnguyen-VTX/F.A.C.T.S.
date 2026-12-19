@@ -95,3 +95,49 @@ export async function readPositionFile(file) {
   }
   return readPositionRows(rows);
 }
+
+// ---- The report's Calendar column -> the school's contract types ------------------------------------------------------------
+// AptaFund's Master Positions report gives each position a Calendar (an AptaFund calendar name such as "Staff Calendar" or
+// "Executive Director") and its Contract Days. One AptaFund calendar can hold several day counts (RGS: "Staff Calendar" has 190,
+// 191 and 205-day positions), so a calendar AND its days together point to one contract type. The user confirms each pair once on
+// Payroll setup (`rules.positionCalendars`, key "calendar|days"); a suggestion is offered first.
+export const calKey = (calendar, days) => `${String(calendar ?? '').trim()}|${days ?? ''}`;
+const aliasDays = (days, aliases) => (days == null ? null : Number((aliases || {})[String(days)] ?? days));
+
+// The active positions' calendar and days pairs: [{ key, calendar, days, titles }], in report order.
+export function reportCalendars(positions) {
+  const by = new Map();
+  for (const p of positions || []) {
+    if (p.active === false || (!p.calendar && p.contractDays == null)) continue;
+    const key = calKey(p.calendar, p.contractDays);
+    if (!by.has(key)) by.set(key, { key, calendar: String(p.calendar ?? '').trim(), days: p.contractDays ?? null, titles: [] });
+    by.get(key).titles.push(p.title);
+  }
+  return [...by.values()];
+}
+
+// A suggestion for one pair: the contract type named like the calendar (or whose pay calendar has that name), else the one type
+// whose declared days equal the days (after aliases such as 191=190). Returns { id, how } or null; nothing else is guessed.
+export function suggestCalendarType(setup, calendar, days) {
+  const types = setup?.contractTypes || [];
+  const c = norm(calendar);
+  if (c) {
+    const byName = types.filter((t) => norm(t.name) === c || norm(t.id) === c);
+    if (byName.length === 1) return { id: byName[0].id, how: 'name' };
+    const byPay = types.filter((t) => t.payCalendar && norm(t.payCalendar) === c);
+    if (byPay.length === 1) return { id: byPay[0].id, how: 'pay calendar' };
+  }
+  const d = aliasDays(days, setup?.rules?.dayAliases);
+  const byDays = d == null ? [] : types.filter((t) => Number(t.declaredDays) === d);
+  if (byDays.length === 1) return { id: byDays[0].id, how: 'days' };
+  return null;
+}
+
+// The contract type for one listed position: the pair the user confirmed, else the suggestion. '' when neither settles it.
+export function typeForReportPosition(setup, pos) {
+  const types = setup?.contractTypes || [];
+  const set = (setup?.rules?.positionCalendars || {})[calKey(pos?.calendar, pos?.contractDays)];
+  if (set && types.some((t) => t.id === set)) return { id: set, how: 'confirmed' };
+  if (!pos?.calendar && pos?.contractDays == null) return null;
+  return suggestCalendarType(setup, pos.calendar, pos.contractDays);
+}
