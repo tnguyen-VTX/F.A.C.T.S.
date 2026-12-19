@@ -104,5 +104,10 @@ Environment note: `cdn.sheetjs.com` is blocked in the cloud session, so `npm ins
 - [x] Gilbert Admin (memorandum of employment, four stipends) matches its report; sample final payout run (12/19/2026).
 - [x] Gilbert Admin end date: 6/11, the calendar's last day (confirmed 12/19/2026).
 - [x] Gilbert sample final payouts on the Teacher, Director and Admin reports (four term dates each; 12/19/2026; no one has left mid-year).
-- [ ] Compare the first real Gilbert (or any school's) final payout with what AptaFund shows once one happens.
+- [ ] Compare the first real Gilbert (or any school's) final payout with what AptaFund shows once one happens. Waiting: no one has left mid-year (checked 12/19/2026). Needed then: the signed contract and stipend forms, the Payment Distribution Summary run before the payout, the last day worked, and what AptaFund shows or was keyed (closed job's end date, new job salary, payment plan with lump sum date and pay date).
+- [x] Payroll setup (12/19/2026), all merged: the pay schedule can be built from AptaFund's Payroll Pay Periods Report (the user names each pay calendar by first and last period number and picks the balloon pay date; matches the earlier workbook-based Gilbert setup period for period), and the old "pay schedule tab" workbook is kept as an option.
+- [x] Schools screen (12/19/2026): payroll account codes from the Employee Job With Allocation Details report (codes and job-name labels only), offered on the Prorated salary screen; positions list shows titles only (the report's prefix is kept, not shown).
+- [x] Browser walkthrough (12/19/2026): stipend cards, end-date warning skipped at a final payout, a stop while the report job is not chosen, one-page printout.
+- [x] Suite page look (top bar, title band, blue sidebar) merged from `main`; single-file build `npm run build:prorate:single` (copy at the repo root); handoff folder for the site owner built from `build:prorate`.
+- [ ] Deploy: the site owner (Andres) adds the `build:prorate` folder to the site at `/prorated-salary/` (the deploy job is switched off; see `DEPLOY.md`).
 - [ ] Balloon paid before the last summer rows (employee ending before June): confirm with a real RGS case.
