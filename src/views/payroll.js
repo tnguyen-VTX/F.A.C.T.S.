@@ -12,6 +12,7 @@ import { applyCalendarTab, applyPaySchedule, applyTemplateTypes, colorChecks, co
 import { TEMPLATE_READ_OPTS, buildTemplateWorkbook, readTemplateWorkbook, weekdaysOfYear } from '../lib/calendarTemplate.js';
 import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
+import { applyPayPeriods, calendarRanges, checkPayCalendars, readPayPeriodsFile } from '../lib/payPeriodsReport.js';
 
 const fyKey = () => `FY${FY.value}`;
 const KIND_LABEL = { instructional: 'Instructional day', 'non-instructional': 'Non-instructional work day', admin: 'Administrative contract day', closed: 'Closed (holiday, break)', unknown: 'Choose…' };
@@ -29,7 +30,7 @@ export function pay() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pay || UI.pay.key !== key) {
     const saved = loadSetup(storage, PF.active, fyKey());
-    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, posNew: { title: '', contractTypeId: '' }, posBulk: '', posMsg: '', reads: [], sched: [], schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', newOpts: { declaredDays: '', firstDay: '', lastDay: '', hoursPerDay: '', payCalendar: '', useClosures: true }, tplMsg: '' };
+    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, posNew: { title: '', contractTypeId: '' }, posBulk: '', posMsg: '', reads: [], sched: [], rep: null, schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', newOpts: { declaredDays: '', firstDay: '', lastDay: '', hoursPerDay: '', payCalendar: '', useClosures: true }, tplMsg: '' };
   }
   return UI.pay;
 }
@@ -138,6 +139,30 @@ function calendarsHTML(p) {
   ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${tabs}${manual}${types}${differ}${fix}</section>`;
 }
 
+// The Payroll Pay Periods Report: every pay period; the user says which pay calendars use which period numbers and picks the balloon date.
+const repChecks = (p) => {
+  const r = p.rep;
+  if (!r?.periods?.length) return '';
+  const cs = checkPayCalendars(r.periods, r.cals);
+  const rows = r.cals.filter((c) => String(c.name).trim() && Number(c.from) <= Number(c.to));
+  const sum = cs.some((x) => x.level === 'stop') ? '' : `<ul>${rows.map((c) => {
+    const a = r.periods.find((x) => x.no === Number(c.from)), b = r.periods.find((x) => x.no === Number(c.to));
+    return `<li><b>${esc(String(c.name).trim())}</b>: periods ${esc(c.from)} to ${esc(c.to)} (${Number(c.to) - Number(c.from) + 1} periods), ${esc(a?.from)} to ${esc(b?.thru)}, last pay date ${esc(b?.payDate)}</li>`;
+  }).join('')}</ul>`;
+  return `${cs.map((x) => `<p class="${x.level === 'stop' ? 'warn' : 'warn notice'}">${levelMark[x.level]} ${esc(x.text)}</p>`).join('')}${sum}<button class="btn primary" data-act="payRepUse"${cs.some((x) => x.level === 'stop') ? ' disabled' : ''}>Use these pay periods</button>`;
+};
+function repHTML(p) {
+  const r = p.rep || { cals: [] };
+  const has = r.periods?.length;
+  return `<div class="toolbar"><label class="btn primary">Choose the Payroll Pay Periods Report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="payRepFile" hidden></label> <span class="muted">From AptaFund. It lists every pay period but not which pay calendars use them, so you add that below.</span></div>
+  ${r.msg ? `<p class="${/no |could not|not a/i.test(r.msg) ? 'warn' : 'muted'}">${esc(r.msg)}</p>` : ''}
+  ${has ? `<h4>Pay calendars</h4><p class="muted">A pay calendar is a group of employees paid on the same dates (for example Teachers and Admin). Name each one and give its first and last period number from the report.</p>
+  ${r.cals.map((c, i) => `<div class="filters"><label>Calendar name<input type="text" size="18" data-in="payRepCal" data-i="${i}" data-k="name" value="${esc(c.name)}" placeholder="Teachers"></label><label>First period<input type="number" min="1" style="width:6em" data-in="payRepCal" data-i="${i}" data-k="from" value="${esc(c.from)}"></label><label>Last period<input type="number" min="1" style="width:6em" data-in="payRepCal" data-i="${i}" data-k="to" value="${esc(c.to)}"></label><button class="btn small" data-act="payRepDel" data-i="${i}">Remove</button></div>`).join('')}
+  <div class="toolbar"><button class="btn" data-act="payRepAdd">Add a pay calendar</button></div>
+  <div class="filters"><label>Balloon pay date<select data-in="payRepBalloon"><option value="">None</option>${r.periods.map((x) => `<option value="${esc(x.payDate)}"${r.balloon === x.payDate ? ' selected' : ''}>${esc(x.payDate)} (period ${x.no})</option>`).join('')}</select></label><span class="muted">The one pay date the summer (balloon) installments share. Pick it from the report's pay dates.</span></div>
+  <div id="payrepchecks">${repChecks(p)}</div>` : ''}`;
+}
+
 function scheduleHTML(p) {
   const ps = p.setup.paySchedule;
   const found = p.sched.length
@@ -168,8 +193,10 @@ function scheduleHTML(p) {
   <div class="filters"><label>Date<input type="date" data-in="payMan" data-k="holDate" value="${esc(m.holDate || '')}"></label><label>Name<input type="text" size="18" data-in="payMan" data-k="holNote" value="${esc(m.holNote || '')}" placeholder="Winter break"></label><label>Only for (optional group)<input type="text" size="12" data-in="payMan" data-k="holGroup" value="${esc(m.holGroup || '')}" placeholder="Teacher"></label><button class="btn" data-act="payHolAdd"${m.holDate ? '' : ' disabled'}>Add it</button></div>
   ${ps.holidays.length ? `<p class="muted">${ps.holidays.map((h) => `${esc(h.date)} ${esc(h.note || '')}${h.group ? ' (' + esc(h.group) + ')' : ''} <button class="btn" data-act="payHolDel" data-date="${esc(h.date)}" data-group="${esc(h.group || '')}">Remove</button>`).join(' · ')}</p>` : ''}</details>`;
   return `<section class="panel"><h2>Pay schedule</h2>
-  <div class="toolbar"><label class="btn">Choose the pay schedule workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payPayFile" hidden></label> <span class="muted">One tab per year, named like "FY27 Pay Schedule".</span></div>
-  ${p.schedMsg ? `<p class="${/no pay schedule tab/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}${cur}${hand}</section>`;
+  ${repHTML(p)}
+  <details${p.schedMsg || p.sched.length ? ' open' : ''}><summary>Or a school's own pay schedule workbook</summary>
+  <div class="toolbar"><label class="btn">Choose the pay schedule workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payPayFile" hidden></label> <span class="muted">One tab per year, named like "FY27 Pay Schedule". Only for a school whose workbook has one.</span></div>
+  ${p.schedMsg ? `<p class="${/no pay schedule tab/i.test(p.schedMsg) ? 'warn' : 'muted'}">${esc(p.schedMsg)}</p>` : ''}${found}</details>${cur}${hand}</section>`;
 }
 
 // Positions: which contract type (work calendar, pay calendar, hours) each position the school hires has.
@@ -373,6 +400,24 @@ export const PAY_ACT = {
     }
     refresh();
   },
+  payRepAdd: () => {
+    const p = pay();
+    p.rep.cals.push({ name: '', from: '', to: '' });
+    viewPayroll();
+  },
+  payRepDel: (t) => {
+    const p = pay();
+    p.rep.cals.splice(+t.dataset.i, 1);
+    viewPayroll();
+  },
+  payRepUse: () => {
+    const p = pay();
+    const r = p.rep;
+    if (!r?.periods?.length || checkPayCalendars(r.periods, r.cals).some((x) => x.level === 'stop')) return;
+    p.setup = applyPayPeriods(p.setup, r.periods, r.cals, r.balloon);
+    r.msg = `Using ${r.periods.length} pay periods${r.balloon ? `, balloon pay date ${r.balloon}` : ''}.`;
+    refresh();
+  },
   payUseSched: () => {
     const p = pay();
     const x = p.sched.find((s) => s.sheet === p.schedPick);
@@ -419,6 +464,29 @@ function manPeriods(r) {
   viewPayroll();
 }
 export const PAY_IN = {
+  payRepFile: async (t) => {
+    const p = pay();
+    const f = t.files?.[0];
+    if (!f) return;
+    try {
+      const r = await readPayPeriodsFile(f);
+      const cals = calendarRanges(p.setup);
+      p.rep = { periods: r.periods, cals: cals.length ? cals : [{ name: '', from: '', to: '' }], balloon: p.setup.paySchedule?.balloonPayDate && r.periods.some((x) => x.payDate === p.setup.paySchedule.balloonPayDate) ? p.setup.paySchedule.balloonPayDate : '',
+        msg: r.periods.length ? `Read ${r.periods.length} pay periods from ${f.name}${r.school ? ` (${r.school}${r.cycle ? ', ' + r.cycle : ''})` : ''}. ${r.warnings.join(' ')}` : r.warnings.join(' ') };
+    } catch (e) {
+      p.rep = { periods: [], cals: [], balloon: '', msg: `No pay periods could be read from ${f.name}: ${e.message || e}` };
+    }
+    viewPayroll();
+  },
+  payRepCal: (t) => {
+    const p = pay();
+    p.rep.cals[+t.dataset.i][t.dataset.k] = t.dataset.k === 'name' ? t.value : t.value === '' ? '' : Number(t.value);
+    const el = $('#payrepchecks');
+    if (el) el.innerHTML = repChecks(p);
+  },
+  payRepBalloon: (t) => {
+    pay().rep.balloon = t.value;
+  },
   payCalFile: async (t) => {
     const p = pay();
     if (!t.files?.[0]) return;
@@ -518,7 +586,7 @@ export const PAY_IN = {
       p.sched = readPayScheduleWorkbook(XLSX.read(await buf(t), PAY_OPTS));
       const mine = p.sched.find((x) => x.fiscalYear === fyKey());
       p.schedPick = (mine || p.sched[0])?.sheet || '';
-      p.schedMsg = p.sched.length ? (mine ? `Found ${fyKey()}.` : `${fyKey()} is not in this file; pick a tab.`) : 'No pay schedule tab was found (a tab is named like "FY27 Pay Schedule"). Nothing was loaded.';
+      p.schedMsg = p.sched.length ? (mine ? `Found ${fyKey()}.` : `${fyKey()} is not in this file; pick a tab.`) : 'No pay schedule tab was found (a tab is named like "FY27 Pay Schedule"). Nothing was loaded. If this is AptaFund\'s Payroll Pay Periods Report, use "Choose the Payroll Pay Periods Report" above.';
     } catch (e) {
       p.sched = [];
       p.schedMsg = 'That file could not be read as a workbook.';
