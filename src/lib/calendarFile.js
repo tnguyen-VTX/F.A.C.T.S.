@@ -165,6 +165,30 @@ export function monthCheck(calendar, typed) {
   return out;
 }
 
+// Month by month against the typed counts, for the screen: each month's day counts from the colors, the sheet's typed counts, and
+// whether they agree. 'match' = both headings agree; 'total' = the headings differ but the month's work days equal the typed total
+// (a sheet that types every work day under one heading, as Gilbert's Director and Admin tabs do); 'differ' = the total disagrees too.
+// Administrative contract days count toward the total only when the contract type counts them (adminCounted).
+export function monthRows(calendar, typed, adminCounted = true) {
+  const got = {};
+  for (const d of calendar.days) {
+    const m = d.date.slice(0, 7);
+    const g = (got[m] = got[m] || { instructional: 0, nonInstructional: 0, admin: 0 });
+    if (d.kind === 'instructional') g.instructional++;
+    else if (d.kind === 'non-instructional') g.nonInstructional++;
+    else if (d.kind === 'admin' || d.adminOnly) g.admin++;
+  }
+  return Object.keys(typed).sort().map((month) => {
+    const t = typed[month];
+    const g = got[month] || { instructional: 0, nonInstructional: 0, admin: 0 };
+    const same = (a, b) => b == null || a === b;
+    const work = g.instructional + g.nonInstructional + (adminCounted ? g.admin : 0);
+    const typedTotal = (t.instructional || 0) + (t.nonInstructional || 0);
+    const status = same(g.instructional, t.instructional) && same(g.nonInstructional, t.nonInstructional) ? 'match' : work === typedTotal ? 'total' : 'differ';
+    return { month, ...g, typedInstructional: t.instructional, typedNonInstructional: t.nonInstructional, work, typedTotal, status };
+  });
+}
+
 // All calendar tabs of a workbook: [{ sheet, read }]
 export function readCalendarWorkbook(wb) {
   const clr = wb.Themes?.themeElements?.clrScheme;

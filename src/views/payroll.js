@@ -32,7 +32,7 @@ export function pay() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pay || UI.pay.key !== key) {
     const saved = loadSetup(storage, PF.active, fyKey());
-    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, posNew: { title: '', contractTypeId: '' }, posBulk: '', posMsg: '', reads: [], sched: [], rep: null, schedPick: '', msg: '', calMsg: '', schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', newOpts: { declaredDays: '', firstDay: '', lastDay: '', hoursPerDay: '', payCalendar: '', useClosures: true }, tplMsg: '' };
+    UI.pay = { key, setup: saved || newPayrollSetup(PF.active, fyKey()), isNew: !saved, posNew: { title: '', contractTypeId: '' }, posBulk: '', posMsg: '', reads: [], sched: [], rep: null, schedPick: '', msg: '', calMsg: '', calResult: null, schedMsg: '', fillMsg: '', fill: null, plan: null, mark: { type: '', date: '', to: '', kind: 'closed', note: '' }, newType: '', newOpts: { declaredDays: '', firstDay: '', lastDay: '', hoursPerDay: '', payCalendar: '', useClosures: true }, tplMsg: '' };
   }
   return UI.pay;
 }
@@ -77,6 +77,24 @@ function colorsHTML(p) {
     .join('');
   return `<h3>What each color means</h3><p class="muted">The calendar's day types are only cell colors. Each one is a proposal from the file's legend until you confirm it; nothing is guessed. Uncolored weekdays count as instructional days. Weekends never count.</p>
   <div class="scroll"><table class="t"><thead><tr><th>Color</th><th>Days</th><th>Legend says</th><th>Means</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+// The calendars just built, against the monthly counts typed on the sheet: one row per tab, then the months that do not match
+// heading by heading (a month whose total agrees is the sheet typing its work days under another heading, not an error).
+const ym = (m) => { const [y, mo] = m.split('-'); return `${Number(mo)}/${y}`; };
+function calResultHTML(res) {
+  if (!res || !res.length) return '';
+  const n = (r, st) => r.months.filter((m) => m.status === st).length;
+  const rows = res.map((r) => `<tr><td>${esc(r.sheet)}</td><td class="num">${r.total}</td><td class="num">${r.problems || ''}</td><td class="num">${n(r, 'match')}</td><td class="num">${n(r, 'total') || ''}</td><td class="num${n(r, 'differ') ? ' neg' : ''}">${n(r, 'differ') || ''}</td></tr>`).join('');
+  const odd = res.flatMap((r) => r.months.filter((m) => m.status !== 'match').map((m) => ({ sheet: r.sheet, ...m })));
+  const cell = (got, typed) => (typed == null ? `${got}` : `${got} / ${typed}`);
+  const detail = odd.length
+    ? `<details><summary>Months that do not match heading by heading (${odd.length})</summary><p class="muted">From the colors / typed on the sheet. "Total agrees" means the month has the right number of work days but the sheet types them under the other heading (a director's tab with every day under Non-Instructional, say); nothing needs fixing. "Differs" means the colors and the typed count disagree: check that month on the sheet.</p>
+    <div class="scroll"><table class="t"><thead><tr><th>Contract type</th><th>Month</th><th class="num">Instructional</th><th class="num">Non-instructional</th><th class="num">Admin days</th><th class="num">Work days / typed total</th><th>Result</th></tr></thead><tbody>${odd
+      .map((m) => `<tr><td>${esc(m.sheet)}</td><td>${esc(ym(m.month))}</td><td class="num">${cell(m.instructional, m.typedInstructional)}</td><td class="num">${cell(m.nonInstructional, m.typedNonInstructional)}</td><td class="num">${m.admin || ''}</td><td class="num">${m.work} / ${m.typedTotal}</td><td${m.status === 'differ' ? ' class="neg"' : ''}>${m.status === 'differ' ? 'Differs' : 'Total agrees'}</td></tr>`)
+      .join('')}</tbody></table></div></details>`
+    : '';
+  return `<div class="scroll"><table class="t"><thead><tr><th>Contract type</th><th class="num">Work days</th><th class="num">Days whose color has no meaning set</th><th class="num">Months that match</th><th class="num">Total agrees, other heading</th><th class="num">Months that differ</th></tr></thead><tbody>${rows}</tbody></table></div>${detail}`;
 }
 
 function calendarsHTML(p) {
@@ -138,7 +156,7 @@ function calendarsHTML(p) {
     : '';
   return `<section class="panel"><h2>Work calendars</h2>
   <div class="toolbar"><label class="btn">Choose the work calendar workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payCalFile" hidden></label> <span class="muted">One tab per contract type. Read in this browser; nothing is uploaded.</span></div>
-  ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${tabs}${manual}${types}${differ}${fix}</section>`;
+  ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${calResultHTML(p.calResult)}${tabs}${manual}${types}${differ}${fix}</section>`;
 }
 
 // The Payroll Pay Periods Report: every pay period; the user says which pay calendars use which period numbers and picks the balloon date.
@@ -320,14 +338,15 @@ export const PAY_ACT = {
     const p = pay();
     if (unconfirmed(p)) return;
     let s = p.setup;
-    const msgs = [];
+    const res = [];
     for (const r of p.reads) {
       const x = applyCalendarTab(s, r, s.colorMap);
       s = x.setup;
-      msgs.push(`${r.sheet}: ${x.total} work days${x.problems.length ? `, ${x.problems.length} day(s) with no confirmed color` : ''}${x.check.length ? `, ${x.check.length} month(s) differ from the counts typed on the sheet (${x.check.map((c) => `${c.month} ${c.kind} ${c.got} vs ${c.typed}`).join('; ')})` : ', every month matches the counts typed on the sheet'}`);
+      res.push({ sheet: r.sheet, total: x.total, problems: x.problems.length, months: x.months });
     }
     p.setup = withClosures(s);
-    p.calMsg = msgs.join('. ') + '.';
+    p.calResult = res;
+    p.calMsg = `Built ${res.length} calendar(s). How each one ties to the counts typed on the sheet is below.`;
     refresh();
   },
   payCtDel: (t) => {
@@ -574,6 +593,7 @@ export const PAY_IN = {
   payCalFile: async (t) => {
     const p = pay();
     if (!t.files?.[0]) return;
+    p.calResult = null;
     try {
       const wb = XLSX.read(await buf(t), CAL_OPTS);
       const reads = readCalendarWorkbook(wb);

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import * as XLSX from 'xlsx';
-import { READ_OPTS, readCalendarSheet, suggestMapping, buildCalendar, monthCheck, readCalendarWorkbook } from '../src/lib/calendarFile.js';
+import { READ_OPTS, readCalendarSheet, suggestMapping, buildCalendar, monthCheck, monthRows, readCalendarWorkbook } from '../src/lib/calendarFile.js';
 
 // A made-up one-month calendar laid out like the Vertex42 sheets: title row, weekday header row, week rows, labelled counts, a legend.
 function madeUpSheet({ closedRgb = '8064A2', pdRgb = 'FFC000', legendPd = 'F79646' } = {}) {
@@ -72,6 +72,18 @@ describe('calendar sheet reader', () => {
     const bad = monthCheck(calendar, { '2026-09': { instructional: 21, nonInstructional: 1 } });
     expect(bad).toEqual([{ month: '2026-09', kind: 'instructional', got: 20, typed: 21 }]);
   });
+  it('month rows: a month whose work days are typed under the other heading is "total", a wrong total is "differ"', () => {
+    const cal = { days: [
+      { date: '2026-07-20', kind: 'admin' }, { date: '2026-07-21', kind: 'closed', adminOnly: true },
+      { date: '2026-07-27', kind: 'non-instructional' }, { date: '2026-07-28', kind: 'instructional' },
+    ] };
+    const typed = { '2026-07': { instructional: 0, nonInstructional: 4 } };
+    const [m] = monthRows(cal, typed, true);
+    expect(m).toMatchObject({ instructional: 1, nonInstructional: 1, admin: 2, work: 4, typedTotal: 4, status: 'total' });
+    expect(monthRows(cal, typed, false)[0]).toMatchObject({ work: 2, status: 'differ' }); // admin days not worked by this type
+    expect(monthRows(cal, { '2026-07': { instructional: 1, nonInstructional: 1 } }, false)[0].status).toBe('match');
+    expect(monthRows(cal, { '2026-07': { instructional: null, nonInstructional: 1 } }, true)[0].status).toBe('match'); // a blank typed count is not checked
+  });
   it('a sheet with no weekday header is not a calendar', () => {
     expect(readCalendarSheet({ '!ref': 'A1:B2', A1: { t: 's', v: 'hello' } })).toBeNull();
   });
@@ -120,3 +132,28 @@ function gate(skip) {
     if (!skip) describe(name, fn);
   };
 }
+
+// Real Gilbert calendars (git-ignored): the Director and Admin tabs type every work day under Non-Instructional Days, so the months
+// tie on the total, not heading by heading; the Teacher tab ties heading by heading once its admin days are left out.
+const gsc = 'fixtures/gsc-work-calendars-fy2027.xlsx';
+gate(!fs.existsSync(gsc))('Gilbert FY2027 work calendars (real file)', () => {
+  const cals = readCalendarWorkbook(XLSX.read(fs.readFileSync(gsc), READ_OPTS));
+  const rows = (n, admin) => {
+    const read = cals.find((c) => c.sheet === n).read;
+    const m = suggestMapping(read);
+    for (const k of Object.keys(m)) if (m[k].kind === 'unknown') m[k] = { ...m[k], kind: 'non-instructional' };
+    return monthRows(buildCalendar(read, m).calendar, read.typed, admin);
+  };
+  it('no month differs on the total; Director and Admin differ only by heading', () => {
+    for (const [n, admin] of [['Director', true], ['Admin', true], ['Teacher', false]]) expect(rows(n, admin).filter((r) => r.status === 'differ')).toEqual([]);
+    expect(rows('Teacher', false).every((r) => r.status === 'match')).toBe(true);
+    expect(rows('Director', true).some((r) => r.status === 'total')).toBe(true);
+  });
+  it('Memorial Day is 5/31/2027 on every tab, and 5/24 is a work day', () => {
+    for (const c of cals) {
+      const d = Object.fromEntries(c.read.days.map((x) => [x.date, x.rgb]));
+      expect(d['2027-05-31']).toBeTruthy();
+      expect(d['2027-05-24']).toBeNull();
+    }
+  });
+});
