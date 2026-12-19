@@ -51,6 +51,21 @@ stipends. Today that has to be typed again, or read from a contract filler or co
   days worked to the last day are counted on the school's work calendar (Payroll setup). The report's Work Days is
   also checked against the calendar's count for the job's dates.
 
+## Checks (agreed 12/19/2026)
+
+On load: another school's report or another fiscal year asks before loading; a report run without the Approved filter
+gets a note and non-Approved rows are left out; a missing column (Primary, Salary, Work Days, Percentage (%), Account
+Code) loads nothing and names the column.
+
+On picking an employee: account percentages of a job not adding to 100 (99.99 accepted) is a stop; a code outside the
+school's account code layout is a stop; no Primary job or two, or a name matching two employees, gives a picker; a Job
+Name + Work Days pair not yet matched asks once; the work calendar's count for the job's dates differing from the
+report's Work Days is a warning showing both; a last day before the job's start or after its end follows today's
+checks.
+
+Paid YTD: the Payment Distribution Summary salary job by name and stipend jobs by amount (today's matching); a summary
+salary job whose plan differs from the report's Salary is a warning (one of the two reports is likely out of date).
+
 ## Seen in Gilbert's FY2027 report (structure only)
 
 - Header row: Job Status, Display Name, Job Name, Designation, FTE, Hours Per Day, Allocated Amount, Percentage (%),
@@ -69,5 +84,4 @@ stipends. Today that has to be typed again, or read from a contract filler or co
 
 ## Open questions
 
-1. Checks: the wrong school or year, a name matching two employees, the Payment Distribution Summary job that matches.
-2. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
+1. Tests: made-up rows in the report's layout; Gilbert's real file fixture-gated, structure only.
