@@ -10,7 +10,7 @@ import { readPaymentSummaryWorkbook } from '../src/lib/paymentSummary.js';
 
 // Real CCC files (git-ignored): the calculator's new-hire plan must equal the plan AptaFund holds for the same job.
 const CAL = 'fixtures/ccc-prorated-salary-colors.xlsm', REP = 'fixtures/ccc-payment-distribution-summary.xlsx';
-describe.skipIf(!fs.existsSync(CAL) || !fs.existsSync(REP))('CCC new hire against the AptaFund plan', () => {
+gate(!fs.existsSync(CAL) || !fs.existsSync(REP))('CCC new hire against the AptaFund plan', () => {
   const reads = readCalendarWorkbook(XLSX.read(fs.readFileSync(CAL), READ_OPTS));
   const cm = colorMapFor(reads);
   for (const k of Object.keys(cm)) cm[k] = { ...cm[k], confirmed: true };
@@ -39,3 +39,11 @@ describe.skipIf(!fs.existsSync(CAL) || !fs.existsSync(REP))('CCC new hire agains
     expect(r.plan.periods).toBeLessThan(planned.length);
   });
 });
+
+// describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
+function gate(skip) {
+  return (name, fn) => {
+    if (!skip) describe(name, fn);
+  };
+}
+describe.skip('needs the real AptaFund files in fixtures/ (git-ignored)', () => { it('skipped', () => {}); });

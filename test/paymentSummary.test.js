@@ -46,7 +46,7 @@ describe('payment distribution summary', () => {
 });
 
 const file = 'fixtures/payment-distribution-summary.xlsx';
-describe.skipIf(!existsSync(file))('real sample report', () => {
+gate(!existsSync(file))('real sample report', () => {
   const r = readPaymentSummaryWorkbook(readFileSync(file));
   it('reads three jobs for one employee with no warnings', () => {
     expect(r.jobs).toHaveLength(3);
@@ -61,3 +61,10 @@ describe.skipIf(!existsSync(file))('real sample report', () => {
     expect(r.jobs[0].periods.at(-1).period).toBe('Period 27');
   });
 });
+
+// describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
+function gate(skip) {
+  return (name, fn) => {
+    if (!skip) describe(name, fn);
+  };
+}

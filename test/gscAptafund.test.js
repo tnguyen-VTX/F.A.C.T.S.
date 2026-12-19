@@ -11,7 +11,7 @@ import { readPaymentSummaryWorkbook } from '../src/lib/paymentSummary.js';
 // Real Gilbert files (git-ignored): a fixed-term teacher whose contract salary is the term total. The calculator's new-hire plan must
 // equal the plan AptaFund first held for the job (the report's first period's remaining amount is that original plan total).
 const CAL = 'fixtures/gsc-work-calendars-fy2027.xlsx', PAY = 'fixtures/gsc-prorated-salary-closures.xlsm', REP = 'fixtures/gsc-payment-distribution-summary.xlsx';
-describe.skipIf(![CAL, PAY, REP].every((f) => fs.existsSync(f)))('Gilbert new hire against the AptaFund plan', () => {
+gate(![CAL, PAY, REP].every((f) => fs.existsSync(f)))('Gilbert new hire against the AptaFund plan', () => {
   const reads = readCalendarWorkbook(XLSX.read(fs.readFileSync(CAL), READ_OPTS));
   const cm = colorMapFor(reads);
   for (const k of Object.keys(cm)) cm[k] = { ...cm[k], confirmed: true };
@@ -120,3 +120,11 @@ describe.skipIf(![CAL, PAY, REP].every((f) => fs.existsSync(f)))('Gilbert new hi
     }
   });
 });
+
+// describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
+function gate(skip) {
+  return (name, fn) => {
+    if (!skip) describe(name, fn);
+  };
+}
+describe.skip('needs the real AptaFund files in fixtures/ (git-ignored)', () => { it('skipped', () => {}); });

@@ -79,7 +79,7 @@ describe('calendar sheet reader', () => {
 
 // Real RGS calendars (git-ignored); skipped when the file is not there.
 const real = 'fixtures/rgs-work-calendars-fy2027.xlsx';
-describe.skipIf(!fs.existsSync(real))('RGS FY2027 work calendars (real file)', () => {
+gate(!fs.existsSync(real))('RGS FY2027 work calendars (real file)', () => {
   const wb = XLSX.read(fs.readFileSync(real), READ_OPTS);
   const cals = readCalendarWorkbook(wb);
   const byName = (n) => cals.find((c) => c.sheet.startsWith(n));
@@ -113,3 +113,10 @@ describe.skipIf(!fs.existsSync(real))('RGS FY2027 work calendars (real file)', (
     expect(r.check).toEqual([]);
   });
 });
+
+// describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
+function gate(skip) {
+  return (name, fn) => {
+    if (!skip) describe(name, fn);
+  };
+}

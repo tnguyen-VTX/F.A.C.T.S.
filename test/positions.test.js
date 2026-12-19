@@ -35,7 +35,7 @@ describe('positions name their contract type', () => {
 });
 
 const CAL = 'fixtures/gsc-work-calendars-fy2027.xlsx', PAY = 'fixtures/gsc-prorated-salary-closures.xlsm';
-describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('the second school (GSC) from its real files', () => {
+gate(!existsSync(CAL) || !existsSync(PAY))('the second school (GSC) from its real files', () => {
   const reads = readCalendarWorkbook(XLSX.read(readFileSync(CAL), CO)).filter((r) => !/holiday/i.test(r.sheet));
   const cm = colorMapFor(reads);
   for (const k of Object.keys(cm)) cm[k] = { ...cm[k], confirmed: true };
@@ -73,3 +73,10 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('the second school (GSC) f
     expect(b.dockNote).toBe('$100.00 typed');
   });
 });
+
+// describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
+function gate(skip) {
+  return (name, fn) => {
+    if (!skip) describe(name, fn);
+  };
+}

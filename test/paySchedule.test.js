@@ -52,7 +52,7 @@ describe('pay schedule reader', () => {
 });
 
 const real = 'fixtures/rgs-pay-schedule.xlsx';
-describe.skipIf(!fs.existsSync(real))('RGS pay schedule (real file)', () => {
+gate(!fs.existsSync(real))('RGS pay schedule (real file)', () => {
   const wb = XLSX.read(fs.readFileSync(real), READ_OPTS);
   const all = readPayScheduleWorkbook(wb);
   const fy27 = all.find((x) => x.fiscalYear === 'FY2027').schedule;
@@ -82,7 +82,7 @@ describe.skipIf(!fs.existsSync(real))('RGS pay schedule (real file)', () => {
 });
 
 import { existsSync as _ex } from 'node:fs';
-describe.skipIf(!_ex('fixtures/gsc-prorated-salary-fy27.xlsm'))('a different layout (Payroll Period / Period Begin Date / Period End Date, biweekly)', () => {
+gate(!_ex('fixtures/gsc-prorated-salary-fy27.xlsm'))('a different layout (Payroll Period / Period Begin Date / Period End Date, biweekly)', () => {
   it('reads 29 rows, three staggered pay calendars of 26 periods each, no balloon, no holidays in the file', () => {
     const [x] = readPayScheduleWorkbook(XLSX.read(fs.readFileSync('fixtures/gsc-prorated-salary-fy27.xlsm'), READ_OPTS));
     const s = x.schedule;
@@ -97,7 +97,7 @@ describe.skipIf(!_ex('fixtures/gsc-prorated-salary-fy27.xlsm'))('a different lay
   });
 });
 
-describe.skipIf(!_ex('fixtures/gsc-prorated-salary-closures.xlsm') || !_ex('fixtures/rgs-prorated-salary-closures.xlsm'))('the FY27 Closures tab', () => {
+gate(!_ex('fixtures/gsc-prorated-salary-closures.xlsm') || !_ex('fixtures/rgs-prorated-salary-closures.xlsm'))('the FY27 Closures tab', () => {
   it('RGS: 12 school-wide closures; GSC: the same 12 plus 38 closures for the Teacher group only', () => {
     const rgs = readPayScheduleWorkbook(XLSX.read(fs.readFileSync('fixtures/rgs-prorated-salary-closures.xlsm'), READ_OPTS))[0].schedule;
     expect(rgs.holidays).toHaveLength(12);
@@ -109,7 +109,7 @@ describe.skipIf(!_ex('fixtures/gsc-prorated-salary-closures.xlsm') || !_ex('fixt
   });
 });
 
-describe.skipIf(!_ex('fixtures/ccc-prorated-salary-fy27.xlsm'))('a "Pay Periods" tab (the third school, CCC)', () => {
+gate(!_ex('fixtures/ccc-prorated-salary-fy27.xlsm'))('a "Pay Periods" tab (the third school, CCC)', () => {
   it('reads 26 rows and two pay calendars of 24 periods; semi-monthly on the 10th and 25th with no pay-rule warnings', async () => {
     const { payRuleChecks } = await import('../src/lib/payrollSetup.js');
     const [x] = readPayScheduleWorkbook(XLSX.read(fs.readFileSync('fixtures/ccc-prorated-salary-fy27.xlsm'), READ_OPTS));
@@ -121,3 +121,10 @@ describe.skipIf(!_ex('fixtures/ccc-prorated-salary-fy27.xlsm'))('a "Pay Periods"
     expect(payRuleChecks({ ...x.schedule, rule: { periodsPerYear: 24, payDays: [10, 25] } })).toEqual([]);
   });
 });
+
+// describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
+function gate(skip) {
+  return (name, fn) => {
+    if (!skip) describe(name, fn);
+  };
+}

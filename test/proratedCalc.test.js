@@ -25,7 +25,7 @@ describe('allocation over account lines', () => {
 
 // Real RGS files turned into a setup, as the Payroll setup screen does (skipped when the files are absent)
 const CAL = 'fixtures/rgs-work-calendars-fy2027.xlsx', PAY = 'fixtures/rgs-pay-schedule.xlsx';
-describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup', () => {
+gate(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup', () => {
   const reads = readCalendarWorkbook(XLSX.read(readFileSync(CAL), READ_OPTS));
   const cm = colorMapFor(reads);
   for (const k of Object.keys(cm)) cm[k] = { ...cm[k], kind: k === 'FFC000' ? 'non-instructional' : cm[k].kind, confirmed: true };
@@ -175,7 +175,7 @@ describe('without a usable setup or contract', () => {
   });
 });
 
-describe.skipIf(!existsSync('fixtures/rgs-work-calendars-fy2027.xlsx') || !existsSync('fixtures/rgs-pay-schedule.xlsx'))('balloon date rule on the real RGS setup', () => {
+gate(!existsSync('fixtures/rgs-work-calendars-fy2027.xlsx') || !existsSync('fixtures/rgs-pay-schedule.xlsx'))('balloon date rule on the real RGS setup', () => {
   it('shows 5/31 by default and the balloon pay date when the school says so', () => {
     const reads = readCalendarWorkbook(XLSX.read(readFileSync('fixtures/rgs-work-calendars-fy2027.xlsx'), READ_OPTS));
     const cm = colorMapFor(reads);
@@ -210,3 +210,10 @@ describe('a contract signed mid-year states a prorated total (made-up numbers on
     expect(calculate(s, { mode: 'newHire', contract: c({ salaryProrated: false }) }).proratedCents).not.toBe(3000000);
   });
 });
+
+// describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
+function gate(skip) {
+  return (name, fn) => {
+    if (!skip) describe(name, fn);
+  };
+}

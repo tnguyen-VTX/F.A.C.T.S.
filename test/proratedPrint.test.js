@@ -24,7 +24,7 @@ describe('print helpers', () => {
 });
 
 const CAL = 'fixtures/rgs-work-calendars-fy2027.xlsx', PAY = 'fixtures/rgs-pay-schedule.xlsx';
-describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('the printed page for the real RGS cases', () => {
+gate(!existsSync(CAL) || !existsSync(PAY))('the printed page for the real RGS cases', () => {
   const reads = readCalendarWorkbook(XLSX.read(readFileSync(CAL), READ_OPTS));
   const cm = colorMapFor(reads);
   for (const k of Object.keys(cm)) cm[k] = { ...cm[k], kind: k === 'FFC000' ? 'non-instructional' : cm[k].kind, confirmed: true };
@@ -68,3 +68,10 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('the printed page for the 
     expect(html).toContain('nothing on this page is stored');
   });
 });
+
+// describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
+function gate(skip) {
+  return (name, fn) => {
+    if (!skip) describe(name, fn);
+  };
+}
