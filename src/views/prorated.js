@@ -13,7 +13,7 @@ import { readContractLines, sameName } from '../lib/contractPdf.js';
 import { READ_OPTS as SUM_OPTS, matchStipendJobs, readPaymentSummaryWorkbook } from '../lib/paymentSummary.js';
 import { fromCents } from '../lib/prorate.js';
 import { abbrevOf } from '../lib/profile.js';
-import { printFileName, printHTML, printModel } from '../lib/proratedPrint.js';
+import { printFileName, printHTML, printModel, usDates } from '../lib/proratedPrint.js';
 import { keepOpen } from './keepOpen.js';
 
 const fyKey = () => `FY${FY.value}`;
@@ -90,7 +90,7 @@ function resultHTML(p) {
       ['Paid YTD' + (r.paid?.source ? ` (${esc(r.paid.source)})` : ''), money(r.paidCents)],
       ...(r.dockCents ? [[`Dock pay (${r.dockNote})`, money(r.dockCents)]] : []),
       ...(r.stipendPayCents
-        ? [['Salary balance to be paid', money(r.balanceCents)], ['Stipends to be paid (each its own AptaFund job)', money(r.stipendPayCents)], ['<b>Total final payout</b>', `<b>${money(r.totalPayoutCents)}</b>`]]
+        ? [['Salary balance to be paid', money(r.balanceCents)], ['Stipends balance to be paid', money(r.stipendPayCents)], ['<b>Total final payout</b> (enter in AptaFund)', `<b>${money(r.totalPayoutCents)}</b>`]]
         : [['<b>Balance to be paid</b>', `<b>${money(r.balanceCents)}</b>`]]),
     ])}`
     : '';
@@ -113,13 +113,13 @@ function resultHTML(p) {
           ['Payment plan', esc(a.paymentPlan.name)], ['Pay Period Begin Date', esc(a.paymentPlan.beginDate || '')], ['Number of Periods', a.paymentPlan.numberOfPeriods],
           ...(a.paymentPlan.multiplier ? [['Lump Sum/Balloon Date', esc(a.paymentPlan.lumpSumDate || '')], ['Balloon Payment Multiplier', a.paymentPlan.multiplier]] : []),
         ])}`
-      : `<h3>Enter in AptaFund: final payout</h3><p class="muted">Close the original job (end date ${esc(a.closeOriginal.endDate)}), then add a new job for the balance only.</p>${kv([
-          ['New job: begin / end date', `${esc(a.newJob.startDate)} / ${esc(a.newJob.endDate)}`], ['Work days', a.newJob.workDays], ['Salary (the balance)', dollars(a.newJob.salary)], ['Account codes', acct(a.newJob)],
+      : `<h3>Enter in AptaFund: final payout</h3><p class="muted">Close the original job (end date ${esc(a.closeOriginal.endDate)}), then add one new job for ${a.newJob.stipendBalance ? 'the total final payout (salary balance + stipends balance)' : 'the balance only'}.</p>${kv([
+          ['New job: begin / end date', `${esc(a.newJob.startDate)} / ${esc(a.newJob.endDate)}`], ['Work days', a.newJob.workDays], [a.newJob.stipendBalance ? 'Salary (the total final payout)' : 'Salary (the balance)', dollars(a.newJob.salary)], ['Account codes', acct(a.newJob)],
           ['Payment plan', esc(a.newJob.plan)], ['Comment', esc(a.newJob.comment)], ['Lump sum date', esc(a.newJob.lumpSumDate)], ['Pay date', esc(a.payDate)], ['Employee termination date', esc(a.terminationDate)],
         ])}`
     : '';
   const stip = r.stipends?.length
-    ? `<h3>Stipends and additional pay</h3><ul class="plain">${r.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}): ${esc(s.notes.join(' '))} <span class="muted">AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}</span></li>`).join('')}</ul>`
+    ? `<h3>Stipends and additional pay</h3><ul class="plain">${r.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}): ${esc(s.notes.join(' '))} ${r.mode === 'finalPayout' ? '' : `<span class="muted">AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}</span>`}</li>`).join('')}</ul>`
     : '';
   const hand = handFields(p.contract).map((x) => (p.contract.salaryProrated && x === 'Full-year salary' ? "Contract's prorated salary" : x));
   const how = hand.length ? `<p class="muted">Entered by hand: ${esc(hand.join(', '))}.</p>` : '';
@@ -233,12 +233,12 @@ export function viewProrated() {
     main.innerHTML = `<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}</p></header><div class="warn">${esc(blocked)} Set it up on the <button class="linkbtn" data-act="nav" data-v="payroll">Payroll setup</button> screen first.</div>`;
     return;
   }
-  keepOpen(main, `<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. A new hire's prorated contract amount, or the balance for a final payout. Nothing here is saved: the printed page is the record. Calendars and the pay schedule come from this school's payroll setup.</p></header>
+  keepOpen(main, usDates(`<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. A new hire's prorated contract amount, or the balance for a final payout. Nothing here is saved: the printed page is the record. Calendars and the pay schedule come from this school's payroll setup.</p></header>
   <section class="panel"><div class="filters"><label class="chk"><input type="radio" name="prmode" data-in="prMode" value="newHire"${p.mode === 'newHire' ? ' checked' : ''}> New hire (prorate a contract)</label>
   <label class="chk"><input type="radio" name="prmode" data-in="prMode" value="finalPayout"${p.mode === 'finalPayout' ? ' checked' : ''}> Final payout (leaving before the contract ends)</label></div>
   ${uploadsHTML(p)}<div id="prform">${contractForm(p)}</div>${p.mode === 'newHire' ? '' : ''}${payHTML(p)}${p.mode === 'newHire' ? extraHTML(p) : ''}${stipHTML(p)}
   <label class="fld"><span>Contract days typed by hand (exception)</span><input type="number" min="0" data-in="prDays" value="${esc(p.days)}" style="width:6em"><span class="muted hint">Leave empty: the days are counted from the calendar. A typed number is marked on the result.</span></label></section>
-  <div id="prresult">${resultHTML(p)}</div><div id="prprint">${printSection(p)}</div>`);
+  <div id="prresult">${resultHTML(p)}</div><div id="prprint">${printSection(p)}</div>`));
 }
 function extraHTML(p) {
   return `<h3>A change during the year <span class="muted">(optional)</span></h3><p class="muted">If the FTE or salary changes, add a second segment with its own dates. The contract above covers the first.</p>${p.extra
@@ -252,7 +252,7 @@ function printSection(p) {
 const redraw = () => viewProrated();
 const live = () => {
   const el = $('#prresult');
-  if (el) keepOpen(el, resultHTML(pr()));
+  if (el) keepOpen(el, usDates(resultHTML(pr())));
   const pp = $('#prprint');
   if (pp) pp.innerHTML = printSection(pr());
   // a stipend's amount picks its report job: keep each Paid YTD box and its note in step without redrawing the boxes
@@ -262,7 +262,7 @@ const live = () => {
     const box = $(`#prStipPaid-${i}`);
     if (box) box.placeholder = paidHolder(jobs[i]);
     const note = $(`#prStipNote-${i}`);
-    if (note) note.textContent = paidNote(p, jobs[i]);
+    if (note) note.textContent = usDates(paidNote(p, jobs[i]));
   });
 };
 const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());

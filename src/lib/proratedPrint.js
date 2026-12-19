@@ -6,6 +6,11 @@ import { handFields } from './contractRecord.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const usDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}/${iso.slice(0, 4)}` : iso || '');
+// Every YYYY-MM-DD date in a piece of text or HTML as M/D/YYYY. A date right after a quote, = or a digit is left alone:
+// that is an attribute value (a date box keeps its ISO value) or part of a longer number.
+// What is inside a <textarea> is the user's own typed or pasted text and is left as it is.
+const isoToUs = (t) => t.replace(/(?<![\d"'=\/-])(\d{4})-(\d{2})-(\d{2})(?![\d-])/g, (_, y, m, d) => `${Number(m)}/${Number(d)}/${y}`);
+export const usDates = (text) => String(text ?? '').split(/(<textarea\b[\s\S]*?<\/textarea>)/i).map((part, i) => (i % 2 ? part : isoToUs(part))).join('');
 export const money = (c) => (c == null ? '' : fromCents(c).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const dollars = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -50,7 +55,7 @@ export function printModel(r, ctx) {
       [`Paid YTD${r.paid?.source ? ' (' + r.paid.source + ')' : ''}${r.paid?.paidThrough ? ', paid through ' + usDate(r.paid.paidThrough) : ''}`, money(r.paidCents)],
       ...(r.dockCents ? [[`Dock pay (${r.dockNote})`, money(r.dockCents)]] : []),
       ...(r.stipendPayCents
-        ? [['Salary balance to be paid', money(r.balanceCents)], ['Stipends to be paid (listed below)', money(r.stipendPayCents)], ['Total final payout', money(r.totalPayoutCents)]]
+        ? [['Salary balance to be paid', money(r.balanceCents)], ['Stipends balance to be paid', money(r.stipendPayCents)], ['Total final payout (enter in AptaFund)', money(r.totalPayoutCents)]]
         : [['Balance to be paid', money(r.balanceCents)]]),
     ],
     payout: [],
@@ -59,8 +64,8 @@ export function printModel(r, ctx) {
     // at a final payout each stipend is one line: what it earned to the last day, less what it already paid, is what goes out
     stipendPayout: final ? (r.stipends || []).map((s) => ({ description: s.description, hourly: s.kind === 'hourly', earned: s.kind === 'hourly' ? '' : money(s.earnedCents ?? s.payCents), paid: s.paidCents != null ? money(s.paidCents) : '0.00', payout: s.kind === 'hourly' ? '' : money(s.payCents) })) : [],
     stipendPayoutTotal: final ? money(r.stipendPayCents || 0) : '',
-    stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: s.notes.join(' ').replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (d) => usDate(d)) + ` AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}.`, pay: s.payCents != null ? money(s.payCents) : '' })),
-    warnings: r.warnings.map((w) => w.text),
+    stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: usDates(s.notes.join(' ')) + (final ? '' : ` AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}.`), pay: s.payCents != null ? money(s.payCents) : '' })),
+    warnings: r.warnings.map((w) => usDates(w.text)),
     sources: [],
     hand: handFields(c).map((x) => (c.salaryProrated && x === 'Full-year salary' ? "Contract's prorated salary" : x)),
   };
@@ -73,7 +78,7 @@ export function printModel(r, ctx) {
     ];
     model.distribution = r.distribution.map((d) => ({ period: d.kind === 'balloon' ? `Balloon (${d.periods} periods)` : String(d.no ?? ''), thru: usDate(d.thru), payDate: usDate(d.payDate), amount: money(d.cents) }));
   } else if (r.finalPlan) {
-    model.payout = [['Paid as', 'One lump sum'], ['Lump sum date (end of the pay period holding the last day)', usDate(r.finalPlan.lumpSumDate)], ['Pay date', usDate(r.finalPlan.payDate)], ['Amount', money(r.balanceCents)], ...(r.originalPlan ? [['Original contract plan', `${r.originalPlan.periods} pay periods${r.originalPlan.balloonPeriods ? `, ${r.originalPlan.balloonPeriods} of them paid on the balloon date (summer periods included)` : ''}`]] : [])];
+    model.payout = [['Paid as', 'One lump sum'], ['Lump sum date (end of the pay period holding the last day)', usDate(r.finalPlan.lumpSumDate)], ['Pay date', usDate(r.finalPlan.payDate)], ['Amount', money(r.totalPayoutCents ?? r.balanceCents)], ...(r.originalPlan ? [['Original contract plan', `${r.originalPlan.periods} pay periods${r.originalPlan.balloonPeriods ? `, ${r.originalPlan.balloonPeriods} of them paid on the balloon date (summer periods included)` : ''}`]] : [])];
   }
   const acct = (j) => j.accounts.map((x) => `${x.code}  ${money(x.cents)}`).join('; ');
   if (a?.kind === 'newHire') {
@@ -85,7 +90,7 @@ export function printModel(r, ctx) {
   } else if (a?.kind === 'finalPayout') {
     model.aptafund = [
       ['Original job', `Close it (Job Status Closed), end date ${usDate(a.closeOriginal.endDate)}`],
-      ['New job', `${usDate(a.newJob.startDate)} to ${usDate(a.newJob.endDate)}, ${a.newJob.workDays} work days, salary ${dollars(a.newJob.salary)}`],
+      ['New job', `${usDate(a.newJob.startDate)} to ${usDate(a.newJob.endDate)}, ${a.newJob.workDays} work days, salary ${dollars(a.newJob.salary)}${a.newJob.stipendBalance ? ' (total final payout: salary balance ' + dollars(a.newJob.salaryBalance) + ' + stipends balance ' + dollars(a.newJob.stipendBalance) + ')' : ''}`],
       ['Account codes', acct(a.newJob)], ['Payment Plan', a.newJob.plan], ['Comment', a.newJob.comment], ['Lump sum date', usDate(a.newJob.lumpSumDate)], ['Employee termination date', usDate(a.terminationDate)],
     ];
   }
@@ -115,7 +120,7 @@ export function printHTML(m) {
   const stip = m.stipendPayout.length
     ? `<h3>Stipends and additional pay</h3><table class="pp-t"><thead><tr><th>Stipend</th><th class="num">Earned to the last day</th><th class="num">Paid YTD</th><th class="num">Final payout</th></tr></thead><tbody>${m.stipendPayout
         .map((s) => (s.hourly ? `<tr><td>${esc(s.description)}</td><td colspan="3">Hourly: paid as hours come in</td></tr>` : `<tr><td>${esc(s.description)}</td><td class="num">${esc(s.earned)}</td><td class="num">− ${esc(s.paid)}</td><td class="num">${esc(s.payout)}</td></tr>`))
-        .join('')}${m.stipendPayout.filter((s) => !s.hourly).length > 1 ? `<tr><td colspan="3"><b>Total stipend payout</b> (included in the Total final payout above)</td><td class="num"><b>${esc(m.stipendPayoutTotal)}</b></td></tr>` : ''}</tbody></table><p class="pp-small">Each stipend is its own AptaFund job and is paid as its own lump sum; the salary balance above does not include them.</p>`
+        .join('')}${m.stipendPayout.filter((s) => !s.hourly).length > 1 ? `<tr><td colspan="3"><b>Stipends balance to be paid</b> (included in the Total final payout above)</td><td class="num"><b>${esc(m.stipendPayoutTotal)}</b></td></tr>` : ''}</tbody></table><p class="pp-small">Salary balance + stipends balance = total final payout, entered in AptaFund as one job.</p>`
     : m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';
   const warn = m.warnings.length ? `<h3>Warnings</h3><ul class="pp-list">${m.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
   return `<div class="pp"><header class="pp-h"><div><div class="pp-school">${esc(m.school)} · ${esc(m.fiscalYear)}</div><h2>${esc(m.title)}</h2></div><div class="pp-who"><b>${esc(m.employee)}</b><br>${esc(m.position)}${m.position ? ' · ' : ''}${esc(m.contractType)} · pay calendar ${esc(m.payCalendar)}<br><span class="pp-small">Prepared ${esc(usDate(m.preparedOn))}</span></div></header>

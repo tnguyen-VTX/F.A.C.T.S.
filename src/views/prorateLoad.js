@@ -14,6 +14,7 @@ import { readPayPeriodsFile } from '../lib/payPeriodsReport.js';
 import { CARDS, EMP_KINDS, checkForCard, empKey, expiredEmpKeys, identifyReport, parseEmpKey, restoreKeys } from '../lib/prorateReports.js';
 import { PAY_IN, pay } from './payroll.js';
 import { PR_IN, pr } from './prorated.js';
+import { usDates } from '../lib/proratedPrint.js';
 
 const fyKey = () => `FY${FY.value}`;
 const hasIDB = () => typeof indexedDB !== 'undefined';
@@ -109,7 +110,7 @@ export function viewProLoad() {
   const years = [y - 1, y, y + 1].filter((v, i, a) => a.indexOf(v) === i).sort();
   const setupCards = CARDS.filter((c) => !c.employee);
   const empCards = CARDS.filter((c) => c.employee);
-  main.innerHTML = `<header class="ph"><h1>Load reports</h1><p class="sub">Drop the school's reports for one school and one fiscal year, one on each card. Each file is checked before it is used. Every report is optional: what is not loaded is set up by hand.</p></header>
+  main.innerHTML = usDates(`<header class="ph"><h1>Load reports</h1><p class="sub">Drop the school's reports for one school and one fiscal year, one on each card. Each file is checked before it is used. Every report is optional: what is not loaded is set up by hand.</p></header>
   <div class="filters"><label>School<select data-in="school">${Object.values(PF.profiles)
     .map((s) => `<option value="${esc(s.id)}"${s.id === PF.active ? ' selected' : ''}>${esc(s.name)}</option>`)
     .join('')}</select></label>
@@ -119,7 +120,7 @@ export function viewProLoad() {
   <div class="grid2">${setupCards.map(cardHTML).join('')}</div>
   <h2 class="prlhead">Employee reports</h2><p class="muted">Names and pay. They go to the Prorated salary screen and are kept only while this page is open, unless you save them.</p>
   <div class="grid2">${empCards.map(cardHTML).join('')}</div>
-  ${loadedListHTML()}`;
+  ${loadedListHTML()}`);
 }
 
 // ---- Loading a file onto a card ---------------------------------------------------------------------------------------------

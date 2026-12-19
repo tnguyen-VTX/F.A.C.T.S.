@@ -114,6 +114,12 @@ describe('prorated salary screen', () => {
     expect($('#prStipPaid-0').placeholder).toBe('30.00');
     expect($('#prStipNote-0').textContent).toMatch(/Stipend job 2 \(plan 600\.00\), paid 30\.00/);
     expect($('#prresult').textContent).toMatch(/already paid 30\.00/);
+    // one AptaFund job for the total final payout; every date on the screen reads M/D/YYYY
+    expect($('#prresult').textContent).toMatch(/Stipends balance to be paid/);
+    expect($('#prresult').textContent).toMatch(/Salary \(the total final payout\)/);
+    expect($('#prresult').textContent).not.toMatch(/own AptaFund job|AptaFund job: FTE/);
+    expect($('#main').textContent).not.toMatch(/\b\d{4}-\d{2}-\d{2}\b/);
+    expect($('#prStipNote-0').textContent).toMatch(/\d{1,2}\/\d{1,2}\/\d{4}|no pay yet/);
     input($('input[data-in="prStip"][data-k="amount"]'), '601');
     expect($('#prStipPaid-0').placeholder).toBe('0.00');
     expect($('#prStipNote-0').textContent).toMatch(/No stipend job .* has this amount as its plan/);

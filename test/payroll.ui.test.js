@@ -140,7 +140,7 @@ describe('pay schedule by hand (no pay schedule file)', () => {
     expect($('#main').textContent).toMatch(/pay calendars: Staff/);
     input($('input[data-in="payMan"][data-k="holDate"]'), '2026-12-21');
     click($('button[data-act="payHolAdd"]'));
-    expect($('#main').textContent).toMatch(/2026-12-21/);
+    expect($('#main').textContent).toMatch(/12\/21\/2026/);
     click($('button[data-act="payManEvery"]'));
     expect($('#main').textContent).toMatch(/Give the length in days/);
   });

@@ -14,6 +14,7 @@ import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
 import { applyPayPeriods, calendarRanges, checkPayCalendars, readPayPeriodsFile } from '../lib/payPeriodsReport.js';
 import { keepOpen } from './keepOpen.js';
+import { usDates } from '../lib/proratedPrint.js';
 import { calKey, reportCalendars, suggestCalendarType, typeForReportPosition } from '../lib/positionReport.js';
 
 const fyKey = () => `FY${FY.value}`;
@@ -326,8 +327,8 @@ export function viewPayroll() {
   if (UI.view && UI.view !== 'payroll') return;
   const p = pay();
   const school = PF.profiles[PF.active]?.name || PF.active;
-  keepOpen($('#main'), `<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
-  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`);
+  keepOpen($('#main'), usDates(`<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
+  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`));
 }
 const refresh = () => {
   persist();
@@ -587,7 +588,7 @@ export const PAY_IN = {
     const p = pay();
     p.rep.cals[+t.dataset.i][t.dataset.k] = t.dataset.k === 'name' ? t.value : t.value === '' ? '' : Number(t.value);
     const el = $('#payrepchecks');
-    if (el) el.innerHTML = repChecks(p);
+    if (el) el.innerHTML = usDates(repChecks(p));
   },
   payRepBalloon: (t) => {
     pay().rep.balloon = t.value;
@@ -630,7 +631,7 @@ export const PAY_IN = {
     p.setup = setContractType(p.setup, t.dataset.id, { [k]: v });
     persist();
     const c = $('#paychecks');
-    if (c) c.innerHTML = checksHTML(p);
+    if (c) c.innerHTML = usDates(checksHTML(p));
     if (k === 'payCalendar' || k === 'adminDays') return viewPayroll();
     // typed boxes: update what depends on them in place, so the box keeps its focus while the number is typed
     if (k === 'declaredDays') {
@@ -643,7 +644,7 @@ export const PAY_IN = {
         if (cb) cb.checked = false;
         const now = p.setup.contractTypes.find((x) => x.id === t.dataset.id);
         for (const f of ['firstDay', 'lastDay']) { const el = [...document.querySelectorAll(`input[data-in="payCt"][data-k="${f}"]`)].find((x) => x.dataset.id === t.dataset.id); if (el) el.value = now?.[f] || ''; }
-        if (c) c.innerHTML = checksHTML(p);
+        if (c) c.innerHTML = usDates(checksHTML(p));
       }
       const ct = p.setup.contractTypes.find((x) => x.id === t.dataset.id);
       const total = calendarTotal(p.setup.calendars[t.dataset.id]);
@@ -651,7 +652,7 @@ export const PAY_IN = {
       const cell = [...document.querySelectorAll('td[data-days]')].find((x) => x.dataset.days === t.dataset.id);
       if (cell) { cell.className = `num${bad ? ' bad' : ''}`; cell.textContent = `${total}${bad ? ' ≠' : ''}`; }
       const pc = $('#payposcals');
-      if (pc) pc.innerHTML = reportCalsHTML(p, PF.profiles[PF.active]?.positions || []);
+      if (pc) pc.innerHTML = usDates(reportCalsHTML(p, PF.profiles[PF.active]?.positions || []));
     }
   },
   payMark: (t) => {
@@ -701,13 +702,13 @@ export const PAY_IN = {
     persist();
     // the suggestions by contract days use the aliases; redraw only the table so the box keeps its focus
     const el = $('#payposcals');
-    if (el) el.innerHTML = reportCalsHTML(p, PF.profiles[PF.active]?.positions || []);
+    if (el) el.innerHTML = usDates(reportCalsHTML(p, PF.profiles[PF.active]?.positions || []));
   },
   payPos: (t) => {
     const p = pay();
     p.setup = setPositions(p.setup, (p.setup.positions || []).map((x, i) => (i === +t.dataset.i ? { ...x, [t.dataset.k]: t.dataset.k === 'hoursPerDay' ? (t.value === '' ? null : Number(t.value)) : t.value } : x)));
     persist();
-    $('#paychecks').innerHTML = checksHTML(p);
+    $('#paychecks').innerHTML = usDates(checksHTML(p));
   },
   payPosNew: (t) => {
     const p = pay();
@@ -759,7 +760,7 @@ export const PAY_IN = {
     const p = pay();
     p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), roundDailyRate: !!t.checked } };
     persist();
-    $('#paychecks').innerHTML = checksHTML(p);
+    $('#paychecks').innerHTML = usDates(checksHTML(p));
   },
   payHolGroup: (t) => {
     const p = pay();
@@ -782,13 +783,13 @@ export const PAY_IN = {
     const { rule: _old, ...rest } = p.setup.paySchedule;
     p.setup = { ...p.setup, paySchedule: empty ? rest : { ...rest, rule } };
     persist();
-    $('#paychecks').innerHTML = checksHTML(p);
+    $('#paychecks').innerHTML = usDates(checksHTML(p));
   },
   payBalloon: (t) => {
     const p = pay();
     p.setup = { ...p.setup, paySchedule: { ...p.setup.paySchedule, balloonPayDate: t.value } };
     persist();
-    $('#paychecks').innerHTML = checksHTML(p);
+    $('#paychecks').innerHTML = usDates(checksHTML(p));
   },
   payFillKind: (t) => {
     const p = pay();

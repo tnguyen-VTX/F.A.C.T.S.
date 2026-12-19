@@ -24,6 +24,17 @@ export function allocate(cents, lines) {
   return out;
 }
 
+// Account lines with the same code become one line; each line's percent is its share of the total.
+export function mergeAccounts(parts, total) {
+  const by = new Map();
+  for (const x of parts) {
+    const k = x.code || '';
+    if (by.has(k)) by.get(k).cents += x.cents;
+    else by.set(k, { ...x, cents: x.cents });
+  }
+  return [...by.values()].map((x) => ({ ...x, percent: total ? Math.round((x.cents / total) * 10000) / 100 : 0 }));
+}
+
 // One stipend or additional pay. kind: 'one-time' | 'continuous' | 'hourly'.
 // one-time: paid in full in the pay period its first installment date falls in; prorated if the last day comes earlier.
 // continuous: like an annual contract. The amount is the full-year amount; the pay is amount x work days in the stipend's dates
@@ -207,10 +218,21 @@ export function calculate(setup, input) {
   const ctx = { setup, cal, payCalendar: type.payCalendar, contractDays, hoursPerDay, contractStart: start, contractEnd: c.end, yearEnd: type.lastDay, lastDay: mode === 'finalPayout' ? input.lastDay : null };
   res.stipends = (input.stipends || []).map((s) => stipendResult(s, ctx));
   for (const s of res.stipends) checks.push(...s.checks);
-  // at a final payout each stipend is its own AptaFund job with its own lump sum; the employee's final payout is the salary balance plus these
+  // at a final payout the salary balance and the stipends' balances are keyed into AptaFund as ONE job: the total final payout,
+  // one lump sum; each stipend's balance goes on its own account code (the salary lines when it has none), merged by code
   if (mode === 'finalPayout') {
     res.stipendPayCents = res.stipends.reduce((t, s) => t + (s.kind === 'hourly' ? 0 : s.payCents || 0), 0);
     res.totalPayoutCents = (res.balanceCents || 0) + res.stipendPayCents;
+    if (res.aptafund?.kind === 'finalPayout' && res.stipendPayCents) {
+      const job = res.aptafund.newJob;
+      const parts = [...job.accounts];
+      for (const s of res.stipends) if (s.kind !== 'hourly' && s.payCents > 0) parts.push(...(s.code ? [{ code: s.code, cents: s.payCents }] : allocate(s.payCents, lines)));
+      job.accounts = mergeAccounts(parts, res.totalPayoutCents);
+      job.salary = fromCents(res.totalPayoutCents);
+      job.salaryBalance = fromCents(res.balanceCents || 0);
+      job.stipendBalance = fromCents(res.stipendPayCents);
+      if (res.finalPlan) res.finalPlan = { ...res.finalPlan, amountCents: res.totalPayoutCents };
+    }
   }
   const seen = new Set();
   for (const s of input.stipends || []) {
