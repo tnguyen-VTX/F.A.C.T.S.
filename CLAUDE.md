@@ -87,7 +87,7 @@ Every code is checked against the school's AptaFund Chart Of Accounts report (lo
 
 Accreditation component 3.4 check, reached from the nav or from Load reports once reports are loaded (full app only, not the suite pages). Uses the loaded Fund Audit (Account Summary if no Fund Audit) and 910B-5 school-level SEG amounts typed or pasted per site; compares site spending shares with SEG shares, checks Special Education, Gifted and At-Risk program alignment, and flags a charter over the program 0000 limit (default 60%). Rules and their open assumptions are in `context/business-rules.md`.
 
-## Prorated Salary Calculator (added after v0.1; screens: Prorated salary, Payroll setup)
+## Prorated Salary Calculator (added after v0.1; screens: Load reports (calculator page only), Payroll setup, Prorated salary)
 
 Replaces the per-school "Prorated Salary Calculation" workbooks. On the calculator page the steps are Load reports, Payroll setup, Prorated salary, Schools (plan `plans/prorate-load-reports.md`). Plan `plans/prorated-salary-calculator.md`, rules and decisions `context/workflow-prorated-salary.md`. It is its own suite page (`npm run build:prorate`) and two screens in the full app. Nothing about an employee is stored: the printed PDF is the record. Everything that varies by school is in the school profile (abbreviation, positions) or the school's **Payroll setup** (per school and fiscal year, saved in the browser, downloadable as a setup file); none of it is in code.
 
@@ -134,7 +134,7 @@ built page and builds with relative paths. See `context/hosting.md` and `DEPLOY.
 index.html            Vite entry
 vite.config.js        Relative base path and the build-time Content-Security-Policy
 src/main.js           App shell, navigation, event delegation (data-act = clicks, data-in = inputs), file loading
-src/mode.js           Suite page builds: barOnly() is true for --mode bar-builder and --mode jem; pageTitle(), pageScreens()
+src/mode.js           Suite page builds: barOnly() is true for every suite mode (bar-builder, jem, prorate and their -single files); pageTitle(), pageScreens(), homeScreen() (the prorate page opens on Load reports, `prload`)
 src/state.js          D (parsed data), UI (view state), PF (school profiles), S()/saveStore (localStorage), loadBuffer()
 src/lib/parse.js      Sheet parsers (pure; also run in Node tests). Account codes are read through a school profile
 src/lib/profile.js    School profile model: segments, code pattern, 3-digit OBMS upload location rule, validation (pure)
@@ -168,7 +168,7 @@ src/lib/prorateReports.js, src/views/prorateLoad.js  The calculator's Load repor
 src/lib/fte.js        FTE change for salary lines (proportional to dollars; assumption to confirm) (pure)
 src/lib/format.js     Formatting, math, and account-code helpers
 src/lib/idb.js        IndexedDB cache for the last workbook
-src/views/*.js        One module per screen (help.js = How to use, about.js = About and privacy) (barBuilder.js = BAR Builder: fund picker, deficits, OBMS-style view, download); each renders HTML strings into #main (schools.js = profile editor, import.js = Load reports)
+src/views/*.js        One module per screen (help.js = How to use, about.js = About and privacy) (barBuilder.js = BAR Builder: fund picker, deficits, OBMS-style view, download); each renders HTML strings into #main (schools.js = profile editor, import.js = Load reports for the BAR Builder and Journal Entry Maker, prorateLoad.js = the calculator's Load reports)
 src/styles.css        Design tokens (light only: the page never switches to a dark theme, whatever the computer's setting), DM Sans and Red Hat Display (src/fonts), layout
 test/                 Vitest: parser checks against real totals + jsdom smoke test of every screen
 fixtures/             Put facts.xlsx here to run the data tests (git-ignored)
