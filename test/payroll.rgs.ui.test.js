@@ -33,8 +33,10 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('RGS payroll setup flow', 
     for (const rgb of [...document.querySelectorAll('input[data-in="payColorOk"]')].map((c) => c.dataset.rgb)) check($(`input[data-in="payColorOk"][data-rgb="${rgb}"]`), true);
     expect($('button[data-act="payApplyCals"]').disabled).toBe(false);
     click($('button[data-act="payApplyCals"]'));
-    expect($('#main').textContent).toMatch(/190-Day_9-Month: 190 work days, every month matches/);
-    expect($('#main').textContent).not.toMatch(/differ from the counts/);
+    // the tie-out is a table: one row per tab; every month matches, so no month table and no "Differs"
+    const row = [...document.querySelectorAll('#main table.t tr')].find((tr) => tr.cells[0]?.textContent === '190-Day_9-Month');
+    expect([...row.cells].map((c) => c.textContent)).toEqual(['190-Day_9-Month', '190', '', '12', '', '']);
+    expect($('#main').textContent).not.toMatch(/Months that do not match|Differs/);
     pick($('input[data-in="payRepFile"]'), file(PAY));
     await flush();
     input($('select[data-in="paySchedPick"]'), 'FY27 Pay Schedule');

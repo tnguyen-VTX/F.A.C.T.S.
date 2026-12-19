@@ -1,7 +1,7 @@
 // Builds a school's payroll setup from what the user uploads and confirms (pure: no DOM, no storage).
 // Nothing is decided here that the user has not confirmed: color meanings, contract days and pay calendars are proposals
 // until they are set on the setup. Everything that varies by school is in the setup, never in code.
-import { suggestMapping, buildCalendar, monthCheck } from './calendarFile.js';
+import { suggestMapping, buildCalendar, monthCheck, monthRows } from './calendarFile.js';
 import { WORK_KINDS, calendarTotal } from './prorate.js';
 import { dateOf } from './contractFiller.js';
 
@@ -94,7 +94,7 @@ export function applyCalendarTab(setup, { sheet, read }, colorMap, over = {}) {
     contractTypes: old ? setup.contractTypes.map((c) => (c.id === id ? ct : c)) : [...setup.contractTypes, ct],
     calendars: { ...setup.calendars, [id]: effective },
   };
-  return { setup: autoPayCalendars(next), problems, check: monthCheck(calendar, read.typed), total: calendarTotal(effective) };
+  return { setup: autoPayCalendars(next), problems, check: monthCheck(calendar, read.typed), months: monthRows(calendar, read.typed, adminDays), total: calendarTotal(effective) };
 }
 
 // Closures: every date every calendar marks closed, plus the pay schedule's holiday list. The school's own closure list is the
