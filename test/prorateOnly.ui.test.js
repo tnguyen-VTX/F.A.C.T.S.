@@ -14,7 +14,7 @@ describe('Prorated Salary Calculator-only mode', () => {
   });
   it('is named for the tool and shows no FACTS band', () => {
     expect($('.brand .band')).toBeNull();
-    expect($('.brand .word').textContent).toBe('Prorated Salary Calculator');
+    expect($('.portal-hero h1').textContent).toBe('Prorated Salary Calculator');
     expect(document.title).toBe('Prorated Salary Calculator');
   });
   it('offers its five screens and opens on the calculator without reports', () => {

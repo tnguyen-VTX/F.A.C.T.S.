@@ -1,4 +1,6 @@
 import './styles.css';
+import ledgerLogo from './brand/ledger-logo.png';
+import { FEEDBACK_KINDS, feedbackMailto } from './lib/feedback.js';
 import { $, esc, money, num, sumBy } from './lib/format.js';
 import { IDB } from './lib/idb.js';
 import { readAccountSummary, readFundAudit } from './lib/importReport.js';
@@ -38,6 +40,8 @@ import {
   bbBuildAll,
   bbAddTransfer,
   bbDeficits,
+  bbCoaChart,
+  bbCoaPed,
   bbDraft,
   bbFile,
   bbStartEmpty,
@@ -59,7 +63,7 @@ import {
   bbBackup,
   viewBarBuilder,
 } from './views/barBuilder.js';
-import { barLine, isRevenueObject } from './lib/bar.js';
+import { barLine, isRevenueObject, parsePastedLines } from './lib/bar.js';
 import { isSalaryObject } from './lib/fte.js';
 import { AWARD_ACT, AWARD_IN } from './views/awardPanel.js';
 import { suggestJustification } from './lib/justify.js';
@@ -129,7 +133,17 @@ export function render() {
   const app = $('#app');
   if (barOnly() && !pageScreens().has(UI.view)) UI.view = D.loaded || noReports() ? homeScreen() : 'import';
   if (!D.loaded && !LITE.has(UI.view)) UI.view = 'import';
-  if (barOnly()) document.title = pageTitle();
+  if (barOnly()) {
+    document.title = pageTitle();
+    // Inside the site's own frame (iframe or ?embed=1) the site supplies the top bar and title band.
+    let framed = false;
+    try {
+      framed = window.self !== window.top || /[?&]embed=1\b/.test(location.search);
+    } catch {
+      framed = true;
+    }
+    document.documentElement.classList.toggle('embedded', framed);
+  }
   const mode = D.loaded ? 'full' : 'lite';
   if (!$('#main') || app.dataset.mode !== mode) {
     app.innerHTML = shellHTML();
@@ -157,10 +171,29 @@ const schoolPicker = () =>
 function shellHTML() {
   const all = navList();
   const nav = D.loaded ? all : all.filter(([k]) => LITE.has(k));
-  const head = barOnly()
+  // On the site (facts.ledgerandlearning.com) the page already has its own top bar, title band and sidebar styles
+  // (shell.css): then draw the plain sidebar the site expects, with no chrome of our own.
+  const hosted = barOnly() && !!document.querySelector('body > .portal-bar, body > .portal-hero');
+  const own = barOnly() && !hosted;
+  const head = own
+    ? ''
+    : barOnly()
     ? `<div class="word plain">${pageTitle()}</div>`
     : `<div class="band"><img class="logo" src="./brand/vertex-horizontal-white.png" width="800" height="173" alt="Vertex Education"><div class="word">FACTS</div>\n  <div class="expand">Financial Analysis &amp; Control Tracking System</div></div>`;
-  return `<div class="app"><aside class="side"><div class="brand">${head}<div class="school">${schoolPicker()}${D.loaded ? `<span class="muted">${esc(D.school)} · ${esc(D.cycle)}</span>` : ''}</div></div>
+  const chrome = own
+    ? `<div class="portal-bar"><div class="portal-bar-in"><div class="portal-bar-left"><span class="portal-eyebrow">School Business Office</span><button type="button" class="fb-open" data-act="fbOpen">Suggest an improvement or report an error</button></div><a class="portal-logo-link" href="https://facts.ledgerandlearning.com/"><img class="portal-logo" src="${ledgerLogo}" alt="Ledger &amp; Learning" height="46"></a></div></div>
+  
+  <dialog id="fbDialog" aria-labelledby="fbTitle"><form id="fbForm" novalidate>
+    <h2 id="fbTitle">Suggestions and error reports</h2>
+    <p class="muted">Tell us what should work differently, or what looks wrong in ${pageTitle()}. Sending opens a draft in your mail app; nothing is sent from this page.</p>
+    <label>What kind of note is this?<select id="fbKind">${Object.entries(FEEDBACK_KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+    <label>Details<textarea id="fbMessage" rows="5" placeholder="What you were doing, and what you expected, helps most. Please leave out employee names and pay."></textarea></label>
+    <div class="fb-two"><label>Your name (optional)<input id="fbName" type="text" autocomplete="name"></label><label>Your email (optional)<input id="fbEmail" type="email" autocomplete="email"></label></div>
+    <div class="fb-foot"><button type="button" class="btn primary" data-act="fbSend">Open email draft</button><button type="button" class="btn" data-act="fbClose">Cancel</button><span class="fb-status" id="fbStatus" aria-live="polite"></span></div>
+  </form></dialog>
+  <header class="portal-hero"><div class="portal-hero-in"><h1>${pageTitle()}</h1><p>Part of the Financial Analysis Control &amp; Tracking System. Reports you load stay in your browser.</p><a class="portal-back" href="https://facts.ledgerandlearning.com/">&larr; All tools</a></div></header>`
+    : '';
+  return `${chrome}<div class="app${own ? ' portal' : ''}"><aside class="side"><div class="brand">${head}<div class="school">${schoolPicker()}${D.loaded ? `<span class="muted">${esc(D.school)} · ${esc(D.cycle)}</span>` : ''}</div></div>
   <nav class="nav" aria-label="Sections">${nav.map(([k, l]) => `<button data-act="nav" data-v="${k}">${l}</button>`).join('')}</nav>
   <div class="side-foot">${
     D.loaded
@@ -211,6 +244,34 @@ const csv = (rows) =>
     .map((r) => r.map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v)).join(','))
     .join('\n');
 const ACT = {
+  fbOpen: () => {
+    const d = $('#fbDialog');
+    if (!d) return;
+    if ($('#fbStatus')) $('#fbStatus').textContent = '';
+    if (d.showModal) d.showModal();
+    else d.setAttribute('open', '');
+  },
+  fbClose: () => {
+    const d = $('#fbDialog');
+    if (d?.close) d.close();
+    else d?.removeAttribute('open');
+  },
+  fbSend: () => {
+    const v = (id) => $('#' + id)?.value || '';
+    const r = feedbackMailto({
+      tool: pageTitle(),
+      kind: v('fbKind'),
+      details: v('fbMessage'),
+      name: v('fbName'),
+      email: v('fbEmail'),
+    });
+    if (r.error) {
+      $('#fbStatus').textContent = r.error;
+      return;
+    }
+    $('#fbStatus').textContent = 'Your mail app should open with the draft. Press Send there.';
+    window.location.href = r.url;
+  },
   ...JEM_ACT,
   ...SL_ACT,
   ...PAY_ACT,
@@ -320,7 +381,7 @@ const ACT = {
     $('#bbdraft')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   },
   bbBuildAll: (t) => {
-    bbBuildAll(t.dataset.fund, t.dataset.kind === 'M' ? 'M' : 'T');
+    bbBuildAll(t.dataset.fund, t.dataset.kind === 'M' ? 'M' : 'T', t.dataset.series || '');
     bbDraft();
     bbDeficits();
     $('#bbdraft')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
@@ -342,15 +403,72 @@ const ACT = {
   },
   bbAddLine: () => {
     const b = bb(),
-      code = b.add.code.trim();
+      segs = profile().segments || [],
+      parts = segs.map((_, i) => String(b.add.parts[i] || '').trim()),
+      code = parts.join('-');
     if (!splitWith(profile(), code)) {
-      b.note = `"${code}" does not match the account code layout of ${profile().name}.`;
+      const short = segs.filter((sg, i) => parts[i].length !== sg.len).map((sg) => sg.label || sg.key);
+      b.note = `"${code}" does not match the account code layout of ${profile().name}${short.length ? ` (check: ${short.join(', ')})` : ''}.`;
       return bbDraft();
     }
     b.note = '';
-    b.draft.lines.push(barLine(profile(), code, num(b.add.amount)));
+    const line = barLine(profile(), code, num(b.add.amount));
+    b.draft.lines.push(line);
+    (b.addUndo ||= []).push([line]);
+    b.addRedo = [];
     refreshFte(b.draft);
-    b.add = { code: '', amount: '' };
+    b.add.amount = ''; // the sections stay, so the next line can change just one of them
+    keepBB();
+    bbDraft();
+  },
+  bbAddPasted: () => {
+    const b = bb(),
+      r = parsePastedLines(profile(), b.add.paste);
+    if (!r.lines.length && !r.bad.length) {
+      b.note = 'Paste account codes and amounts first, one line each.';
+      return bbDraft();
+    }
+    const made = r.lines.map((l) => barLine(profile(), l.code, l.amount));
+    b.draft.lines.push(...made);
+    if (made.length) {
+      (b.addUndo ||= []).push(made);
+      b.addRedo = [];
+    }
+    if (r.lines.length) refreshFte(b.draft);
+    b.add.paste = r.bad.map((x) => x.row).join('\n'); // what could not be read stays in the box to fix
+    const skipped = r.bad.length
+      ? ` ${r.bad.length} row${r.bad.length === 1 ? ' was' : 's were'} not added and ${r.bad.length === 1 ? 'is' : 'are'} left in the box: ${r.bad.map((x) => `"${x.row}" (${x.why})`).join('; ')}.`
+      : '';
+    b.note = `Added ${r.lines.length} line${r.lines.length === 1 ? '' : 's'} from the pasted text.${skipped}`;
+    keepBB();
+    bbDraft();
+  },
+  // Take off the lines of the last Add line / Add pasted lines (matched by identity, so lines the user has since removed are skipped).
+  bbUndoAdd: () => {
+    const b = bb();
+    while (b.addUndo?.length) {
+      const group = b.addUndo.pop(),
+        here = group.filter((l) => b.draft.lines.includes(l));
+      if (!here.length) continue;
+      b.draft.lines = b.draft.lines.filter((l) => !here.includes(l));
+      (b.addRedo ||= []).push(here);
+      refreshFte(b.draft);
+      b.note = `Removed the ${here.length} line${here.length === 1 ? '' : 's'} added last.`;
+      break;
+    }
+    keepBB();
+    bbDraft();
+  },
+  // Put back the lines the last Undo took off (at the end of the BAR); a new add clears this.
+  bbRedoAdd: () => {
+    const b = bb(),
+      group = b.addRedo?.pop();
+    if (group) {
+      b.draft.lines.push(...group);
+      (b.addUndo ||= []).push(group);
+      refreshFte(b.draft);
+      b.note = `Put back the ${group.length} line${group.length === 1 ? '' : 's'} taken off.`;
+    }
     keepBB();
     bbDraft();
   },
@@ -500,6 +618,8 @@ const saveBar = () => {
 };
 const IN = {
   ...JEM_IN,
+  bbChartFile: (t) => bbCoaChart(t),
+  bbPedFile: (t) => bbCoaPed(t),
   ...SL_IN,
   ...PAY_IN,
   ...PR_IN,
@@ -650,8 +770,11 @@ const IN = {
     keepBB();
     bbSummary();
   },
-  bbAddCode: (t) => {
-    bb().add.code = t.value;
+  bbAddSeg: (t) => {
+    bb().add.parts[+t.dataset.i] = t.value;
+  },
+  bbPaste: (t) => {
+    bb().add.paste = t.value;
   },
   bbAddAmt: (t) => {
     bb().add.amount = t.value;

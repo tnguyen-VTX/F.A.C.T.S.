@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { barLine, barTotals, canDownload, newBar, validateBar } from '../src/lib/bar.js';
+import { barLine, barTotals, canDownload, newBar, parseAmount, parsePastedLines, validateBar } from '../src/lib/bar.js';
 import { newProfile } from '../src/lib/profile.js';
+import { makePedCheck } from '../src/lib/pedListing.js';
 import { makeAsr } from './helpers/makeAsr.js';
 
 const seg = (key, len) => ({ key, len });
@@ -591,5 +592,63 @@ describe('contact names', () => {
     b.contact = { first: 'Ann', middle: '', last: 'Lee' };
     const w2 = validateBar(b, { profile: school() }).map((c) => c.msg);
     expect(w2.some((m) => m.includes('contact first name is blank') || m.includes('contact last name is blank'))).toBe(false);
+  });
+});
+
+describe('pasted account lines', () => {
+  it('reads amounts the way a report prints them', () => {
+    expect(parseAmount('($5,033.00)')).toBe(-5033);
+    expect(parseAmount('$1,277.00')).toBe(1277);
+    expect(parseAmount('-143')).toBe(-143);
+    expect(parseAmount('(3.30)')).toBe(-3.3);
+    expect(parseAmount('abc')).toBeNull();
+    expect(parseAmount('')).toBeNull();
+  });
+  it('turns tab-separated rows into lines for a school with a 7-part code, and reports the rows it cannot use', () => {
+    const p = newProfile({
+      id: 'cc',
+      name: 'Seven',
+      segments: [seg('fund', 5), seg('func', 4), seg('obj', 5), seg('prog', 4), seg('loc', 6), seg('job', 4), seg('tail', 5)],
+    });
+    const text = [
+      '24154-1000-51300-1010-512001-1411-00000\t($5,033.00)',
+      '24154-1000-52500-1010-512001-1411-00000\t($3.30)',
+      '24154-1000-52111-1010-512001-1411-00000',
+      '24154-1000-52112-1010-512001-1411\t($143.00)',
+      'total\t5',
+    ].join('\r\n');
+    const r = parsePastedLines(p, text);
+    expect(r.lines).toEqual([
+      { code: '24154-1000-51300-1010-512001-1411-00000', amount: -5033 },
+      { code: '24154-1000-52500-1010-512001-1411-00000', amount: -3.3 },
+      { code: '24154-1000-52111-1010-512001-1411-00000', amount: 0 },
+    ]);
+    expect(r.bad.map((x) => x.row)).toEqual(['24154-1000-52112-1010-512001-1411\t($143.00)'.replace('\t', '\t'), 'total\t5']);
+  });
+});
+
+describe('UCOA checks (PED listing and the school chart)', () => {
+  const p = school();
+  const lines = (...codes) => ({ ...newBar('T', '11000'), lines: codes.map((c) => barLine(p, c, 1)) });
+  const GOOD = '11000-2300-51100-1010-707-1411';
+  const BAD = '11000-2300-51300-0000-707-1211';
+  const ped = makePedCheck(new Map([['11000', ['2300|51100|1010|1411']]]), p.segments);
+  it('stops a line that is not on the PED listing, naming it', () => {
+    const r = validateBar(lines(GOOD, BAD), { profile: p, coa: { ped, chart: null } });
+    const stop = r.find((c) => c.level === 'stop' && c.msg.includes('PED UCOA'));
+    expect(stop.msg).toContain(BAD);
+    expect(stop.msg).not.toContain(GOOD);
+  });
+  it('is quiet when every line is allowed, and warns when the school chart lacks one', () => {
+    const chart = { codes: new Map([[GOOD, { enabled: true }]]) };
+    const ok = validateBar(lines(GOOD), { profile: p, coa: { ped, chart } });
+    expect(ok.some((c) => /UCOA|chart/.test(c.msg) && c.level !== 'info')).toBe(false);
+    const warn = validateBar(lines(GOOD, BAD), { profile: p, coa: { ped: null, chart } });
+    expect(warn.some((c) => c.level === 'warn' && c.msg.includes(BAD))).toBe(true);
+  });
+  it('says the lines were not checked when nothing is loaded, and does nothing without a context', () => {
+    const none = validateBar(lines(GOOD), { profile: p, coa: { ped: null, chart: null } });
+    expect(none.some((c) => c.level === 'info' && c.msg.includes('PED Chart Line Listing'))).toBe(true);
+    expect(validateBar(lines(GOOD), { profile: p }).some((c) => /UCOA|PED/.test(c.msg))).toBe(false);
   });
 });

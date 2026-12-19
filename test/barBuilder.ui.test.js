@@ -178,10 +178,83 @@ describe('BAR Builder screen', () => {
     expect($('#bbsum').textContent).toContain(f.placeholder);
   });
   it('rejects an added line that does not fit the code layout', () => {
-    input($('[data-in="bbAddCode"]'), '123');
+    input($('[data-in="bbAddSeg"][data-i="0"]'), '123');
     input($('[data-in="bbAddAmt"]'), '5');
     click($('button[data-act="bbAddLine"]'));
     expect(st.UI.bb.note).toContain('does not match');
+  });
+  it('has one box per code section and keeps the sections after Add line', () => {
+    const parts = ['11000', '1000', '51100', '1010', '001707', '1411'];
+    expect(document.querySelectorAll('input[data-in="bbAddSeg"]').length).toBe(parts.length);
+    parts.forEach((v, i) => input($(`[data-in="bbAddSeg"][data-i="${i}"]`), v));
+    input($('[data-in="bbAddAmt"]'), '7');
+    const n = st.UI.bb.draft.lines.length;
+    click($('button[data-act="bbAddLine"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n + 1);
+    expect(st.UI.bb.draft.lines.at(-1)).toMatchObject({ code: parts.join('-'), amount: 7 });
+    expect($('[data-in="bbAddSeg"][data-i="2"]').value).toBe('51100'); // still there for the next line
+    expect($('[data-in="bbAddAmt"]').value).toBe('');
+    input($('[data-in="bbAddSeg"][data-i="2"]'), '52111');
+    input($('[data-in="bbAddAmt"]'), '-7');
+    click($('button[data-act="bbAddLine"]'));
+    expect(st.UI.bb.draft.lines.at(-1).code).toBe('11000-1000-52111-1010-001707-1411');
+    st.UI.bb.draft.lines.splice(n, 2);
+  });
+  it('adds pasted rows of codes and amounts and leaves unreadable rows in the box', () => {
+    const n = st.UI.bb.draft.lines.length;
+    input(
+      $('textarea[data-in="bbPaste"]'),
+      '11000-1000-51300-1010-001707-1411\t($5,033.00)\n11000-1000-52111-1010-001707-1411\t$1,277.00\n11000-1000-52500-1010-001707-1411\n12-34\t5',
+    );
+    click($('button[data-act="bbAddPasted"]'));
+    const added = st.UI.bb.draft.lines.slice(n);
+    expect(added.map((l) => l.amount)).toEqual([-5033, 1277, 0]);
+    expect(st.UI.bb.note).toContain('Added 3 lines');
+    expect(st.UI.bb.note).toContain('12-34');
+    expect($('textarea[data-in="bbPaste"]').value).toBe('12-34\t5');
+    expect($('button[data-act="bbUndoAdd"]').textContent).toContain('3 lines');
+    click($('button[data-act="bbUndoAdd"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n);
+    expect(st.UI.bb.note).toContain('Removed the 3 lines');
+    click($('button[data-act="bbRedoAdd"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n + 3);
+    expect($('button[data-act="bbRedoAdd"]')).toBeNull();
+    click($('button[data-act="bbUndoAdd"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n);
+    st.UI.bb.add.paste = '';
+    st.UI.bb.addUndo = [];
+  });
+  it('undo takes off only the last add and skips lines already removed', () => {
+    const n = st.UI.bb.draft.lines.length;
+    input($('textarea[data-in="bbPaste"]'), '11000-1000-51300-1010-001707-1411\t5\n11000-1000-52111-1010-001707-1411\t6');
+    click($('button[data-act="bbAddPasted"]'));
+    click($('button[data-act="bbDel"][data-i="' + n + '"]'));
+    expect($('button[data-act="bbUndoAdd"]').textContent).toContain('1 line)');
+    click($('button[data-act="bbUndoAdd"]'));
+    expect(st.UI.bb.draft.lines.length).toBe(n);
+    expect($('button[data-act="bbUndoAdd"]')).toBeNull();
+  });
+  it('loads the PED listing here and stops a line that is not in it', async () => {
+    const H2 =
+      'ChartOfAccountsName,AccountType,FundCode,FundName,FunctionCode,FunctionName,ObjectCode,ObjectName,ProgramCode,ProgramName,JobClassCode,JobClassName';
+    const csv = [H2, 'PED Uniform 2026-2027,Expenditure,11000,Op,9999,Other,99999,Other,0000,None,0000,None'].join('\n');
+    const f = new File([csv], 'listing.csv');
+    f.stream = () =>
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode(csv));
+          c.close();
+        },
+      });
+    const el = $('input[data-in="bbPedFile"]');
+    Object.defineProperty(el, 'files', { value: [f], configurable: true });
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush(300);
+    expect($('#bbcoawrap').textContent).toContain('PED listing loaded');
+    expect($('#bbsum').textContent).toContain('Not in the PED UCOA');
+    expect($('button[data-act="bbDownload"]').disabled).toBe(true);
+    st.D.pedData = null; // later tests run without the listing
+    click($('button[data-act="bbDiscard"]')?.closest('div') ? $('button[data-act="bbUndoAdd"]') || document.body : document.body);
   });
   it('saves the BAR and lists it with a log', () => {
     click($('button[data-act="bbSave"]'));

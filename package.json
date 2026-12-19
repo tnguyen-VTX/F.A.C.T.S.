@@ -15,6 +15,7 @@
     "format": "prettier --write \"src/**/*.{js,css}\" \"test/**/*.js\" index.html",
     "dev:jem": "vite --mode jem",
     "build:jem": "vite build --mode jem --outDir dist-jem",
+    "build:jem:single": "vite build --mode jem-single --outDir dist-jem-single && node scripts/inline-single-file.mjs dist-jem-single FACTS-Journal-Entry-Maker.html",
     "dev:prorate": "vite --mode prorate",
     "build:prorate": "vite build --mode prorate --outDir dist-prorate"
   },

@@ -15,7 +15,7 @@ describe('BAR Builder-only mode', () => {
   it('shows no FACTS header band or logo, and names the page BAR Builder', () => {
     expect($('.brand .band')).toBeNull();
     expect($('.brand img')).toBeNull();
-    expect($('.brand .word').textContent).toBe('BAR Builder');
+    expect($('.portal-hero h1').textContent).toBe('BAR Builder');
     expect(document.title).toBe('BAR Builder');
   });
   it('offers only the screens the BAR Builder needs', () => {

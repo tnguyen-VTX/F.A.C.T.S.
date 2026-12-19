@@ -104,9 +104,11 @@ describe('Suggest wording without an Account Summary', () => {
     document.querySelector('[data-act="bbSuggest"]').click();
     expect(document.querySelector('#bbsuggestmsg').textContent).toContain('revenue line');
     // add a revenue line (a code that fits Gilbert's layout), then ask again
-    const code = document.querySelector('input[data-in="bbAddCode"]');
-    code.value = '24190-0000-44000-0000-001707-0000';
-    code.dispatchEvent(new Event('input', { bubbles: true }));
+    '24190-0000-44000-0000-001707-0000'.split('-').forEach((v, i) => {
+      const seg = document.querySelector(`input[data-in="bbAddSeg"][data-i="${i}"]`);
+      seg.value = v;
+      seg.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     const amt = document.querySelector('input[data-in="bbAddAmt"]');
     amt.value = '2350';
     amt.dispatchEvent(new Event('input', { bubbles: true }));
@@ -152,9 +154,11 @@ describe('changing the type of the working BAR', () => {
     box.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('[data-act="bbStart"]').click();
     await new Promise((r) => setTimeout(r, 30));
-    const code = document.querySelector('input[data-in="bbAddCode"]');
-    code.value = '24190-0000-44000-0000-001707-0000';
-    code.dispatchEvent(new Event('input', { bubbles: true }));
+    '24190-0000-44000-0000-001707-0000'.split('-').forEach((v, i) => {
+      const seg = document.querySelector(`input[data-in="bbAddSeg"][data-i="${i}"]`);
+      seg.value = v;
+      seg.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     const amt = document.querySelector('input[data-in="bbAddAmt"]');
     amt.value = '1000';
     amt.dispatchEvent(new Event('input', { bubbles: true }));
