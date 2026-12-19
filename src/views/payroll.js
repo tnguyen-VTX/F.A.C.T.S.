@@ -15,6 +15,7 @@ import { calendarTotal } from '../lib/prorate.js';
 import { applyPayPeriods, calendarRanges, checkPayCalendars, readPayPeriodsFile } from '../lib/payPeriodsReport.js';
 import { keepOpen } from './keepOpen.js';
 import { usDates } from '../lib/proratedPrint.js';
+import { savedJobTypes, setJobType } from '../lib/jobTypes.js';
 import { calKey, reportCalendars, suggestCalendarType, typeForReportPosition } from '../lib/positionReport.js';
 
 const fyKey = () => `FY${FY.value}`;
@@ -270,6 +271,17 @@ function reportCalsHTML(p, listed) {
   ${pairs.some((x) => !(set[x.key] && types.some((t) => t.id === set[x.key])) && suggestCalendarType(p.setup, x.calendar, x.days)) ? '<div class="toolbar"><button class="btn" data-act="payPosCalOk">Confirm the suggested contract types</button> <span class="muted">Saves them with the setup, so they stay even if a contract type is renamed or its days change.</span></div>' : ''}`;
 }
 
+// The Job Name + Work Days pairs from the Employee Job With Allocation Details report already matched to a contract type
+// (confirmed on Prorated salary at a final payout); each can be changed or forgotten here.
+function jobTypesHTML(p) {
+  const saved = savedJobTypes(p.setup);
+  if (!saved.length) return '';
+  const types = p.setup.contractTypes;
+  const rows = saved.map((x) => `<tr><td>${esc(x.jobName)}</td><td class="num">${x.workDays ?? ''}</td><td><select data-in="payJobType" data-key="${esc(x.key)}"${x.ok ? '' : ' class="bad"'}><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${x.typeId === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>${x.ok ? '' : ' <span class="bad">its contract type is gone: choose again</span>'}</td><td><button class="link" data-act="payJobTypeDel" data-key="${esc(x.key)}">Forget</button></td></tr>`).join('');
+  return `<h3>Jobs in the Employee Job With Allocation Details report</h3><p class="muted">At a final payout read from that report, each Job Name and its Work Days point to one contract type, confirmed once. Change one here, or forget it to be asked again.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Job Name</th><th class="num">Work Days</th><th>Contract type</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 function positionsHTML(p) {
   const types = p.setup.contractTypes;
   const pos = p.setup.positions || [];
@@ -288,6 +300,7 @@ function positionsHTML(p) {
   ${listed.length ? `<div class="filters"><label>Contract days in the report that mean another count<input type="text" size="14" data-in="payDayAlias" placeholder="191=190" value="${esc(dayAliasText(p.setup.rules?.dayAliases))}"></label><span class="muted">A Master Positions report may print 191 for what is a 190-day calendar. Used when the positions are added below.</span></div>
   <div id="payposcals">${reportCalsHTML(p, listed)}</div>
   <div class="toolbar"><button class="btn" data-act="payPosFromSchool"${missing.length ? '' : ' disabled'}>Add the school's positions (${missing.length} not here yet)</button> <span class="muted">From the Positions list on the Schools screen, each with the contract type its report calendar points to. Choose the rest by hand.</span></div>` : '<p class="muted">The Schools screen can hold the full list of positions (open a Master Position report there).</p>'}
+  ${jobTypesHTML(p)}
   ${p.posMsg ? `<p class="muted">${esc(p.posMsg)}</p>` : ''}</section>`;
 }
 
@@ -404,6 +417,12 @@ export const PAY_ACT = {
   payPosDel: (t) => {
     const p = pay();
     p.setup = setPositions(p.setup, (p.setup.positions || []).filter((_, i) => i !== +t.dataset.i));
+    refresh();
+  },
+  payJobTypeDel: (t) => {
+    const p = pay();
+    p.setup = setJobType(p.setup, t.dataset.key, '');
+    persist();
     refresh();
   },
   payPosCalOk: () => {
@@ -674,6 +693,12 @@ export const PAY_IN = {
   },
   payNewType: (t) => {
     pay().newType = t.value;
+  },
+  payJobType: (t) => {
+    const p = pay();
+    p.setup = setJobType(p.setup, t.dataset.key, t.value);
+    persist();
+    refresh();
   },
   payPosCal: (t) => {
     const p = pay();

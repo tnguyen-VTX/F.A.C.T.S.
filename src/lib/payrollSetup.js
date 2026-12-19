@@ -197,6 +197,7 @@ export function compareSetups(current, next) {
   for (const [id, c] of cur) if (!nxt.has(id)) diffs.push(`Removed contract type ${c.name || id}`);
   if (JSON.stringify(current.paySchedule) !== JSON.stringify(next.paySchedule)) diffs.push('Pay schedule changed');
   if (JSON.stringify(current.closures) !== JSON.stringify(next.closures)) diffs.push('Closure list changed');
+  if (JSON.stringify(current.rules?.jobTypes || {}) !== JSON.stringify(next.rules?.jobTypes || {})) diffs.push('Job Name and Work Days matches changed');
   if (!diffs.length) diffs.push('No differences');
   return diffs;
 }

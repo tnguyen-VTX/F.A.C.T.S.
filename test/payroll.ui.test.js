@@ -145,3 +145,24 @@ describe('pay schedule by hand (no pay schedule file)', () => {
     expect($('#main').textContent).toMatch(/Give the length in days/);
   });
 });
+
+describe('Job Name and Work Days matches (Employee Job With Allocation Details report)', () => {
+  it('lists the saved matches; one can be changed or forgotten', async () => {
+    const { pay } = await import('../src/views/payroll.js');
+    const { setJobType } = await import('../src/lib/jobTypes.js');
+    const id = pay().setup.contractTypes[0].id;
+    pay().setup = setJobType(setJobType(pay().setup, 'Teachers|203', id), 'Guidance Counselor|208', 'gone');
+    click($('.nav button[data-v="prorated"]'));
+    click($('.nav button[data-v="payroll"]'));
+    expect($('#main').textContent).toMatch(/Jobs in the Employee Job With Allocation Details report/);
+    const sel = $('select[data-in="payJobType"][data-key="Teachers|203"]');
+    expect(sel.value).toBe(id);
+    expect($('select[data-in="payJobType"][data-key="Guidance Counselor|208"]').className).toBe('bad');
+    expect($('#main').textContent).toMatch(/its contract type is gone: choose again/);
+    input($('select[data-in="payJobType"][data-key="Guidance Counselor|208"]'), id);
+    expect(pay().setup.rules.jobTypes['Guidance Counselor|208']).toBe(id);
+    click($('button[data-act="payJobTypeDel"][data-key="Teachers|203"]'));
+    expect(pay().setup.rules.jobTypes).toEqual({ 'Guidance Counselor|208': id });
+    expect($('select[data-in="payJobType"][data-key="Teachers|203"]')).toBeNull();
+  });
+});
