@@ -54,4 +54,24 @@ describe.skipIf(![CAL, PAY, REP].every((f) => fs.existsSync(f)))('Gilbert new hi
     const short = calculate(st, { mode: 'newHire', contract: { name: 'Made Up', contractTypeId: 'teacher', salary: 36793, salaryProrated: true, fte: 1, start: '2026-07-24', end: '2026-12-18', lines: [{ code: '11000-1000-51100-2000-001707-1412-00000', percent: 100 }] } });
     expect(short.plan.periods).toBe(11);
   });
+
+  const REP3 = 'fixtures/gsc-payment-distribution-summary-3.xlsx';
+  it.skipIf(!fs.existsSync(REP3))('a full-year Director with stipends: plan, installments, stipend totals and contract days match', () => {
+    const jobs = readPaymentSummaryWorkbook(fs.readFileSync(REP3)).jobs;
+    const sal = jobs.find((j) => /director/i.test(j.job));
+    const st = { ...s, rules: { ...(s.rules || {}), payThroughSchedule: true } };
+    const stipJobs = jobs.filter((j) => j !== sal && /stipend/i.test(j.job));
+    const stips = stipJobs.map((j) => ({ description: j.job, kind: 'continuous', amount: j.salaryCents / 100, isTotal: true, start: '2026-07-01', end: '2027-06-30', code: 'x' }));
+    const r = calculate(st, { mode: 'newHire', contract: { name: 'Made Up', contractTypeId: 'director', salary: sal.salaryCents / 100, fte: 1, start: '2026-07-01', end: '2027-06-30', lines: [{ code: '11000-1000-51100-2000-001707-1111-00000', percent: 100 }] }, stipends: stips });
+    const planned = sal.periods.filter((p) => p.expenditure > 0);
+    expect(r.stops).toEqual([]);
+    expect(r.plan.counted.map((p) => p.payDate)).toEqual(planned.map((p) => p.payDate));
+    expect(r.installments.each).toBe(planned[0].expenditure);
+    expect(r.installments.checks.at(-1).cents).toBe(planned.at(-1).expenditure);
+    expect(r.workDays).toBe(sal.periods.reduce((a, p) => a + (p.contractDays || 0), 0));
+    stipJobs.forEach((j, i) => {
+      const pl = j.periods.filter((p) => p.expenditure > 0);
+      expect([r.stipends[i].payCents, r.stipends[i].plan.periods, r.stipends[i].installments.each]).toEqual([j.salaryCents, pl.length, pl[0].expenditure]);
+    });
+  });
 });
