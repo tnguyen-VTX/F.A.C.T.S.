@@ -43,7 +43,7 @@ describe('payroll setup screen', () => {
   });
 
   it('reads a pay schedule tab and uses it', async () => {
-    pick($('input[data-in="payPayFile"]'), file(payWb(), 'pay.xlsx'));
+    pick($('input[data-in="payRepFile"]'), file(payWb(), 'pay.xlsx'));
     await flush();
     expect($('#main').textContent).toMatch(/Found FY2027/);
     click($('button[data-act="payUseSched"]'));
