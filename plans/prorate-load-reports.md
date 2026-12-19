@@ -1,6 +1,6 @@
 # Prorated Salary Calculator: Load reports first, then Payroll setup, the calculator, Schools
 
-Status: **draft, waiting for "Plan approved."** (12/19/2026)
+Status: **approved 12/19/2026; built** (`src/views/prorateLoad.js`, `src/lib/prorateReports.js`). Open questions decided as proposed: the cards are on the calculator page only, and several contract PDFs load at once.
 
 ## The problem
 

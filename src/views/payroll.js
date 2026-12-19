@@ -322,6 +322,8 @@ function shareHTML(p) {
 }
 
 export function viewPayroll() {
+  // the Load reports step runs this screen's file handlers too: then this screen is not on view and draws nothing
+  if (UI.view && UI.view !== 'payroll') return;
   const p = pay();
   const school = PF.profiles[PF.active]?.name || PF.active;
   keepOpen($('#main'), `<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
