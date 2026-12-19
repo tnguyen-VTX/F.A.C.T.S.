@@ -1,6 +1,6 @@
 # Prorated Salary Calculator: a final payout read from the Employee Job With Allocation Details report
 
-Status: **written, waiting for approval** (planned 12/19/2026). No code until "Plan approved."
+Status: **approved 12/19/2026; not built yet** (the build starts at step 1 when the user comes back).
 
 ## The problem
 
