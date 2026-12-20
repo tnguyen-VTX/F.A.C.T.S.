@@ -85,7 +85,8 @@ export function validateContract(c, setup, { isCode } = {}) {
   if (type) {
     if (iso(c.start) && iso(type.firstDay) && c.start < type.firstDay) out.push(chk('warn', 'before-window', `The start date is before this contract type's first day (${type.firstDay}).`));
     if (iso(c.end) && iso(type.lastDay) && c.end > type.lastDay) out.push(chk('warn', 'after-window', `The end date is after this contract type's last day (${type.lastDay}).`));
-    if (c.workDays != null && type.declaredDays != null && Number(c.workDays) !== Number(type.declaredDays))
+    // a job read from AptaFund's report holds its own Work Days (fewer for a job that started or ends mid-year): checked against the calendar in the calculation instead
+    if (!c.fromJob && c.workDays != null && type.declaredDays != null && Number(c.workDays) !== Number(type.declaredDays))
       out.push(chk('warn', 'days-differ', `The contract says ${c.workDays} days but ${type.name} is ${type.declaredDays} days in this school's setup. The setup's days are used; check which is right.`));
   }
   const lines = (c.lines || []).filter((l) => l.code || l.percent);

@@ -79,9 +79,15 @@ export function stipendResult(s, ctx) {
   // the stipend form states the total for its dates (not a full-year amount): the full-year equivalent is that total x contract days / work days in its dates
   const windowDays = s.isTotal ? countWorkDays(cal, cs, ce) : 0;
   const annual = s.isTotal && windowDays > 0 ? (s.amount * contractDays) / windowDays : s.amount;
-  const cents = contractDays > 0 ? toCents((annual * worked) / contractDays) : 0;
+  // a stipend job read from AptaFund's report: its Salary is the total for its dates, over its own Work Days
+  const jobDays = Number(s.jobWorkDays) > 0 ? Number(s.jobWorkDays) : null;
+  const cents = jobDays ? toCents((s.amount * worked) / jobDays) : contractDays > 0 ? toCents((annual * worked) / contractDays) : 0;
+  if (jobDays) {
+    const calDays = countWorkDays(cal, cs, ce);
+    if (calDays !== jobDays) out.checks.push(chk('warn', 'stipend-job-days', `${out.description}: the report's Work Days are ${jobDays}, but the work calendar counts ${calDays} from ${cs} to ${ce}.`));
+  }
   out.annualCents = out.amountCents; out.payCents = cents;
-  const share = s.isTotal ? `${money(out.amountCents)} total for its ${windowDays} work days, ${worked} of them worked` : `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
+  const share = jobDays ? `${money(out.amountCents)} for its ${jobDays} work days, ${worked} of them worked` : s.isTotal ? `${money(out.amountCents)} total for its ${windowDays} work days, ${worked} of them worked` : `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
   if (!(cents > 0)) { out.checks.push(chk('stop', 'stipend-days', `${out.description}: no work days fall in ${cs} to ${end}.`)); return out; }
   const plan = payPlan(sched, payCalendar, cs, end, { through: !!setup.rules?.payThroughSchedule, yearEnd: ctx.yearEnd });
   if (lastDay && lastDay < ce) {
@@ -133,7 +139,23 @@ export function calculate(setup, input) {
   // a contract signed mid-year states a prorated total: the daily rate is that total over the contract's own work days
   // (its first to last day), which is the full-year salary x (days in the contract / the calendar's days)
   let firstSalary = Number(c.salary);
-  if (c.salaryProrated) {
+  // A job read from AptaFund's Employee Job With Allocation Details report (final payout): its Salary is the pro-rated salary for the
+  // job's own dates with FTE already in it, and Rate = Salary / Work Days. The daily amount is Salary / the job's Work Days, times the
+  // work days to the last day on the calendar; FTE is not applied again (it is shown for information only).
+  const fromJob = !!c.fromJob;
+  const jobDays = fromJob ? Number(c.workDays) : null;
+  if (fromJob) {
+    if (!(jobDays > 0)) stop('job-workdays', "The job's Work Days from the report are missing.");
+    if (c.salaryProrated) stop('job-prorated', "A job read from the report already holds its own salary for its dates; it is not a contract's prorated total.");
+    const calDays = c.end ? countWorkDays(cal, start, c.end) : null;
+    res.fromJob = { workDays: jobDays, calendarDays: calDays, fte: Number(c.fte) };
+    if (jobDays > 0 && calDays != null && calDays !== jobDays)
+      checks.push(chk('warn', 'job-days-differ', `The report's Work Days for this job are ${jobDays}, but the ${type.name} work calendar counts ${calDays} work days from ${start} to ${c.end}. Check the job's dates and the calendar before trusting the daily amount.`));
+    if (input.paid?.planCents != null && Number.isFinite(Number(c.salary)) && input.paid.planCents !== toCents(Number(c.salary)))
+      checks.push(chk('warn', 'job-plan-differs', `The Payment Distribution Summary's plan for this job is ${money(input.paid.planCents)}, but the report's Salary is ${money(toCents(Number(c.salary)))}. One of the two reports is likely out of date.`));
+  }
+  const divisor = fromJob ? jobDays || 0 : contractDays;
+  if (c.salaryProrated && !fromJob) {
     const win = c.end ? countWorkDays(cal, start, c.end) : 0;
     if (!(win > 0)) stop('salary-prorated-window', 'A prorated contract total needs the contract start and end dates with work days between them.');
     else {
@@ -145,11 +167,11 @@ export function calculate(setup, input) {
   const segs = segIn.map((s, i) => {
     const counted = countWorkDays(cal, s.start, s.end);
     const workDays = hasOverride && segIn.length === 1 ? Number(input.daysOverride) : counted;
-    return { ...s, label: segIn.length > 1 ? `Segment ${i + 1}` : '', contractDays, workDays, counted };
+    return { ...s, label: segIn.length > 1 ? `Segment ${i + 1}` : '', contractDays: i === 0 ? divisor : contractDays, workDays, counted };
   });
   if (!segs.length) return finish(res);
   const roundDaily = !!setup.rules?.roundDailyRate;
-  const p = prorate(segs.map((s) => ({ salary: s.salary, contractDays, workDays: s.workDays, fte: s.fte })), { roundDaily });
+  const p = prorate(segs.map((s, i) => ({ salary: s.salary, contractDays: s.contractDays, workDays: s.workDays, fte: fromJob && i === 0 ? 1 : s.fte })), { roundDaily });
   res.segments = segs.map((s, i) => ({ ...s, daily: p.parts[i].daily, grossCents: toCents(p.parts[i].gross) }));
   const daily = res.segments[0].daily;
   const hourly = hourlyRate(daily, hoursPerDay);
@@ -166,8 +188,8 @@ export function calculate(setup, input) {
   }
   if (input.fileHourlyRate != null && hourly != null && Math.abs(input.fileHourlyRate - hourly) > 0.01)
     checks.push(chk('warn', 'rate-differs', `The contract data shows an hourly rate of ${Number(input.fileHourlyRate).toFixed(2)}; salary / contract days / hours gives ${hourly.toFixed(2)}.`));
-  if (firstSalary && counted(segs) > 0) {
-    const simple = (firstSalary / contractDays);
+  if (firstSalary && counted(segs) > 0 && divisor > 0) {
+    const simple = (firstSalary / (divisor || contractDays));
     if (Math.abs(simple - daily) > (roundDaily ? 0.005 + 1e-9 : 1e-9)) checks.push(chk('warn', 'rate-formula', 'The daily rate is not salary / contract days.'));
   }
   Object.assign(res, {
