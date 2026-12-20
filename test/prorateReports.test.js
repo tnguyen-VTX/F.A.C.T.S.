@@ -17,6 +17,12 @@ const d = (y, m, day) => new Date(Date.UTC(y, m - 1, day));
 const enc = (s) => new TextEncoder().encode(s);
 
 describe('identifyReport (made-up files)', () => {
+  it('knows the Employee Job With Allocation Details report by its columns, even with codes that do not fit the school open', () => {
+    const head = ['Job Status', 'Display Name', 'Job Name', 'Designation', 'FTE', 'Hours Per Day', 'Allocated Amount', 'Percentage (%)', 'Account Code', 'Rate', 'Salary', 'Start Date', 'End Date', 'Job Type', 'Work Days', 'Primary'];
+    const f = xlsx({ Report: [['Made Up School'], ['[Cycle Name]: "FY26-27", [JobStatus]: Starts With Approved'], [], head, ['Approved', 'Doe, Jane', 'Teacher', null, 1, 7, 0, 100, '11000-1000-51100-1010-000001-1411-00000', 200, 38000, d(2026, 8, 3), d(2027, 5, 28), 'Salary', 190, 'Yes']] });
+    expect(identifyReport('jobs.xlsx', f, { profile: gilbertPreset() })).toBe('allocation'); // a 7-part code, Gilbert's layout has 6
+    expect(identifyReport('jobs.xlsx', f)).toBe('allocation');
+  });
   it('knows a PDF, a setup file, a pay schedule workbook and the fillers', () => {
     expect(identifyReport('x.pdf', enc('%PDF-1.7 ...'))).toBe('contract');
     expect(identifyReport('noext', enc('%PDF-1.4'))).toBe('contract');

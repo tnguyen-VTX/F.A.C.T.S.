@@ -21,6 +21,10 @@ describe('matchStipendJobs', () => {
     ], jobs);
     expect(got.map((j) => j?.ordinal ?? null)).toEqual([6, 9, 1, null, null]);
   });
+  it('a one-time stipend takes its job too (its Paid YTD at a final payout); an hourly one never does', () => {
+    const jobs = [{ ordinal: 2, salaryCents: 50000 }, { ordinal: 3, salaryCents: 20000 }];
+    expect(matchStipendJobs([{ kind: 'one-time', amount: 500 }, { kind: 'hourly', amount: 200 }], jobs).map((j) => j?.ordinal ?? null)).toEqual([2, null]);
+  });
 });
 
 function setup() {
@@ -76,6 +80,17 @@ describe('final payout stipends', () => {
 
   it('shows dates as M/D/YYYY in text, never inside attribute values', () => {
     expect(usDates('Paid through 2026-10-30; box value="2026-10-30"; code 11000-1000-51300')).toBe('Paid through 10/30/2026; box value="2026-10-30"; code 11000-1000-51300');
+  });
+
+  it('a one-time stipend already paid pays only what is left at a final payout; one not paid yet pays in full', () => {
+    const one = (o) => stip({ description: 'Summer work', kind: 'one-time', amount: 600, start: '2026-07-01', end: '2026-07-24', ...o });
+    const r = run([one({ paid: 600, paidSource: 'Payment Distribution Summary, job 2' }), one({ description: 'Training', paid: 250 }), one({ description: 'Unpaid' })]);
+    expect(r.stops).toEqual([]);
+    expect(r.stipends.map((x) => x.payCents)).toEqual([0, 35000, 60000]);
+    expect(r.stipends[0]).toMatchObject({ earnedCents: 60000, paidCents: 60000, paidSource: 'Payment Distribution Summary, job 2' });
+    expect(r.stipends[0].notes.join(' ')).toMatch(/already paid in full/);
+    expect(r.stipendPayCents).toBe(95000);
+    expect(run([one({ paid: 700 })]).stops.map((x) => x.id)).toContain('stipend-paid-over');
   });
 
   it('warns when the same stipend is listed twice', () => {

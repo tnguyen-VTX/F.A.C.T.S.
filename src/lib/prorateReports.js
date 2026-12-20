@@ -8,6 +8,7 @@ import { readPayScheduleWorkbook } from './paySchedule.js';
 import { readPayPeriodsRows } from './payPeriodsReport.js';
 import { readPositionRows } from './positionReport.js';
 import { readAllocationRows } from './allocationReport.js';
+import { readJobAllocationRows } from './jobAllocationReport.js';
 import { readPaymentSummary } from './paymentSummary.js';
 import { readContractFiller, readStipendFiller } from './contractFiller.js';
 
@@ -72,7 +73,8 @@ export function identifyReport(name, bytes, { profile = null, setup = null } = {
   if (readPayScheduleWorkbook(wb).length) return 'paySchedule';
   if (readTemplateWorkbook(wb, {})?.types?.length) return 'calTemplate';
   if (readCalendarWorkbook(wb).length) return 'calendar';
-  if (profile && readAllocationRows(first, profile).codes.length) return 'allocation';
+  // known by its columns (Job Status, Account Code, Work Days...), whatever the school: its school and code layout are checked when it loads
+  if (readJobAllocationRows(first, null).ok || (profile && readAllocationRows(first, profile).codes.length)) return 'allocation';
   if (readPositionRows(first).positions.length) return 'positions';
   return 'unknown';
 }

@@ -251,7 +251,7 @@ function stipHTML(p) {
     <label>Pay date<input type="date" ${inp(i, 'firstInstall', s.firstInstall)}></label>
     <label>Account code<input type="text" list="prCodes" ${inp(i, 'code', s.code)} size="34"></label></div>
     <div class="filters">
-    ${p.mode === 'finalPayout' && s.kind === 'continuous' ? `<label>Paid YTD on this stipend<input type="number" step="0.01" min="0" style="width:8em" id="prStipPaid-${i}" ${inp(i, 'paid', s.paid, ` placeholder="${paidHolder(jobs[i])}"`)}></label>` : ''}
+    ${p.mode === 'finalPayout' && (s.kind === 'continuous' || s.kind === 'one-time') ? `<label>Paid YTD on this stipend<input type="number" step="0.01" min="0" style="width:8em" id="prStipPaid-${i}" ${inp(i, 'paid', s.paid, ` placeholder="${paidHolder(jobs[i])}"`)}></label>` : ''}
     <label>Job FTE<input type="number" step="0.01" min="0" style="width:6em" ${inp(i, 'fte', s.fte, ` placeholder="${esc(p.setup?.rules?.stipendFte ?? 0)}"`)}></label>
     <label>Job hours/day<input type="number" step="0.01" min="0" style="width:6em" ${inp(i, 'jobHours', s.jobHours, ` placeholder="${esc(p.setup?.rules?.stipendHoursPerDay ?? 0.1)}"`)}></label>
     <button class="btn" data-act="prStipDel" data-i="${i}">Remove</button></div>

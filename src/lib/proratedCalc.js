@@ -41,6 +41,15 @@ export function mergeAccounts(parts, total) {
 //   (default: the contract's dates, ending at the last day at a final payout) / the contract type's days, as an installment plan.
 // hourly: like an hourly contract. Rate x hours per day x work days in its dates is an estimate; it is paid as hours come in, so no balance is set up.
 const numOr = (v, d) => (v === '' || v == null || !isFinite(Number(v)) ? d : Number(v));
+const paidOf = (s) => (s.paid === '' || s.paid == null || !isFinite(Number(s.paid)) ? null : toCents(Number(s.paid)));
+// A stipend at a final payout: what it earned to the last day, less what it already paid, goes out
+function settlePaid(out, cents, paid, s, lastDay, share) {
+  out.earnedCents = cents; out.paidCents = paid; out.paidSource = s.paidSource || 'typed'; out.payCents = cents - paid;
+  if (out.payCents < 0 && out.payCents >= -5) { out.notes.push(`Earned ${money(cents)}; already paid ${money(paid)} (${money(-out.payCents)} over, rounding); nothing more to pay.`); out.payCents = 0; } // a few cents of rounding between pay periods is not an overpayment
+  else if (out.payCents < 0) out.checks.push(chk('stop', 'stipend-paid-over', `${out.description}: ${money(paid)} is already paid, more than the ${money(cents)} earned to ${lastDay}.`));
+  else if (out.payCents === 0) out.notes.push(`Earned ${money(cents)} (${share}); already paid in full; nothing more to pay.`);
+  else out.notes.push(`Earned ${money(cents)} (${share}); already paid ${money(paid)}; balance ${money(out.payCents)} as one lump sum in the pay period holding ${lastDay}.`);
+}
 export function stipendResult(s, ctx) {
   const { setup, cal, payCalendar, lastDay, contractDays, hoursPerDay, contractStart, contractEnd } = ctx;
   const sched = setup.paySchedule;
@@ -66,6 +75,14 @@ export function stipendResult(s, ctx) {
     if (s.firstInstall && !per) out.checks.push(chk('warn', 'stipend-period', `${out.description}: ${s.firstInstall} is not a pay date on the ${payCalendar || 'assigned'} pay calendar; its pay period could not be found.`));
     const r = stipendOneTime({ amount: s.amount, periodThru: thru, lastDay, start: s.start, end: s.end, cal });
     out.payCents = r.cents;
+    // at a final payout a one-time stipend already paid (its Paid YTD, typed or from the report) pays only what is left
+    const paid = lastDay ? paidOf(s) : null;
+    if (paid != null) {
+      out.payDate = periodContaining(sched, payCalendar, lastDay)?.payDate || '';
+      out.lumpSumDate = periodContaining(sched, payCalendar, lastDay)?.thru || '';
+      settlePaid(out, r.cents, paid, s, lastDay, `${money(r.cents)} one-time`);
+      return out;
+    }
     out.payDate = r.prorated ? periodContaining(sched, payCalendar, lastDay)?.payDate || '' : s.firstInstall || '';
     out.prorated = !!r.prorated;
     out.notes.push(r.prorated ? `Paid ${money(r.cents)} (${r.worked} of ${r.total} work days) on ${out.payDate}: the last day comes before its pay period.` : `Paid in full (${money(r.cents)}) on ${out.payDate || 'its pay date'}.`);
@@ -93,13 +110,9 @@ export function stipendResult(s, ctx) {
   if (lastDay && lastDay < ce) {
     out.lumpSumDate = periodContaining(sched, payCalendar, lastDay)?.thru || '';
     // a stipend that has been paying since its start: only what is earned and not yet paid goes out (paid so far typed on the stipend or read from the report)
-    const paid = s.paid === '' || s.paid == null || !isFinite(Number(s.paid)) ? null : toCents(Number(s.paid));
-    if (paid != null) {
-      out.earnedCents = cents; out.paidCents = paid; out.paidSource = s.paidSource || 'typed'; out.payCents = cents - paid;
-      if (out.payCents < 0 && out.payCents >= -5) { out.notes.push(`Earned ${money(cents)}; already paid ${money(paid)} (${money(-out.payCents)} over, rounding); nothing more to pay.`); out.payCents = 0; } // a few cents of rounding between pay periods is not an overpayment
-      else if (out.payCents < 0) out.checks.push(chk('stop', 'stipend-paid-over', `${out.description}: ${money(paid)} is already paid, more than the ${money(cents)} earned to ${lastDay}.`));
-      else out.notes.push(`Earned ${money(cents)} (${share}); already paid ${money(paid)}; balance ${money(out.payCents)} as one lump sum in the pay period holding ${lastDay}.`);
-    } else out.notes.push(`Paid ${money(cents)} (${share}) as one lump sum in the pay period holding ${lastDay}. If this stipend has already been paying, type what was paid (its Paid YTD) or load the Payment Distribution Summary.`);
+    const paid = paidOf(s);
+    if (paid != null) settlePaid(out, cents, paid, s, lastDay, share);
+    else out.notes.push(`Paid ${money(cents)} (${share}) as one lump sum in the pay period holding ${lastDay}. If this stipend has already been paying, type what was paid (its Paid YTD) or load the Payment Distribution Summary.`);
   } else if (plan.periods > 0) {
     const inst = installments(cents, plan.periods, plan.balloonPeriods);
     out.plan = plan; out.installments = inst;

@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import * as XLSX from 'xlsx';
-import { employeeJobs, employeeNames, isoOf, jobTitle, loadQuestion, readJobAllocationRows } from '../src/lib/jobAllocationReport.js';
+import { employeeJobs, employeeNames, isoOf, jobTitle, loadQuestion, readJobAllocationRows, stipendFromJob } from '../src/lib/jobAllocationReport.js';
 import { gilbertPreset } from '../src/lib/profile.js';
 
 const P = gilbertPreset();
@@ -94,6 +94,15 @@ describe('Employee Job With Allocation Details report: jobs', () => {
     expect(employeeJobs(r, 'Jane Doe').checks[0].id).toBe('job-two-names');
     expect(employeeJobs(r, 'Doe, Jane').names).toEqual(['Doe, Jane']); // picked from the list: exact
     expect(employeeJobs(r, 'Lee, Kim').checks[0].id).toBe('job-no-employee');
+  });
+
+  it('a stipend with no Work Days (a short summer stipend) is a one-time payment, not a stop; a salary job with none still stops', () => {
+    const r = readJobAllocationRows(report([row({}), stip({ des: 'Summer Clerical Work', days: 0, start: '2026-07-01', end: '2026-07-24' })]), P);
+    expect(r.jobs.flatMap((j) => j.checks.map((c) => c.id))).toEqual([]);
+    const s = stipendFromJob(r.jobs.find((j) => j.stipend));
+    expect(s).toMatchObject({ description: 'Stipend - Summer Clerical Work', kind: 'one-time', amount: 1000, jobWorkDays: '' });
+    expect(stipendFromJob(readJobAllocationRows(report([stip({ des: 'Club', days: 190 })]), P).jobs[0])).toMatchObject({ kind: 'continuous', jobWorkDays: 190 });
+    expect(readJobAllocationRows(report([row({ days: 0, salary: 0 })]), P).jobs[0].checks.map((c) => c.id)).toContain('job-days');
   });
 
   it('a 0.5 FTE job keeps the Salary AptaFund holds (FTE already in it)', () => {

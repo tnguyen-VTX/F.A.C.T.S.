@@ -7,6 +7,8 @@ import { newPayrollSetup } from '../src/lib/payrollSetup.js';
 import { readCalendarWorkbook, READ_OPTS } from '../src/lib/calendarFile.js';
 import { readPayScheduleWorkbook, READ_OPTS as PO } from '../src/lib/paySchedule.js';
 import { colorMapFor, applyCalendarTab, applyPaySchedule, setContractType } from '../src/lib/payrollSetupBuild.js';
+import { readJobAllocationRows, employeeJobs, contractFromJob, stipendFromJob } from '../src/lib/jobAllocationReport.js';
+import { readPaymentSummaryWorkbook, matchStipendJobs } from '../src/lib/paymentSummary.js';
 
 const contract = (o = {}) => {
   let c = newContract();
@@ -118,17 +120,50 @@ gate(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup', () => {
     expect(own.stipends.map((x) => [x.fte, x.hoursPerDay])).toEqual([[0.05, 0.5], [0, 0.1]]);
     expect(r.stipends[2]).toMatchObject({ informationOnly: true, estimateCents: 20 * 7.5 * 5 * 100 });
   });
-  it('a real final payout (newest): 33 days of 190, balance 3,569.85, one lump sum; a continuous stipend is prorated to the last day', () => {
-    const k = contract({ contractTypeId: '190-day-9-month', salary: 52174.73684210526, start: '2026-10-28', end: '2027-05-28' });
-    const r = calculate(setup, { mode: 'finalPayout', contract: k, hoursPerDay: 7.5, lastDay: '2026-12-18', paid: { dollars: 5492.08 }, stipends: [{ kind: 'continuous', description: 'Club', amount: 1900, code: 'X' }] });
-    expect([r.workDays, r.proratedCents, r.balanceCents]).toEqual([33, 906193, 356985]);
-    expect(r.aptafund.newJob).toMatchObject({ plan: 'Lump Sum', salary: 3899.85, salaryBalance: 3569.85, stipendBalance: 330, lumpSumDate: '2026-12-31' }); // one job: salary balance + stipend balance
-    expect(r.aptafund.newJob.accounts.find((x) => x.code === 'X').cents).toBe(33000);
-    expect(r.aptafund.newJob.accounts.reduce((t, x) => t + x.cents, 0)).toBe(389985);
-    expect(r.finalPlan.amountCents).toBe(389985);
-    expect(r.stipends[0].payCents).toBe(33 * 1000);
+  // AptaFund holds this job's contract salary as the total for its own 132 work days from 10/26 (confirmed 12/20/2026: the
+  // workbook's tab took it as a full-year 190-day salary from 10/28, which underpaid); earned = salary / 132 x days worked
+  it('a real final payout (newest): the job salary over its 132 days, from 10/26; one lump sum; a continuous stipend is prorated to the last day', () => {
+    const SAL = 52174.74, PAID = 549208;
+    const k = contract({ contractTypeId: '190-day-9-month', salary: SAL, salaryProrated: true, start: '2026-10-26', end: '2027-05-28' });
+    const r = calculate(setup, { mode: 'finalPayout', contract: k, hoursPerDay: 7.5, lastDay: '2026-12-18', paid: { dollars: PAID / 100 }, stipends: [{ kind: 'continuous', description: 'Club', amount: 1900, code: 'X' }] });
+    expect(r.stops).toEqual([]);
+    expect(r.workDays).toBe(35);
+    expect(r.proratedCents).toBe(Math.round((SAL / 132) * 35 * 100));
+    expect(r.balanceCents).toBe(r.proratedCents - PAID);
+    expect(r.stipends[0].payCents).toBe(35 * 1000); // 1,900 a year / 190 days x 35
+    expect(r.aptafund.newJob).toMatchObject({ plan: 'Lump Sum', salaryBalance: r.balanceCents / 100, stipendBalance: 350, lumpSumDate: '2026-12-31' }); // one job: salary balance + stipend balance
+    expect(r.aptafund.newJob.accounts.find((x) => x.code === 'X').cents).toBe(35000);
+    expect(r.aptafund.newJob.accounts.reduce((t, x) => t + x.cents, 0)).toBe(r.balanceCents + 35000);
+    expect(r.finalPlan.amountCents).toBe(r.balanceCents + 35000);
     expect(r.stipends[0].lumpSumDate).toBe('2026-12-31');
   });
+  // The same final payout read straight from AptaFund (git-ignored files; no names or amounts here): the jobs report's job and
+  // the Payment Distribution Summary's Paid YTD, as the Prorated salary screen does. AptaFund has not keyed the final payout
+  // yet (12/20/2026), so this checks the method, not an AptaFund amount.
+  const JOBS = 'fixtures/rgs-employee-job-allocation-fy27.xlsx', PDS = 'fixtures/rgs-payment-distribution-summary-final.xlsx';
+  it.skipIf(!existsSync(JOBS) || !existsSync(PDS))('a real final payout from the jobs report: Salary / Work Days x days worked, less Paid YTD; a paid summer stipend adds nothing', () => {
+    const wb = XLSX.read(readFileSync(JOBS));
+    const rep = readJobAllocationRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null }), null);
+    expect(rep.jobs.flatMap((j) => j.checks.filter((c) => c.level === 'stop'))).toEqual([]); // RGS's 0-day summer stipends are one-time, not a stop
+    const pds = readPaymentSummaryWorkbook(readFileSync(PDS));
+    const sal = pds.jobs.find((j) => !/stipend/i.test(j.job));
+    const e = employeeJobs(rep, sal.employee);
+    const c = contractFromJob(e.salaryJob, () => ({ id: '190-day-9-month', how: 'confirmed' }));
+    expect(e.salaryJob.salaryCents).toBe(sal.salaryCents); // AptaFund's plan is the report's Salary
+    const stips = e.stipends.map(stipendFromJob);
+    const m = matchStipendJobs(stips, pds.jobs.filter((j) => /stipend/i.test(j.job)));
+    expect(stips.map((x) => x.kind)).toEqual(['one-time']);
+    const r = calculate(setup, { mode: 'finalPayout', contract: c, lastDay: sal.paidThrough, stipends: stips.map((x, i) => ({ ...x, paid: m[i].paidYtdCents / 100 })), paid: { cents: sal.paidYtdCents, paidThrough: sal.paidThrough, periods: sal.periods, planCents: sal.salaryCents, source: 'report' } });
+    expect(r.stops).toEqual([]);
+    expect(r.checks.some((x) => x.id === 'job-days-differ' || x.id === 'job-plan-differs')).toBe(false); // the calendar counts the job's Work Days on its dates
+    expect(r.workDays).toBe(35); // 10/26 to 12/18
+    expect(r.proratedCents).toBe(Math.round((e.salaryJob.salary / e.salaryJob.workDays) * 35 * 100));
+    expect(r.balanceCents).toBe(r.proratedCents - sal.paidYtdCents);
+    expect(r.stipends[0].payCents).toBe(0); // already paid in full in the summer
+    expect(r.totalPayoutCents).toBe(r.balanceCents);
+    expect(r.aptafund.newJob).toMatchObject({ plan: 'Lump Sum', lumpSumDate: '2026-12-31' });
+  });
+
   it('the three AptaFund schedules: balloon where the calendar has one, even for the Director calendar, lump sum for a single period', () => {
     const nineR = calculate(setup, { mode: 'newHire', contract: nine({}) });
     expect(nineR.aptafund.paymentPlan.name).toBe('Evenly Over N Periods - Balloon');
