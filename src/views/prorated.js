@@ -13,7 +13,7 @@ import { readContractLines, sameName } from '../lib/contractPdf.js';
 import { READ_OPTS as SUM_OPTS, matchStipendJobs, readPaymentSummaryWorkbook } from '../lib/paymentSummary.js';
 import { fromCents } from '../lib/prorate.js';
 import { abbrevOf } from '../lib/profile.js';
-import { printFileName, printHTML, printModel, usDates } from '../lib/proratedPrint.js';
+import { checkKey, printFileName, printHTML, printModel, usDates } from '../lib/proratedPrint.js';
 import { keepOpen } from './keepOpen.js';
 import { contractFromJob, employeeJobs, employeeNames, loadQuestion, readJobAllocationFile, stipendFromJob } from '../lib/jobAllocationReport.js';
 import { jobKey, setJobType, typeForJob } from '../lib/jobTypes.js';
@@ -29,7 +29,7 @@ export function pr() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pr || UI.pr.key !== key) {
     UI.pr = { key, setup: loadSetup(storage, PF.active, fyKey()), mode: 'newHire', contract: newContract(), hours: '', dock: '', dockUsd: '', lastDay: '', paidTyped: '', days: '', extra: [], stipends: [],
-      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfs: [], pdfPick: '', pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', jobs: null, jobPick: '', jobChoice: '', jobMsg: '', jobTypeSel: '', jobAsk: null, jobUsed: null, files: {} };
+      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfs: [], pdfPick: '', pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', jobs: null, jobPick: '', jobChoice: '', jobMsg: '', jobTypeSel: '', jobAsk: null, jobUsed: null, good: [], files: {} };
   }
   return UI.pr;
 }
@@ -79,13 +79,20 @@ function printCtx(p) {
   const prof = PF.profiles[PF.active] || {};
   const f = p.files || {};
   const contractSrc = [p.contract.source && Object.values(p.contract.source).includes('filler') && `filler${f.filler ? ' (' + f.filler + ')' : ''}`, Object.values(p.contract.source || {}).includes('pdf') && `PDF${f.pdf ? ' (' + f.pdf + ')' : ''}`, Object.values(p.contract.source || {}).includes('job') && `Employee Job With Allocation Details report${f.jobs ? ' (' + f.jobs + ')' : ''}`, Object.values(p.contract.source || {}).includes('hand') && 'typed'].filter(Boolean).join(', ');
-  return { school: prof.name || PF.active, abbrev: abbrevOf(prof), fiscalYear: fyKey(), preparedOn: todayIso(), balloonPayDate: p.setup?.paySchedule?.balloonPayDate || '', sources: { contract: contractSrc || 'typed', setupSavedAt: p.setup?.savedAt } };
+  return { school: prof.name || PF.active, abbrev: abbrevOf(prof), fiscalYear: fyKey(), preparedOn: todayIso(), balloonPayDate: p.setup?.paySchedule?.balloonPayDate || '', sources: { contract: contractSrc || 'typed', setupSavedAt: p.setup?.savedAt }, good: p.good || [] };
 }
 function resultHTML(p) {
   const r = compute(p);
   if (!r) return '';
-  const list = r.checks.filter((c) => c.level !== 'ok');
-  const checks = list.length ? `<ul class="plain">${list.map((c) => `<li>${mark[c.level]} ${esc(c.text)}</li>`).join('')}</ul>` : '<p class="muted">✓ No stops or warnings.</p>';
+  // a warning the user has looked at can be marked good: it leaves the list (and moves on the printout); a stop never can.
+  // The mark holds the warning's wording, so a warning whose numbers change comes back.
+  const good = new Set(p.good || []);
+  const isGood = (c) => c.level === 'warn' && good.has(checkKey(c));
+  const list = r.checks.filter((c) => c.level !== 'ok' && !isGood(c));
+  const marked = r.checks.filter(isGood);
+  const okBtn = (c) => (c.level === 'warn' ? ` <button class="btn small" data-act="prCheckOk" data-key="${esc(checkKey(c))}">Mark as good</button>` : '');
+  const checks = (list.length ? `<ul class="plain">${list.map((c) => `<li>${mark[c.level]} ${esc(c.text)}${okBtn(c)}</li>`).join('')}</ul>` : `<p class="muted">✓ No stops or warnings${marked.length ? ' left' : ''}.</p>`)
+    + (marked.length ? `<details class="good-checks"><summary>✓ ${marked.length} warning${marked.length > 1 ? 's' : ''} marked good</summary><ul class="plain">${marked.map((c) => `<li class="muted">✓ ${esc(c.text)} <button class="btn small" data-act="prCheckUndo" data-key="${esc(checkKey(c))}">Undo</button></li>`).join('')}</ul><p class="muted">Marked good only in this page; the printout lists them as checked.</p></details>` : '');
   const head = `<section class="panel"><h2>Checks</h2>${r.ok ? '' : '<div class="warn"><b>Not clean.</b> Fix the stops below. No values to enter are given while there is a stop.</div>'}${checks}</section>`;
   if (!r.proratedCents && !r.segments) return head;
   const kv = (rows) => `<table class="t"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('')}</tbody></table>`;
@@ -318,6 +325,16 @@ const live = () => {
 const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());
 
 export const PR_ACT = {
+  prCheckOk: (t) => {
+    const p = pr();
+    if (!p.good.includes(t.dataset.key)) p.good = [...p.good, t.dataset.key];
+    redraw();
+  },
+  prCheckUndo: (t) => {
+    const p = pr();
+    p.good = p.good.filter((k) => k !== t.dataset.key);
+    redraw();
+  },
   prPrint: () => {
     const p = pr();
     const r = compute(p);
@@ -340,6 +357,7 @@ export const PR_ACT = {
     const e = p.filler?.employees[Number(p.fillerPick)];
     if (!e) return;
     p.contract = fromFiller(e, p.setup);
+    p.good = [];
     if (e.hoursPerDay != null) p.hours = String(e.hoursPerDay);
     p.fillerMsg = `Filled from ${e.name}'s row. Check each value.`;
     redraw();
@@ -352,6 +370,7 @@ export const PR_ACT = {
     for (const k of ['name', 'position', 'start', 'end', 'workDays', 'installments', 'firstInstall', 'lines', 'fte']) if (pc.source[k]) c = setField(c, k, pc[k], 'pdf');
     if (pc.statedSalary) c = { ...c, statedSalary: pc.statedSalary };
     p.contract = c;
+    p.good = [];
     p.pdfMsg = 'Values filled from the PDF. Choose the contract type and type the full-year salary.';
     redraw();
   },
@@ -368,6 +387,7 @@ export const PR_ACT = {
     const job = pickedJob(p);
     if (!job) return;
     p.contract = contractFromJob(job, (j) => typeForJob(p.setup, j));
+    p.good = [];
     p.jobUsed = job;
     p.jobTypeSel = '';
     if (job.hoursPerDay != null) { p.hours = String(job.hoursPerDay); p.hoursFrom = 'job'; }
