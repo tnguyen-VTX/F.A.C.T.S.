@@ -584,6 +584,11 @@ tr.over > td {
   background: var(--notice-bg);
   border-color: color-mix(in srgb, var(--notice) 50%, transparent);
 }
+/* a report that loaded but has something to check (yellow); red stays for a file that did not load */
+.warn.caution {
+  background: #fdf6dc;
+  border-color: color-mix(in srgb, var(--vx-gold) 70%, transparent);
+}
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
