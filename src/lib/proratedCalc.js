@@ -74,6 +74,7 @@ export function stipendResult(s, ctx) {
     const thru = per?.thru || s.end || s.firstInstall;
     if (s.firstInstall && !per) out.checks.push(chk('warn', 'stipend-period', `${out.description}: ${s.firstInstall} is not a pay date on the ${payCalendar || 'assigned'} pay calendar; its pay period could not be found.`));
     const r = stipendOneTime({ amount: s.amount, periodThru: thru, lastDay, start: s.start, end: s.end, cal });
+    Object.assign(out, { start: s.start || '', end: s.end || '' });
     out.payCents = r.cents;
     // at a final payout a one-time stipend already paid (its Paid YTD, typed or from the report) pays only what is left
     const paid = lastDay ? paidOf(s) : null;
@@ -104,6 +105,8 @@ export function stipendResult(s, ctx) {
     if (calDays !== jobDays) out.checks.push(chk('warn', 'stipend-job-days', `${out.description}: the report's Work Days are ${jobDays}, but the work calendar counts ${calDays} from ${cs} to ${ce}.`));
   }
   out.annualCents = out.amountCents; out.payCents = cents;
+  // for the printout's job table: this stipend's own dates, days and full-year amount
+  Object.assign(out, { start: cs, end, workDays: worked, divisor: jobDays || contractDays, fullYear: jobDays ? null : annual, isTotal: !!s.isTotal, jobDays });
   const share = jobDays ? `${money(out.amountCents)} for its ${jobDays} work days, ${worked} of them worked` : s.isTotal ? `${money(out.amountCents)} total for its ${windowDays} work days, ${worked} of them worked` : `${money(out.amountCents)} a year x ${worked} of ${contractDays} work days`;
   if (!(cents > 0)) { out.checks.push(chk('stop', 'stipend-days', `${out.description}: no work days fall in ${cs} to ${end}.`)); return out; }
   const plan = payPlan(sched, payCalendar, cs, end, { through: !!setup.rules?.payThroughSchedule, yearEnd: ctx.yearEnd });
@@ -172,8 +175,11 @@ export function calculate(setup, input) {
     const win = c.end ? countWorkDays(cal, start, c.end) : 0;
     if (!(win > 0)) stop('salary-prorated-window', 'A prorated contract total needs the contract start and end dates with work days between them.');
     else {
-      firstSalary = (Number(c.salary) * contractDays) / win;
-      res.proratedContract = { total: Number(c.salary), windowDays: win, fullYear: firstSalary };
+      const calculated = (Number(c.salary) * contractDays) / win;
+      // the full-year salary can be typed over the calculated equivalent (a manual override, e.g. the salary schedule's 80,000.00 for 80,000.58)
+      const override = Number(c.fullYearOverride) > 0 ? Number(c.fullYearOverride) : null;
+      firstSalary = override ?? calculated;
+      res.proratedContract = { total: Number(c.salary), windowDays: win, fullYear: calculated, override };
     }
   }
   const segIn = [{ salary: firstSalary, fte: c.fte, start, end }, ...(input.extraSegments || [])].filter((s) => s.salary > 0);
@@ -275,7 +281,37 @@ export function calculate(setup, input) {
     if (seen.has(k)) checks.push(chk('warn', 'stipend-twice', `${s.description || 'A stipend'} is listed twice with the same amount, dates and account code. Remove one if it is the same stipend.`));
     seen.add(k);
   }
+  if (mode === 'newHire' && res.installments) res.combined = combine(res, sched);
   return finish(res);
+}
+
+// A mid-year start with stipends: the salary and every stipend job together, for the printout's totals and the expected
+// payment by pay date (each job is its own AptaFund payment plan; the employee's check on a pay date is their sum). Hourly
+// stipends are paid as hours come in and are left out.
+function combine(res, sched) {
+  const jobs = (res.stipends || []).filter((x) => x.kind !== 'hourly' && x.payCents > 0);
+  const byDate = new Map();
+  const add = (payDate, thru, no, field, cents, balloon = false) => {
+    if (!payDate || !cents) return;
+    const row = byDate.get(payDate) || { payDate, thru: thru || '', no: no ?? null, salaryCents: 0, stipendCents: 0, balloon };
+    row.balloon = row.balloon || balloon;
+    row[field] += cents;
+    if (!row.thru && thru) row.thru = thru;
+    if (row.no == null && no != null) row.no = no;
+    byDate.set(payDate, row);
+  };
+  for (const d of res.distribution || []) add(d.payDate, d.thru, d.kind === 'balloon' ? null : d.no, 'salaryCents', d.cents, d.kind === 'balloon');
+  for (const x of jobs) {
+    if (x.plan && x.installments) {
+      const regular = x.plan.counted.filter((q) => !(x.plan.balloonPeriods > 0 && q.payDate === sched.balloonPayDate));
+      regular.forEach((q, i) => add(q.payDate, q.thru, q.no, 'stipendCents', x.installments.checks[i]?.cents || 0));
+      if (x.plan.balloonPeriods > 0) add(sched.balloonPayDate, x.plan.lumpSumDate, null, 'stipendCents', x.installments.balloonCents, true);
+    } else add(x.payDate, '', null, 'stipendCents', x.payCents);
+  }
+  const stipendCents = jobs.reduce((t, x) => t + x.payCents, 0);
+  const salaryCents = res.balanceCents || 0;
+  const rows = [...byDate.values()].sort((a, b) => a.payDate.localeCompare(b.payDate)).map((r) => ({ ...r, totalCents: r.salaryCents + r.stipendCents }));
+  return { salaryCents, stipendCents, totalCents: salaryCents + stipendCents, rows, stipendJobs: jobs.length };
 }
 // AptaFund's three payment schedules. A pay calendar has a balloon only when 2 or more of its periods share the balloon pay date (RGS Director has none).
 // The date AptaFund wants in "Lump Sum/Balloon Date" when a plan has a balloon. It differs by school, so the school's setup says which:

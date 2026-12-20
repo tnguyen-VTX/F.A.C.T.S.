@@ -52,7 +52,8 @@ export function printModel(r, ctx) {
       ['Hours per day', r.hoursPerDay ?? ''], ['Hourly rate', r.hourly == null ? '' : r.hourly.toFixed(4)],
     ] : [
       ...(r.proratedContract ? [["Contract's prorated total (typed)", dollars(r.proratedContract.total)], ['Work days in the contract', r.proratedContract.windowDays]] : []),
-      [r.proratedContract ? 'Full-year equivalent (full time)' : 'Full-year salary (full time)', dollars(r.proratedContract ? r.proratedContract.fullYear : c.salary)], ['Contract days (calendar)', r.contractDays], ['Daily rate', r.daily.toFixed(4)],
+      [r.proratedContract ? 'Full-year equivalent (full time)' : 'Full-year salary (full time)', dollars(r.proratedContract ? r.proratedContract.fullYear : c.salary)],
+      ...(r.proratedContract?.override ? [['Full-year salary used (typed by hand)', dollars(r.proratedContract.override)]] : []), ['Contract days (calendar)', r.contractDays], ['Daily rate', r.daily.toFixed(4)],
       ['Hours per day', r.hoursPerDay ?? ''], ['Hourly rate', r.hourly == null ? '' : r.hourly.toFixed(4)],
     ],
     actual: r.segments.map((s) => ({
@@ -66,7 +67,9 @@ export function printModel(r, ctx) {
       ...(r.dockCents ? [[`Dock pay (${r.dockNote})`, money(r.dockCents)]] : []),
       ...(r.stipendPayCents
         ? [['Salary balance to be paid', money(r.balanceCents)], ['Stipends balance to be paid', money(r.stipendPayCents)], ['Total final payout (enter in AptaFund)', money(r.totalPayoutCents)]]
-        : [['Balance to be paid', money(r.balanceCents)]]),
+        : r.combined?.stipendJobs
+          ? [['Salary balance to be paid', money(r.balanceCents)], [`Stipends to be paid (${r.combined.stipendJobs})`, money(r.combined.stipendCents)], ['Total to be paid (salary and stipends)', money(r.combined.totalCents)]]
+          : [['Balance to be paid', money(r.balanceCents)]]),
     ],
     payout: [],
     aptafund: [],
@@ -88,9 +91,20 @@ export function printModel(r, ctx) {
       ['Total checks', p.totalChecks], ['Checks add up to', money(i.totalCents)],
     ];
     model.distribution = r.distribution.map((d) => ({ period: d.kind === 'balloon' ? `Balloon (${d.periods} periods)` : String(d.no ?? ''), thru: usDate(d.thru), payDate: usDate(d.payDate), amount: money(d.cents) }));
+    // with stipends: the employee's checks are the salary and the stipends together, by pay date
+    const cb = r.combined;
+    if (cb?.stipendJobs) {
+      const count = new Map();
+      for (const x of cb.rows) count.set(x.totalCents, (count.get(x.totalCents) || 0) + 1);
+      const usual = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      model.payout.splice(2, 0, ['Gross per check, all jobs (usual)', money(usual)]);
+      model.distribution = cb.rows.map((x) => ({ period: x.balloon ? 'Balloon' : x.no != null ? String(x.no) : '', thru: usDate(x.thru), payDate: usDate(x.payDate), salary: money(x.salaryCents), stipends: money(x.stipendCents), amount: money(x.totalCents) }));
+      model.combinedDist = true;
+    }
   } else if (r.finalPlan) {
     model.payout = [['Paid as', 'One lump sum'], ['Lump sum date (end of the pay period holding the last day)', usDate(r.finalPlan.lumpSumDate)], ['Pay date', usDate(r.finalPlan.payDate)], ['Amount', money(r.totalPayoutCents ?? r.balanceCents)], ...(r.originalPlan ? [['Original contract plan', `${r.originalPlan.periods} pay periods${r.originalPlan.balloonPeriods ? `, ${r.originalPlan.balloonPeriods} of them paid on the balloon date (summer periods included)` : ''}`]] : [])];
   }
+  if (!final) model.jobs = jobTable(r);
   const acct = (j) => j.accounts.map((x) => `${x.code}  ${money(x.cents)}`).join('; ');
   if (a?.kind === 'newHire') {
     model.aptafund = [
@@ -114,6 +128,38 @@ export function printModel(r, ctx) {
   return model;
 }
 
+// A mid-year start: one column per job (the contract, then each stipend) with what makes up its pay, as the old workbook's
+// Contract | Stipend | Stipend columns did. Hourly stipends are paid as hours come in: rate only.
+function jobTable(r) {
+  const c = r.contract;
+  const d4 = (n) => (n == null || !Number.isFinite(n) ? '' : n.toFixed(4));
+  const codes = (lines) => (lines || []).filter((l) => l.code).map((l) => `${l.code}${l.percent != null && Number(l.percent) !== 100 ? ` (${l.percent}%)` : ''}`).join('; ');
+  const fy = r.proratedContract ? r.proratedContract.override ?? r.proratedContract.fullYear : Number(c.salary);
+  const salary = {
+    head: 'Contract', type: 'Salary', fullYear: dollars(fy), days: r.contractDays, daily: d4(r.daily),
+    start: usDate(r.start), end: usDate(r.end), workDays: r.workDays, fte: r.segments?.[0]?.fte ?? c.fte, pay: money(r.proratedCents),
+    periods: r.plan?.periods ?? '', each: r.installments ? money(r.installments.each) : '', code: codes(c.lines), job: r.aptafund?.addJob ? `FTE ${r.aptafund.addJob.fte}, ${r.aptafund.addJob.hoursPerDay ?? '?'} h/day` : '',
+  };
+  const cols = [salary, ...(r.stipends || []).map((s) => {
+    const base = { head: s.description, code: s.lines ? codes(s.lines) : s.code || codes(c.lines), job: `FTE ${s.fte}, ${s.hoursPerDay} h/day`, start: usDate(s.start), end: usDate(s.end) };
+    if (s.kind === 'hourly') return { ...base, type: 'Hourly', fullYear: '', pay: s.estimateCents != null ? `about ${money(s.estimateCents)}` : 'as worked', each: 'as worked' };
+    if (s.kind === 'one-time') return { ...base, type: 'One-time', fullYear: money(s.amountCents), pay: money(s.payCents), periods: 1, each: money(s.payCents) };
+    const daily = s.divisor > 0 ? (s.jobDays ? fromCents(s.amountCents) : s.fullYear) / s.divisor : null;
+    return { ...base, type: 'Continuous', fullYear: s.jobDays ? `${money(s.amountCents)} (its dates)` : dollars(s.fullYear), days: s.divisor, daily: d4(daily), workDays: s.workDays, fte: '', pay: money(s.payCents), periods: s.plan?.periods ?? '', each: s.installments ? money(s.installments.each) : '' };
+  })];
+  if (cols.length < 2) return null;
+  const pays = [r.proratedCents, ...(r.stipends || []).map((s) => (s.kind === 'hourly' ? 0 : s.payCents || 0))];
+  const fulls = [fy, ...(r.stipends || []).map((s) => (s.kind === 'continuous' && !s.jobDays ? s.fullYear : s.kind === 'one-time' ? fromCents(s.amountCents) : 0))];
+  const rows = [
+    ['Type', 'type'], ['Full-year amount', 'fullYear', dollars(fulls.reduce((t, x) => t + (Number(x) || 0), 0))], ['Contract days', 'days'], ['Daily rate', 'daily'],
+    ['Dates', 'dates'], ['Work days', 'workDays'], ['FTE', 'fte'], ['Pro-rated', 'pay', money(pays.reduce((t, x) => t + x, 0))],
+    ['Checks', 'checks'], ['Account code', 'code'], ['AptaFund job', 'job'],
+  ];
+  for (const x of cols) x.checks = x.periods && x.each ? `${x.periods} x ${x.each}${x.periods > 1 && r.installments && x === salary && r.installments.totalCents !== r.installments.each * x.periods ? ' (last adjusted)' : ''}` : x.each || '';
+  for (const x of cols) x.dates = x.start || x.end ? `${x.start} to ${x.end}` : '';
+  return { heads: cols.map((x) => x.head), rows: rows.map(([label, k, total]) => ({ label, cells: cols.map((x) => x[k] ?? ''), total: total ?? '' })) };
+}
+
 const table = (rows, cls = '') => `<table class="pp-kv ${cls}"><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${esc(v)}</td></tr>`).join('')}</tbody></table>`;
 
 export function printHTML(m) {
@@ -123,10 +169,20 @@ export function printHTML(m) {
     .join('')}</tbody></table>${m.actual.some((s) => s.typed) ? '<p class="pp-note">* Work days typed by hand, not counted from the calendar.</p>' : ''}${m.fteNote ? `<p class="pp-note">${esc(m.fteNote)}</p>` : ''}`;
   const months = `<table class="pp-t pp-months"><thead><tr>${m.months.map((x) => `<th class="num">${esc(x.label)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody><tr>${m.months.map((x) => `<td class="num">${x.days}</td>`).join('')}<td class="num"><b>${m.totalDays}</b></td></tr></tbody></table>`;
   const half = Math.ceil(m.distribution.length / 2);
+  // with stipends each pay date shows the salary, the stipends and the employee's total check
+  const distRow = (d) => (m.combinedDist
+    ? `<tr><td>${esc(d.period)}</td><td>${esc(d.payDate)}</td><td class="num">${esc(d.salary)}</td><td class="num">${esc(d.stipends)}</td><td class="num"><b>${esc(d.amount)}</b></td></tr>`
+    : `<tr><td>${esc(d.period)}</td><td>${esc(d.thru)}</td><td>${esc(d.payDate)}</td><td class="num">${esc(d.amount)}</td></tr>`);
+  const distHead = m.combinedDist ? '<th>Period</th><th>Pay date</th><th class="num">Salary</th><th class="num">Stipends</th><th class="num">Total</th>' : '<th>Period</th><th>Thru</th><th>Pay date</th><th class="num">Amount</th>';
   const dist = m.distribution.length
-    ? `<h3>Expected Payment Plan Distribution</h3><div class="pp-cols">${[m.distribution.slice(0, half), m.distribution.slice(half)]
-        .map((rows) => `<table class="pp-t"><thead><tr><th>Period</th><th>Thru</th><th>Pay date</th><th class="num">Amount</th></tr></thead><tbody>${rows.map((d) => `<tr><td>${esc(d.period)}</td><td>${esc(d.thru)}</td><td>${esc(d.payDate)}</td><td class="num">${esc(d.amount)}</td></tr>`).join('')}</tbody></table>`)
+    ? `<h3>Expected Payment Plan Distribution${m.combinedDist ? ' (salary and stipends)' : ''}</h3><div class="pp-cols">${[m.distribution.slice(0, half), m.distribution.slice(half)]
+        .map((rows) => `<table class="pp-t"><thead><tr>${distHead}</tr></thead><tbody>${rows.map(distRow).join('')}</tbody></table>`)
         .join('')}</div>`
+    : '';
+  const jobs = m.jobs
+    ? `<h3>Each job</h3><table class="pp-t pp-jobs"><thead><tr><th></th>${m.jobs.heads.map((h) => `<th class="num">${esc(h)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${m.jobs.rows
+        .map((x) => `<tr><td>${esc(x.label)}</td>${x.cells.map((v) => `<td class="num">${esc(v)}</td>`).join('')}<td class="num"><b>${esc(x.total)}</b></td></tr>`)
+        .join('')}</tbody></table>`
     : '';
   const stip = m.stipendPayout.length
     ? `<h3>Stipends and additional pay</h3><table class="pp-t"><thead><tr><th>Stipend</th><th class="num">Earned to the last day</th><th class="num">Paid YTD</th><th class="num">Final payout</th></tr></thead><tbody>${m.stipendPayout
@@ -135,10 +191,10 @@ export function printHTML(m) {
     : m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';
   // warnings stay on the screen only: the printout has no warnings or checks section (12/20/2026)
   return `<div class="pp"><header class="pp-h"><div><div class="pp-school">${esc(m.school)} · ${esc(m.fiscalYear)}</div><h2>${esc(m.title)}</h2></div><div class="pp-who"><b>${esc(m.employee)}</b><br>${esc(m.position)}${m.position ? ' · ' : ''}${esc(m.contractType)} · pay calendar ${esc(m.payCalendar)}<br><span class="pp-small">Prepared ${esc(usDate(m.preparedOn))}</span></div></header>
-  <div class="pp-cols"><div><h3>${esc(m.fullTimeTitle || 'Full-time (annualized)')}</h3>${table(m.fullTime)}</div><div><h3>Balance</h3>${table(m.balance, 'pp-bal')}</div></div>
-  <h3>Actual (pro-rated)</h3>${actual}
+  <div class="pp-cols"><div><h3>${esc(m.fullTimeTitle || 'Full-time (annualized)')}</h3>${table(m.fullTime, 'pp-lab')}</div><div><h3>Balance</h3>${table(m.balance, 'pp-bal pp-lab')}</div></div>
+  ${m.jobs && m.actual.length === 1 && !m.actual[0].typed ? '' : `<h3>Actual (pro-rated)</h3>${actual}`}
   <h3>Work days by month</h3>${months}
-  <div class="pp-cols pp-wide"><div><h3>${m.distribution.length ? 'Installments' : 'Payout'}</h3>${table(m.payout)}</div><div><h3>Enter in AptaFund</h3>${table(m.aptafund)}</div></div>
-  ${dist}${stip}
+  <div class="pp-cols pp-wide"><div><h3>${m.distribution.length ? 'Installments' : 'Payout'}</h3>${table(m.payout, 'pp-lab')}</div><div><h3>Enter in AptaFund</h3>${table(m.aptafund)}</div></div>
+  ${dist}${m.jobs ? jobs : stip}
   <footer class="pp-f"><b>Sources:</b> ${m.sources.map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}.${m.hand.length ? ` <b>Entered by hand:</b> ${esc(m.hand.join(', '))}.` : ''} Calculated by FACTS; nothing on this page is stored.</footer></div>`;
 }

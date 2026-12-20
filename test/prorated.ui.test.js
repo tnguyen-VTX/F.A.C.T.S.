@@ -353,3 +353,37 @@ describe('a contract PDF that states the salary (Cesar Chavez and Gordon Bernell
     expect(pr().stipends.map((s) => [s.description, s.kind, s.amount])).toEqual([['Mentoring Stipend', 'one-time', 1500]]);
   });
 });
+
+describe('the full-year salary of a prorated total can be typed over (manual override)', () => {
+  it('shows the calculated amount, offers "Use this full-year salary" only when another amount is typed, and drops it when the total changes', async () => {
+    const { pr, PR_ACT } = await import('../src/views/prorated.js');
+    const { newContract } = await import('../src/lib/contractRecord.js');
+    const p = pr();
+    p.mode = 'newHire';
+    p.stipends = [];
+    p.contract = { ...newContract(), name: 'Example, Pat', contractTypeId: 'teachers', salary: 10000, fte: 1, start: '2026-10-01', end: '2027-05-28', salaryProrated: true, lines: [{ code: '', percent: 100 }] };
+    PR_ACT.prFyClear();
+    const box = $('#prFyIn');
+    expect(box).not.toBeNull();
+    const calc = box.value;
+    expect(calc).toMatch(/^\d+\.\d\d$/);
+    expect($('#prFyUse').hidden).toBe(true);
+    expect($('#prFyNote').textContent).toMatch(/Calculated from the prorated total/);
+    input(box, '15000');
+    expect($('#prFyUse').hidden).toBe(false);
+    click($('#prFyUse'));
+    expect(pr().contract.fullYearOverride).toBe(15000);
+    expect($('#prFyIn').value).toBe('15000.00');
+    expect(document.body.textContent).toMatch(/Manual override in use/);
+    expect(document.body.textContent).toMatch(/typed by hand \(manual override\)/);
+    // typing the calculated amount back is no override
+    input($('#prFyIn'), calc);
+    click($('#prFyUse'));
+    expect(pr().contract.fullYearOverride).toBeNull();
+    // a new prorated total drops a typed override
+    input($('#prFyIn'), '15000'); click($('#prFyUse'));
+    const sal = document.querySelector('[data-in="prC"][data-k="salary"]');
+    input(sal, '12000');
+    expect(pr().contract.fullYearOverride).toBeNull();
+  });
+});

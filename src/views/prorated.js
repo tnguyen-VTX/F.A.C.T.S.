@@ -98,7 +98,7 @@ function resultHTML(p) {
   if (!r.proratedCents && !r.segments) return head;
   const kv = (rows) => `<table class="t"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('')}</tbody></table>`;
   const seg = r.segments
-    ? `<h3>The calculation</h3>${r.fromJob ? `<p class="muted">From the employee's job in AptaFund: daily amount = job salary / the job's ${r.fromJob.workDays} Work Days, times the work days to the last day. FTE (${r.fromJob.fte}) is already in the job salary, so it is not applied again.</p>` : ''}${r.proratedContract ? `<p class="muted">The salary typed, ${dollars(r.proratedContract.total)}, is the contract's prorated total for its ${r.proratedContract.windowDays} work days (${esc(r.contract.start)} to ${esc(r.contract.end)}). The daily rate is that total divided by ${r.proratedContract.windowDays}; the full-year equivalent on the ${r.contractDays}-day calendar is ${dollars(r.proratedContract.fullYear)}.</p>` : ''}<div class="scroll"><table class="t"><thead><tr><th></th><th>${r.fromJob ? 'Job salary' : 'Full-year salary'}</th><th>${r.fromJob ? "The job's Work Days" : 'Contract days'}</th><th>Daily rate</th><th>Work days</th><th>FTE</th><th>Pro-rated</th></tr></thead><tbody>${r.segments
+    ? `<h3>The calculation</h3>${r.fromJob ? `<p class="muted">From the employee's job in AptaFund: daily amount = job salary / the job's ${r.fromJob.workDays} Work Days, times the work days to the last day. FTE (${r.fromJob.fte}) is already in the job salary, so it is not applied again.</p>` : ''}${r.proratedContract ? `<p class="muted">The salary typed, ${dollars(r.proratedContract.total)}, is the contract's prorated total for its ${r.proratedContract.windowDays} work days (${esc(r.contract.start)} to ${esc(r.contract.end)}). ${r.proratedContract.override ? '' : `The daily rate is that total divided by ${r.proratedContract.windowDays};`} the full-year equivalent on the ${r.contractDays}-day calendar is ${dollars(r.proratedContract.fullYear)}.${r.proratedContract.override ? ` The full-year salary used is ${dollars(r.proratedContract.override)}, typed by hand (manual override), so the pro-rated salary is ${dollars(r.proratedContract.override)} x the work days / ${r.contractDays}.` : ''}</p>` : ''}<div class="scroll"><table class="t"><thead><tr><th></th><th>${r.fromJob ? 'Job salary' : 'Full-year salary'}</th><th>${r.fromJob ? "The job's Work Days" : 'Contract days'}</th><th>Daily rate</th><th>Work days</th><th>FTE</th><th>Pro-rated</th></tr></thead><tbody>${r.segments
         .map((s) => `<tr><td>${esc(s.label || '')} ${esc(s.start)} to ${esc(s.end)}</td><td class="num">${dollars(s.salary)}</td><td class="num">${s.contractDays}</td><td class="num">${s.daily.toFixed(4)}</td><td class="num">${s.workDays}${s.workDays !== s.counted ? ' (typed)' : ''}</td><td class="num">${s.fte}</td><td class="num">${money(s.grossCents)}</td></tr>`)
         .join('')}</tbody></table></div>
     ${kv([
@@ -145,6 +145,29 @@ function resultHTML(p) {
 }
 const setupBalloon = (p) => p.setup?.paySchedule?.balloonPayDate || '';
 
+// The full-year salary worked out from a contract's prorated total (rounded to cents), with a box to type the salary to use
+// instead (a manual override, e.g. the salary schedule's 80,000.00 where the total works out to 80,000.58). The button shows only
+// while the box holds an amount other than the one in use.
+const fyCents = (n) => (n == null || !Number.isFinite(Number(n)) ? '' : (Math.round(Number(n) * 100) / 100).toFixed(2));
+function fyState(p) {
+  const r = compute(p);
+  const calc = r?.proratedContract ? fyCents(r.proratedContract.fullYear) : '';
+  const over = Number(p.contract.fullYearOverride) > 0 ? fyCents(p.contract.fullYearOverride) : '';
+  const inUse = over || calc;
+  const typed = p.fyDraft != null ? p.fyDraft : inUse;
+  const differs = typed !== '' && Number(typed) > 0 && fyCents(typed) !== inUse;
+  return { r, calc, over, inUse, typed, differs };
+}
+const fyNote = (st) => (st.calc
+  ? `Calculated from the prorated total: ${Number(st.calc).toLocaleString('en-US', { minimumFractionDigits: 2 })} (${st.r.proratedContract.total.toLocaleString('en-US', { minimumFractionDigits: 2 })} x ${st.r.contractDays} contract days / ${st.r.proratedContract.windowDays} work days in the contract).${st.over ? ` In use: ${Number(st.over).toLocaleString('en-US', { minimumFractionDigits: 2 })}, typed by hand.` : ' Type the full-year salary to use instead, if it differs.'}`
+  : 'Fill in the contract type and dates to work out the full-year salary.');
+function fyHTML(p) {
+  const st = fyState(p);
+  return `<label>Full-year salary${st.over ? ' <span class="file-state ok">Manual override in use</span>' : ''}<input type="number" step="0.01" min="0" id="prFyIn" data-in="prFy" value="${esc(st.typed)}"></label>
+  <button class="btn" data-act="prFyUse" id="prFyUse"${st.differs ? '' : ' hidden'}>Use this full-year salary</button>${st.over ? ' <button class="btn sec" data-act="prFyClear">Back to the calculated amount</button>' : ''}
+  <p class="muted small" id="prFyNote">${esc(fyNote(st))}</p>`;
+}
+
 function contractForm(p) {
   const c = p.contract;
   const types = p.setup.contractTypes;
@@ -161,7 +184,8 @@ function contractForm(p) {
   ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`, job ? 'Shown for information: the job salary already has it.' : '')}`
     : `${fld('Full-year, full-time salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, 'The daily rate always uses the full-year salary. FTE is applied afterward.')}
   ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`, job ? 'Shown for information: the job salary already has it.' : '')}
-  <label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>`}
+  <label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated" data-struct="1"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>
+  ${c.salaryProrated ? `<div class="fy-override" id="prFy">${fyHTML(p)}</div>` : ''}`}
   ${fld('Hours per day', `<input type="number" step="0.25" min="0" data-in="prHours" value="${esc(p.hours === '' ? (c.hoursPerDay ?? '') : p.hours)}">`, 'Needed for the hourly rate and dock pay.')}
   ${fld('Start date ' + badge(c, 'start'), `<input type="date" data-in="prC" data-k="start" value="${esc(c.start)}">`)}
   ${fld(p.mode === 'finalPayout' ? 'Contract end date ' + badge(c, 'end') : 'End date ' + badge(c, 'end'), `<input type="date" data-in="prC" data-k="end" value="${esc(c.end)}">`, p.mode === 'newHire' ? 'Usually the contract type\'s last day.' : '')}
@@ -344,6 +368,13 @@ const live = () => {
   if (el) keepOpen(el, usDates(resultHTML(pr())));
   const pp = $('#prprint');
   if (pp) pp.innerHTML = printSection(pr());
+  // the full-year box follows the prorated total and dates; while it is being typed in, only its note and button change
+  const fy = $('#prFy');
+  if (fy) {
+    const st = fyState(pr());
+    if (pr().fyDraft == null) fy.innerHTML = fyHTML(pr());
+    else { const n = $('#prFyNote'); if (n) n.textContent = fyNote(st); const b = $('#prFyUse'); if (b) b.hidden = !st.differs; }
+  }
   // a stipend's amount picks its report job: keep each Paid YTD box and its note in step without redrawing the boxes
   const p = pr();
   const jobs = stipJobsFor(p, p.stipends);
@@ -357,6 +388,21 @@ const live = () => {
 const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());
 
 export const PR_ACT = {
+  prFyUse: () => {
+    const p = pr();
+    const st = fyState(p);
+    if (!st.differs) return;
+    // the calculated amount typed back in is no override
+    p.contract = { ...p.contract, fullYearOverride: fyCents(st.typed) === st.calc ? null : Number(fyCents(st.typed)) };
+    p.fyDraft = null;
+    redraw();
+  },
+  prFyClear: () => {
+    const p = pr();
+    p.contract = { ...p.contract, fullYearOverride: null };
+    p.fyDraft = null;
+    redraw();
+  },
   prCheckOk: (t) => {
     const p = pr();
     if (!p.good.includes(t.dataset.key)) p.good = [...p.good, t.dataset.key];
@@ -389,6 +435,7 @@ export const PR_ACT = {
     const e = p.filler?.employees[Number(p.fillerPick)];
     if (!e) return;
     p.contract = fromFiller(e, p.setup);
+    p.fyDraft = null;
     p.jobUsed = null;
     p.good = [];
     if (e.hoursPerDay != null) p.hours = String(e.hoursPerDay);
@@ -406,7 +453,8 @@ export const PR_ACT = {
     // a layout that states the salary itself (Cesar Chavez, Gordon Bernell) fills it, ticked when it is the prorated total
     if (pc.source.salary) c = { ...c, salaryProrated: !!pc.salaryProrated };
     if (pc.statedSalary) c = { ...c, statedSalary: pc.statedSalary };
-    p.contract = c;
+    p.contract = { ...c, fullYearOverride: null };
+    p.fyDraft = null;
     p.good = [];
     const todo = ['choose the contract type', ...(pc.source.salary ? [] : ['type the full-year salary']), ...(pc.source.fte ? [] : ['check the FTE'])];
     p.pdfMsg = `Values filled from the PDF. Now ${todo.length > 1 ? `${todo.slice(0, -1).join(', ')} and ${todo[todo.length - 1]}` : todo[0]}.`;
@@ -544,11 +592,22 @@ export const PR_IN = {
     pr().mode = t.value;
     redraw();
   },
+  prFy: (t) => {
+    const p = pr();
+    p.fyDraft = t.value;
+    const b = $('#prFyUse');
+    if (b) b.hidden = !fyState(p).differs;
+  },
   prC: (t) => {
     const p = pr();
     const k = t.dataset.k;
     const v = k === 'salaryProrated' ? t.checked : k === 'salary' || k === 'fte' || k === 'workDays' ? (t.value === '' ? null : Number(t.value)) : t.value;
     p.contract = setField(p.contract, k, v, 'hand');
+    // a new prorated total, dates or calendar make a new calculated full-year salary: a typed override no longer applies
+    if (['salary', 'start', 'end', 'contractTypeId', 'salaryProrated'].includes(k) && (p.contract.fullYearOverride != null || p.fyDraft != null)) {
+      p.contract = { ...p.contract, fullYearOverride: null };
+      p.fyDraft = null;
+    }
     if (k === 'position') {
       // a position's own hours per day, unless the hours were typed by hand
       const h = positionHours(p.setup, v);
