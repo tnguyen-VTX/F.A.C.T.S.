@@ -98,7 +98,7 @@ gate(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup', () => {
     const cont = calculate(setup, { mode: 'newHire', contract: nine({ start: '2026-08-03' }), stipends: [{ kind: 'continuous', description: 'Club', amount: 1200, start: '2026-08-03', end: '2027-05-28', code: 'X' }] });
     expect(cont.stipends[0].installments.totalCents).toBe(120000);
   });
-  it('Henry (newest tab): continuous stipends are annual amounts prorated over the 240 contract days; hourly is an estimate', () => {
+  it('a real new hire (newest tab): continuous stipends are annual amounts prorated over the 240 contract days; hourly is an estimate', () => {
     const d = (o) => contract({ contractTypeId: '240-day-12-month', salary: 80000, start: '2026-12-06', end: '2027-06-30', ...o });
     const st = [
       { kind: 'continuous', description: 'a', amount: 1500, start: '2026-12-06', end: '2027-05-28', code: 'X' },
@@ -118,11 +118,14 @@ gate(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup', () => {
     expect(own.stipends.map((x) => [x.fte, x.hoursPerDay])).toEqual([[0.05, 0.5], [0, 0.1]]);
     expect(r.stipends[2]).toMatchObject({ informationOnly: true, estimateCents: 20 * 7.5 * 5 * 100 });
   });
-  it('Kinnas (newest final payout): 33 days of 190, balance 3,569.85, one lump sum; a continuous stipend is prorated to the last day', () => {
+  it('a real final payout (newest): 33 days of 190, balance 3,569.85, one lump sum; a continuous stipend is prorated to the last day', () => {
     const k = contract({ contractTypeId: '190-day-9-month', salary: 52174.73684210526, start: '2026-10-28', end: '2027-05-28' });
     const r = calculate(setup, { mode: 'finalPayout', contract: k, hoursPerDay: 7.5, lastDay: '2026-12-18', paid: { dollars: 5492.08 }, stipends: [{ kind: 'continuous', description: 'Club', amount: 1900, code: 'X' }] });
     expect([r.workDays, r.proratedCents, r.balanceCents]).toEqual([33, 906193, 356985]);
-    expect(r.aptafund.newJob).toMatchObject({ plan: 'Lump Sum', salary: 3569.85, lumpSumDate: '2026-12-31' });
+    expect(r.aptafund.newJob).toMatchObject({ plan: 'Lump Sum', salary: 3899.85, salaryBalance: 3569.85, stipendBalance: 330, lumpSumDate: '2026-12-31' }); // one job: salary balance + stipend balance
+    expect(r.aptafund.newJob.accounts.find((x) => x.code === 'X').cents).toBe(33000);
+    expect(r.aptafund.newJob.accounts.reduce((t, x) => t + x.cents, 0)).toBe(389985);
+    expect(r.finalPlan.amountCents).toBe(389985);
     expect(r.stipends[0].payCents).toBe(33 * 1000);
     expect(r.stipends[0].lumpSumDate).toBe('2026-12-31');
   });

@@ -140,8 +140,52 @@ describe('pay schedule by hand (no pay schedule file)', () => {
     expect($('#main').textContent).toMatch(/pay calendars: Staff/);
     input($('input[data-in="payMan"][data-k="holDate"]'), '2026-12-21');
     click($('button[data-act="payHolAdd"]'));
-    expect($('#main').textContent).toMatch(/2026-12-21/);
+    expect($('#main').textContent).toMatch(/12\/21\/2026/);
     click($('button[data-act="payManEvery"]'));
     expect($('#main').textContent).toMatch(/Give the length in days/);
+  });
+});
+
+describe('Job Name and Work Days matches (Employee Job With Allocation Details report)', () => {
+  it('lists the saved matches; one can be changed or forgotten', async () => {
+    const { pay } = await import('../src/views/payroll.js');
+    const { setJobType } = await import('../src/lib/jobTypes.js');
+    const id = pay().setup.contractTypes[0].id;
+    pay().setup = setJobType(setJobType(pay().setup, 'Teachers|203', id), 'Guidance Counselor|208', 'gone');
+    click($('.nav button[data-v="prorated"]'));
+    click($('.nav button[data-v="payroll"]'));
+    expect($('#main').textContent).toMatch(/Jobs in the Employee Job With Allocation Details report/);
+    const sel = $('select[data-in="payJobType"][data-key="Teachers|203"]');
+    expect(sel.value).toBe(id);
+    expect($('select[data-in="payJobType"][data-key="Guidance Counselor|208"]').className).toBe('bad');
+    expect($('#main').textContent).toMatch(/its contract type is gone: choose again/);
+    input($('select[data-in="payJobType"][data-key="Guidance Counselor|208"]'), id);
+    expect(pay().setup.rules.jobTypes['Guidance Counselor|208']).toBe(id);
+    click($('button[data-act="payJobTypeDel"][data-key="Teachers|203"]'));
+    expect(pay().setup.rules.jobTypes).toEqual({ 'Guidance Counselor|208': id });
+    expect($('select[data-in="payJobType"][data-key="Teachers|203"]')).toBeNull();
+  });
+});
+
+describe('marking a setup warning as good', () => {
+  it('saves the mark with the setup, keeps a stop unmarkable, and Undo brings the warning back', async () => {
+    const { pay } = await import('../src/views/payroll.js');
+    const { loadSetup } = await import('../src/lib/payrollSetupStore.js');
+    const st = await import('../src/state.js');
+    const p = pay();
+    p.setup = { ...p.setup, positions: [...(p.setup.positions || []), { title: 'Made Up Coach', contractTypeId: 'gone', hoursPerDay: 1 }] };
+    click($('.nav button[data-v="prorated"]'));
+    click($('.nav button[data-v="payroll"]'));
+    const btn = [...document.querySelectorAll('#paychecks button[data-act="payCheckOk"]')].find((b) => /Made Up Coach/.test(b.closest('li').textContent));
+    expect(btn).toBeTruthy();
+    expect([...document.querySelectorAll('#paychecks .warn li')].every((li) => !li.querySelector('button'))).toBe(true); // stops have no button
+    click(btn);
+    expect($('#paychecks').textContent).toMatch(/1 warning marked good/);
+    expect([...document.querySelectorAll('#paychecks button[data-act="payCheckOk"]')].some((b) => /Made Up Coach/.test(b.closest('li').textContent))).toBe(false);
+    const saved = loadSetup(st.storage, p.setup.schoolId, p.setup.fiscalYear);
+    expect(saved.rules.goodChecks.some((k) => /Made Up Coach/.test(k))).toBe(true);
+    click($('#paychecks button[data-act="payCheckUndo"]'));
+    expect(pay().setup.rules.goodChecks).toBeUndefined();
+    expect($('#paychecks .good-checks')).toBeNull();
   });
 });

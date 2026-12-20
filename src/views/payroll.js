@@ -14,6 +14,8 @@ import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
 import { applyPayPeriods, calendarRanges, checkPayCalendars, readPayPeriodsFile } from '../lib/payPeriodsReport.js';
 import { keepOpen } from './keepOpen.js';
+import { checkKey, usDates } from '../lib/proratedPrint.js';
+import { savedJobTypes, setJobType } from '../lib/jobTypes.js';
 import { calKey, reportCalendars, suggestCalendarType, typeForReportPosition } from '../lib/positionReport.js';
 
 const fyKey = () => `FY${FY.value}`;
@@ -46,14 +48,22 @@ const levelMark = { stop: '⛔', warn: '⚠️', ok: '✓', info: 'ℹ' };
 
 function checksHTML(p) {
   const list = [...validateSetup(p.setup).filter((c) => c.level !== 'ok'), ...(p.reads.length ? colorChecks(p.reads, p.setup.colorMap) : [])];
+  // a warning the user has looked at can be marked good: saved with the setup (rules.goodChecks), back if its wording changes; a stop never can
+  const good = new Set(p.setup.rules?.goodChecks || []);
+  const isGood = (c) => c.level === 'warn' && good.has(checkKey(c));
   const stops = list.filter((c) => c.level === 'stop');
-  const rest = list.filter((c) => c.level !== 'stop');
-  const row = (c) => `<li>${levelMark[c.level] || ''} ${esc(c.text)}</li>`;
+  const rest = list.filter((c) => c.level !== 'stop' && !isGood(c));
+  const marked = list.filter(isGood);
+  const row = (c) => `<li>${levelMark[c.level] || ''} ${esc(c.text)}${c.level === 'warn' ? ` <button class="btn small" data-act="payCheckOk" data-key="${esc(checkKey(c))}">Mark as good</button>` : ''}</li>`;
   return `<section class="panel"><h2>Checks</h2>${
     stops.length
       ? `<div class="warn"><b>This setup cannot be used yet:</b><ul>${stops.map(row).join('')}</ul></div>`
       : '<p class="muted">✓ Nothing stops this setup from being used.</p>'
-  }${rest.length ? `<ul class="plain">${rest.map(row).join('')}</ul>` : ''}</section>`;
+  }${rest.length ? `<ul class="plain">${rest.map(row).join('')}</ul>` : ''}${
+    marked.length
+      ? `<details class="good-checks"><summary>✓ ${marked.length} warning${marked.length > 1 ? 's' : ''} marked good</summary><ul class="plain">${marked.map((c) => `<li class="muted">✓ ${esc(c.text)} <button class="btn small" data-act="payCheckUndo" data-key="${esc(checkKey(c))}">Undo</button></li>`).join('')}</ul><p class="muted">Saved with this school's payroll setup (and in the setup file).</p></details>`
+      : ''
+  }</section>`;
 }
 
 function colorsHTML(p) {
@@ -269,6 +279,17 @@ function reportCalsHTML(p, listed) {
   ${pairs.some((x) => !(set[x.key] && types.some((t) => t.id === set[x.key])) && suggestCalendarType(p.setup, x.calendar, x.days)) ? '<div class="toolbar"><button class="btn" data-act="payPosCalOk">Confirm the suggested contract types</button> <span class="muted">Saves them with the setup, so they stay even if a contract type is renamed or its days change.</span></div>' : ''}`;
 }
 
+// The Job Name + Work Days pairs from the Employee Job With Allocation Details report already matched to a contract type
+// (confirmed on Prorated salary at a final payout); each can be changed or forgotten here.
+function jobTypesHTML(p) {
+  const saved = savedJobTypes(p.setup);
+  if (!saved.length) return '';
+  const types = p.setup.contractTypes;
+  const rows = saved.map((x) => `<tr><td>${esc(x.jobName)}</td><td class="num">${x.workDays ?? ''}</td><td><select data-in="payJobType" data-key="${esc(x.key)}"${x.ok ? '' : ' class="bad"'}><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${x.typeId === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>${x.ok ? '' : ' <span class="bad">its contract type is gone: choose again</span>'}</td><td><button class="link" data-act="payJobTypeDel" data-key="${esc(x.key)}">Forget</button></td></tr>`).join('');
+  return `<h3>Jobs in the Employee Job With Allocation Details report</h3><p class="muted">At a final payout read from that report, each Job Name and its Work Days point to one contract type, confirmed once. Change one here, or forget it to be asked again.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Job Name</th><th class="num">Work Days</th><th>Contract type</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 function positionsHTML(p) {
   const types = p.setup.contractTypes;
   const pos = p.setup.positions || [];
@@ -287,6 +308,7 @@ function positionsHTML(p) {
   ${listed.length ? `<div class="filters"><label>Contract days in the report that mean another count<input type="text" size="14" data-in="payDayAlias" placeholder="191=190" value="${esc(dayAliasText(p.setup.rules?.dayAliases))}"></label><span class="muted">A Master Positions report may print 191 for what is a 190-day calendar. Used when the positions are added below.</span></div>
   <div id="payposcals">${reportCalsHTML(p, listed)}</div>
   <div class="toolbar"><button class="btn" data-act="payPosFromSchool"${missing.length ? '' : ' disabled'}>Add the school's positions (${missing.length} not here yet)</button> <span class="muted">From the Positions list on the Schools screen, each with the contract type its report calendar points to. Choose the rest by hand.</span></div>` : '<p class="muted">The Schools screen can hold the full list of positions (open a Master Position report there).</p>'}
+  ${jobTypesHTML(p)}
   ${p.posMsg ? `<p class="muted">${esc(p.posMsg)}</p>` : ''}</section>`;
 }
 
@@ -326,8 +348,8 @@ export function viewPayroll() {
   if (UI.view && UI.view !== 'payroll') return;
   const p = pay();
   const school = PF.profiles[PF.active]?.name || PF.active;
-  keepOpen($('#main'), `<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
-  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`);
+  keepOpen($('#main'), usDates(`<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
+  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`));
 }
 const refresh = () => {
   persist();
@@ -335,7 +357,23 @@ const refresh = () => {
 };
 const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());
 
+const setGood = (p, keys) => {
+  p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), goodChecks: keys } };
+  if (!keys.length) delete p.setup.rules.goodChecks;
+  persist();
+  const el = $('#paychecks');
+  if (el) keepOpen(el, usDates(checksHTML(p)));
+};
 export const PAY_ACT = {
+  payCheckOk: (t) => {
+    const p = pay();
+    const keys = p.setup.rules?.goodChecks || [];
+    if (!keys.includes(t.dataset.key)) setGood(p, [...keys, t.dataset.key]);
+  },
+  payCheckUndo: (t) => {
+    const p = pay();
+    setGood(p, (p.setup.rules?.goodChecks || []).filter((k) => k !== t.dataset.key));
+  },
   payApplyCals: () => {
     const p = pay();
     if (unconfirmed(p)) return;
@@ -403,6 +441,12 @@ export const PAY_ACT = {
   payPosDel: (t) => {
     const p = pay();
     p.setup = setPositions(p.setup, (p.setup.positions || []).filter((_, i) => i !== +t.dataset.i));
+    refresh();
+  },
+  payJobTypeDel: (t) => {
+    const p = pay();
+    p.setup = setJobType(p.setup, t.dataset.key, '');
+    persist();
     refresh();
   },
   payPosCalOk: () => {
@@ -587,7 +631,7 @@ export const PAY_IN = {
     const p = pay();
     p.rep.cals[+t.dataset.i][t.dataset.k] = t.dataset.k === 'name' ? t.value : t.value === '' ? '' : Number(t.value);
     const el = $('#payrepchecks');
-    if (el) el.innerHTML = repChecks(p);
+    if (el) el.innerHTML = usDates(repChecks(p));
   },
   payRepBalloon: (t) => {
     pay().rep.balloon = t.value;
@@ -630,7 +674,7 @@ export const PAY_IN = {
     p.setup = setContractType(p.setup, t.dataset.id, { [k]: v });
     persist();
     const c = $('#paychecks');
-    if (c) c.innerHTML = checksHTML(p);
+    if (c) c.innerHTML = usDates(checksHTML(p));
     if (k === 'payCalendar' || k === 'adminDays') return viewPayroll();
     // typed boxes: update what depends on them in place, so the box keeps its focus while the number is typed
     if (k === 'declaredDays') {
@@ -643,7 +687,7 @@ export const PAY_IN = {
         if (cb) cb.checked = false;
         const now = p.setup.contractTypes.find((x) => x.id === t.dataset.id);
         for (const f of ['firstDay', 'lastDay']) { const el = [...document.querySelectorAll(`input[data-in="payCt"][data-k="${f}"]`)].find((x) => x.dataset.id === t.dataset.id); if (el) el.value = now?.[f] || ''; }
-        if (c) c.innerHTML = checksHTML(p);
+        if (c) c.innerHTML = usDates(checksHTML(p));
       }
       const ct = p.setup.contractTypes.find((x) => x.id === t.dataset.id);
       const total = calendarTotal(p.setup.calendars[t.dataset.id]);
@@ -651,7 +695,7 @@ export const PAY_IN = {
       const cell = [...document.querySelectorAll('td[data-days]')].find((x) => x.dataset.days === t.dataset.id);
       if (cell) { cell.className = `num${bad ? ' bad' : ''}`; cell.textContent = `${total}${bad ? ' ≠' : ''}`; }
       const pc = $('#payposcals');
-      if (pc) pc.innerHTML = reportCalsHTML(p, PF.profiles[PF.active]?.positions || []);
+      if (pc) pc.innerHTML = usDates(reportCalsHTML(p, PF.profiles[PF.active]?.positions || []));
     }
   },
   payMark: (t) => {
@@ -673,6 +717,12 @@ export const PAY_IN = {
   },
   payNewType: (t) => {
     pay().newType = t.value;
+  },
+  payJobType: (t) => {
+    const p = pay();
+    p.setup = setJobType(p.setup, t.dataset.key, t.value);
+    persist();
+    refresh();
   },
   payPosCal: (t) => {
     const p = pay();
@@ -701,13 +751,13 @@ export const PAY_IN = {
     persist();
     // the suggestions by contract days use the aliases; redraw only the table so the box keeps its focus
     const el = $('#payposcals');
-    if (el) el.innerHTML = reportCalsHTML(p, PF.profiles[PF.active]?.positions || []);
+    if (el) el.innerHTML = usDates(reportCalsHTML(p, PF.profiles[PF.active]?.positions || []));
   },
   payPos: (t) => {
     const p = pay();
     p.setup = setPositions(p.setup, (p.setup.positions || []).map((x, i) => (i === +t.dataset.i ? { ...x, [t.dataset.k]: t.dataset.k === 'hoursPerDay' ? (t.value === '' ? null : Number(t.value)) : t.value } : x)));
     persist();
-    $('#paychecks').innerHTML = checksHTML(p);
+    $('#paychecks').innerHTML = usDates(checksHTML(p));
   },
   payPosNew: (t) => {
     const p = pay();
@@ -759,7 +809,7 @@ export const PAY_IN = {
     const p = pay();
     p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), roundDailyRate: !!t.checked } };
     persist();
-    $('#paychecks').innerHTML = checksHTML(p);
+    $('#paychecks').innerHTML = usDates(checksHTML(p));
   },
   payHolGroup: (t) => {
     const p = pay();
@@ -782,13 +832,13 @@ export const PAY_IN = {
     const { rule: _old, ...rest } = p.setup.paySchedule;
     p.setup = { ...p.setup, paySchedule: empty ? rest : { ...rest, rule } };
     persist();
-    $('#paychecks').innerHTML = checksHTML(p);
+    $('#paychecks').innerHTML = usDates(checksHTML(p));
   },
   payBalloon: (t) => {
     const p = pay();
     p.setup = { ...p.setup, paySchedule: { ...p.setup.paySchedule, balloonPayDate: t.value } };
     persist();
-    $('#paychecks').innerHTML = checksHTML(p);
+    $('#paychecks').innerHTML = usDates(checksHTML(p));
   },
   payFillKind: (t) => {
     const p = pay();

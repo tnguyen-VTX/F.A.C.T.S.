@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { matchStipendJobs } from '../src/lib/paymentSummary.js';
 import { calculate } from '../src/lib/proratedCalc.js';
-import { printHTML, printModel } from '../src/lib/proratedPrint.js';
+import { printHTML, printModel, usDates } from '../src/lib/proratedPrint.js';
 import { newContract, setField } from '../src/lib/contractRecord.js';
 import { newPayrollSetup } from '../src/lib/payrollSetup.js';
 import { applyPaySchedule, markRange, newManualType, setContractType } from '../src/lib/payrollSetupBuild.js';
@@ -58,13 +58,24 @@ describe('final payout stipends', () => {
     const bal = Object.fromEntries(m.balance);
     expect(r.stipendPayCents).toBe(a.payCents + b.payCents);
     expect(r.totalPayoutCents).toBe(r.balanceCents + r.stipendPayCents);
-    expect(Object.keys(bal).slice(-3)).toEqual(['Salary balance to be paid', 'Stipends to be paid (listed below)', 'Total final payout']);
+    expect(Object.keys(bal).slice(-3)).toEqual(['Salary balance to be paid', 'Stipends balance to be paid', 'Total final payout (enter in AptaFund)']);
     expect(bal['Balance to be paid']).toBeUndefined();
     const html = printHTML(m);
-    expect(html).toMatch(/Total stipend payout<\/b> \(included in the Total final payout above\)/);
+    expect(html).toMatch(/Stipends balance to be paid<\/b> \(included in the Total final payout above\)/);
     expect(html).toMatch(/Earned to the last day<\/th><th class="num">Paid YTD<\/th><th class="num">Final payout/);
-    expect(html).toMatch(/Total stipend payout/);
-    expect(html).not.toMatch(/AptaFund job: FTE|If this stipend has already/);
+    expect(html).not.toMatch(/Total stipend payout|its own AptaFund job|AptaFund job: FTE|If this stipend has already/);
+    expect(html).toMatch(/Salary balance \+ stipends balance = total final payout, entered in AptaFund as one job/);
+    // AptaFund: one new job for the total, each stipend's balance on its own account code (same code merged)
+    const job = r.aptafund.newJob;
+    expect(job.salary * 100).toBeCloseTo(r.totalPayoutCents, 5);
+    expect(job.accounts.filter((x) => x.code === stip().code)).toHaveLength(1);
+    expect(job.accounts.find((x) => x.code === stip().code).cents).toBe(r.stipendPayCents);
+    expect(job.accounts.reduce((t, x) => t + x.cents, 0)).toBe(r.totalPayoutCents);
+    expect(Object.fromEntries(m.payout).Amount).toBe((r.totalPayoutCents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }));
+  });
+
+  it('shows dates as M/D/YYYY in text, never inside attribute values', () => {
+    expect(usDates('Paid through 2026-10-30; box value="2026-10-30"; code 11000-1000-51300')).toBe('Paid through 10/30/2026; box value="2026-10-30"; code 11000-1000-51300');
   });
 
   it('warns when the same stipend is listed twice', () => {

@@ -58,7 +58,7 @@ describe('Load reports (Prorated Salary Calculator)', () => {
 
   it('opens with one card per report, setup reports first', () => {
     expect($('#main h1').textContent).toBe('Load reports');
-    expect([...document.querySelectorAll('.drop[data-card]')].map((x) => x.dataset.card)).toEqual(['calendars', 'schedule', 'positions', 'codes', 'setupFile', 'filler', 'stipend', 'contracts', 'summary']);
+    expect([...document.querySelectorAll('.drop[data-card]')].map((x) => x.dataset.card)).toEqual(['calendars', 'schedule', 'positions', 'setupFile', 'filler', 'stipend', 'contracts', 'jobs', 'summary']);
     expect($('input[data-card="contracts"]').multiple).toBe(true);
     expect($('#main').textContent).toMatch(/Pay schedule: not loaded, set it up by hand on Payroll setup/);
   });
@@ -123,5 +123,37 @@ describe('Load reports (Prorated Salary Calculator)', () => {
     viewProLoad();
     await flush();
     expect([...store.keys()].filter((k) => k.startsWith('prr:'))).toEqual([]);
+  });
+
+  it('the employee jobs report: codes on the profile, jobs kept in the page for a final payout unless saved', async () => {
+    const { UI, PF } = await import('../src/state.js');
+    const { pr } = await import('../src/views/prorated.js');
+    const A = '11000-1000-51100-1010-001707-1411', S = '11000-1000-51300-1010-001707-1411';
+    const head = ['Job Status', 'Display Name', 'Job Name', 'Designation', 'FTE', 'Hours Per Day', 'Allocated Amount', 'Percentage (%)', 'Account Code', 'Rate', 'Salary', 'Start Date', 'End Date', 'Job Type', 'Work Days', 'Primary'];
+    const jobsWb = () => xlsx({ Report: [['Gilbert L. Sena High School'], ['Employee Job With Allocation Details Report'], ['[Cycle Name]: "FY2027", [Job Status]: Starts With Approved; Created On: 12/19/2026'], [], head,
+      ['Approved', 'Doe, Jane', 'Teachers', null, 1, 7.5, 1, 100, A, 200, 40600, d(2026, 7, 24), d(2027, 6, 11), 'Salary', 203, 'Yes'],
+      ['Approved', 'Doe, Jane', 'Stipend', 'Club Sponsor', 0, 0.1, 1, 100, S, 4.926, 1000, d(2026, 7, 24), d(2027, 6, 11), 'Salary', 203, 'No']] });
+    await pick('jobs', file(jobsWb(), 'jobs.xlsx'));
+    expect(body('jobs')).toMatch(/jobs\.xlsx: Read 2 account codes; \d+ new, saved on the school profile\. 2 Approved jobs for 1 employee, for a final payout on Prorated salary\./);
+    expect(PF.profiles[PF.active].accountCodes.map((c) => c.code)).toEqual(expect.arrayContaining([A, S]));
+    expect(pr().jobs.jobs.map((j) => j.title)).toEqual(['Teachers', 'Stipend - Club Sponsor']);
+    expect([...store.keys()].filter((k) => k.includes(':jobs:'))).toEqual([]); // kept only in the page
+    const box = $('input[data-in="prlSave"][data-card="jobs"]');
+    box.checked = true;
+    input(box);
+    await flush();
+    const keys = [...store.keys()].filter((k) => k.includes(':jobs:'));
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatch(new RegExp(`^prr:${PF.active}:FY2027:jobs:\\d+$`));
+    UI.pr = null; // as after a reload
+    UI.prl = null;
+    const { viewProLoad } = await import('../src/views/prorateLoad.js');
+    viewProLoad();
+    await flush();
+    expect(pr().jobs.jobs).toHaveLength(2);
+    expect($('#main').textContent).toMatch(/Employee jobs and payroll account codes: \d+ account codes on the school profile; 2 Approved jobs for 1 employee from jobs\.xlsx, saved in this browser/);
+    click($('[data-act="prlRemove"][data-card="jobs"]'));
+    await flush();
+    expect([...store.keys()].filter((k) => k.includes(':jobs:'))).toEqual([]);
   });
 });

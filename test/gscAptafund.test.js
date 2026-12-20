@@ -7,6 +7,9 @@ import { colorMapFor, applyCalendarTab, applyPaySchedule, autoPayCalendars, setC
 import { newPayrollSetup } from '../src/lib/payrollSetup.js';
 import { calculate } from '../src/lib/proratedCalc.js';
 import { readPaymentSummaryWorkbook } from '../src/lib/paymentSummary.js';
+import { readJobAllocationRows, employeeNames, employeeJobs, contractFromJob, stipendFromJob } from '../src/lib/jobAllocationReport.js';
+import { typeForJob } from '../src/lib/jobTypes.js';
+import { gilbertPreset } from '../src/lib/profile.js';
 
 // Real Gilbert files (git-ignored): a fixed-term teacher whose contract salary is the term total. The calculator's new-hire plan must
 // equal the plan AptaFund first held for the job (the report's first period's remaining amount is that original plan total).
@@ -97,6 +100,27 @@ gate(![CAL, PAY, REP].every((f) => fs.existsSync(f)))('Gilbert new hire against 
     expect(f.stops).toEqual([]);
     expect(f.balanceCents).toBe(f.proratedCents - sal.paidYtdCents);
     f.stipends.forEach((x, i) => expect(x.payCents).toBe(x.earnedCents - stipJobs[i].paidYtdCents));
+  });
+
+  const JOBS = 'fixtures/gsc-employee-job-allocation-fy27.xlsx';
+  it.skipIf(!fs.existsSync(JOBS))('every job in the Employee Job With Allocation Details report with a contract type runs as a final payout: no stops, codes add up to the total', () => {
+    const st = { ...s, rules: { ...(s.rules || {}), payThroughSchedule: true } };
+    const wb = XLSX.read(fs.readFileSync(JOBS));
+    const rep = readJobAllocationRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null }), gilbertPreset());
+    let ran = 0, split = 0;
+    for (const name of employeeNames(rep)) {
+      const e = employeeJobs(rep, name);
+      const c = contractFromJob(e.salaryJob, (j) => typeForJob(st, j));
+      if (!c.contractTypeId) continue; // a pair the school has not matched yet (confirmed on the screen)
+      if (e.salaryJob.lines.length > 1) split++;
+      const last = c.end < '2027-02-26' ? c.end : '2027-02-26';
+      const r = calculate(st, { mode: 'finalPayout', contract: c, lastDay: last, stipends: e.stipends.map(stipendFromJob), paid: { dollars: 0, source: 'typed' } });
+      expect(r.stops).toEqual([]);
+      expect(r.aptafund.newJob.accounts.reduce((a, x) => a + x.cents, 0)).toBe(r.totalPayoutCents);
+      ran++;
+    }
+    expect(ran).toBeGreaterThan(5);
+    expect(split).toBeGreaterThan(0); // jobs split over codes at 99.99% run too
   });
 
   it.skipIf(![2, 3, 4].every((n) => fs.existsSync(`fixtures/gsc-payment-distribution-summary${n === 2 ? '-2' : n === 3 ? '-3' : '-4'}.xlsx`)))('sample final payouts (several term dates, three employees): balance = earned - paid, lump sum on a period end, pay date the next pay date', () => {

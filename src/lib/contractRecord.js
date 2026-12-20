@@ -85,14 +85,16 @@ export function validateContract(c, setup, { isCode } = {}) {
   if (type) {
     if (iso(c.start) && iso(type.firstDay) && c.start < type.firstDay) out.push(chk('warn', 'before-window', `The start date is before this contract type's first day (${type.firstDay}).`));
     if (iso(c.end) && iso(type.lastDay) && c.end > type.lastDay) out.push(chk('warn', 'after-window', `The end date is after this contract type's last day (${type.lastDay}).`));
-    if (c.workDays != null && type.declaredDays != null && Number(c.workDays) !== Number(type.declaredDays))
+    // a job read from AptaFund's report holds its own Work Days (fewer for a job that started or ends mid-year): checked against the calendar in the calculation instead
+    if (!c.fromJob && c.workDays != null && type.declaredDays != null && Number(c.workDays) !== Number(type.declaredDays))
       out.push(chk('warn', 'days-differ', `The contract says ${c.workDays} days but ${type.name} is ${type.declaredDays} days in this school's setup. The setup's days are used; check which is right.`));
   }
   const lines = (c.lines || []).filter((l) => l.code || l.percent);
   if (!lines.length || !lines.every((l) => l.code)) out.push(chk('stop', 'codes', 'Type at least one account code, and a code for every line.'));
   else {
     const total = lines.reduce((s, l) => s + (Number(l.percent) || 0), 0);
-    if (Math.abs(total - 100) > 0.005) out.push(chk('stop', 'percent', `The account code percents add up to ${total}, not 100.`));
+    // AptaFund's report can show a job split over codes as 99.99% (each percentage rounded to 2 places); the cents still add up
+    if (Math.abs(total - 100) > (c.fromJob ? 0.02 : 0.005)) out.push(chk('stop', 'percent', `The account code percents add up to ${total}, not 100.`));
     if (isCode) for (const l of lines) if (!isCode(l.code)) out.push(chk('warn', 'code-format', `"${l.code}" does not fit this school's account code layout.`));
   }
   if (c.installments != null && c.installments !== '' && !(Number(c.installments) >= 1)) out.push(chk('stop', 'installments', 'The number of installments must be 1 or more.'));

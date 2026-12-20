@@ -31,11 +31,11 @@ export const CARDS = [
   { id: 'calendars', title: 'Work calendars', kinds: ['calendar', 'calTemplate'], accept: '.xlsx,.xlsm', help: "The school's work calendar workbook (one tab per contract type, days marked by color), or the blank calendar template from Payroll setup, filled in." },
   { id: 'schedule', title: 'Pay schedule', kinds: ['paySchedule', 'payPeriods'], accept: '.xlsx,.xlsm,.xls', help: "The school's pay schedule workbook (a tab per fiscal year, a column per pay calendar), or AptaFund's Payroll Pay Periods Report." },
   { id: 'positions', title: 'Master Positions', kinds: ['positions'], accept: '.xlsx,.xls,.csv', help: "AptaFund's Master Positions report: the positions the school hires, each with its AptaFund calendar and contract days." },
-  { id: 'codes', title: 'Payroll account codes', kinds: ['allocation'], accept: '.xlsx,.xls', help: "AptaFund's Employee Job With Allocation Details report. Only the account codes and job names are kept: no employee names, pay or dates." },
   { id: 'setupFile', title: 'Payroll setup file', kinds: ['setupFile'], accept: '.json,application/json', help: 'A setup file downloaded from Payroll setup earlier (or shared by a colleague). Payroll setup shows what it would replace first.' },
   { id: 'filler', title: 'Contract filler', kinds: ['contractFiller'], accept: '.xlsx,.xlsm', help: "The school's contract filler: one row per employee contract.", employee: true },
   { id: 'stipend', title: 'Stipend filler', kinds: ['stipendFiller'], accept: '.xlsx,.xlsm', help: "The school's stipend filler: one row per stipend.", employee: true },
   { id: 'contracts', title: 'Contracts', kinds: ['contract'], accept: '.pdf,application/pdf', multiple: true, help: 'Executed contract PDFs, one or more at a time (one per employee). Pick an employee\'s contract on the Prorated salary screen.', employee: true },
+  { id: 'jobs', title: 'Employee jobs and payroll account codes', kinds: ['allocation'], accept: '.xlsx,.xls', help: "AptaFund's Employee Job With Allocation Details report, run with the Primary column and Job Status starts with Approved. Its account codes and job names go on the school profile; its employee jobs (names and pay) fill in a final payout on Prorated salary.", employee: true },
   { id: 'summary', title: 'Payment Distribution Summary', kinds: ['summary'], accept: '.xlsx,.xlsm', help: "AptaFund's Payment Distribution Summary Report, for Paid YTD at a final payout.", employee: true },
 ];
 export const cardFor = (kind) => CARDS.find((c) => c.kinds.includes(kind)) || null;
@@ -91,10 +91,10 @@ export function checkForCard(cardId, kind) {
 // Parsed rows only, never the original file, per school, fiscal year and kind; pruned after RETAIN_DAYS.
 export const RETAIN_DAYS = 30;
 const DAY = 86400000;
-export const EMP_KINDS = ['filler', 'stipend', 'contracts', 'summary'];
+export const EMP_KINDS = ['filler', 'stipend', 'contracts', 'jobs', 'summary'];
 export const empKey = (school, fy, kind, at) => `prr:${school}:${fy}:${kind}:${at}`;
 export function parseEmpKey(k) {
-  const m = String(k).match(/^prr:(.+):(FY\d{4}):(filler|stipend|contracts|summary):(\d+)$/);
+  const m = String(k).match(/^prr:(.+):(FY\d{4}):(filler|stipend|contracts|jobs|summary):(\d+)$/);
   return m ? { key: k, school: m[1], fy: m[2], kind: m[3], at: +m[4] } : null;
 }
 // The saved reports of one school and year, newest first.

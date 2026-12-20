@@ -1,7 +1,7 @@
 // Prorated Salary Calculator, step 1: Load reports. One card per report. Each file is recognized first (lib/prorateReports.js);
 // a file on the wrong card is named and nothing loads. A recognized file goes through the same handler as the button on
 // Payroll setup, Prorated salary or Schools, so the two routes cannot disagree; the confirmations stay on those screens.
-// Employee reports (fillers, contract PDFs, Payment Distribution Summary) are held only in the open page unless the user
+// Employee reports (fillers, contract PDFs, the employee jobs report, Payment Distribution Summary) are held only in the open page unless the user
 // ticks "Save this report in this browser" (parsed rows only, per school and year, pruned after 30 days).
 import { $, esc } from '../lib/format.js';
 import { FY, PF, UI, storage } from '../state.js';
@@ -9,11 +9,13 @@ import { IDB } from '../lib/idb.js';
 import { saveProfile } from '../lib/profileStore.js';
 import { fiscalYearOf, schoolMatches } from '../lib/reportCheck.js';
 import { mergeCodes, readAllocationFile } from '../lib/allocationReport.js';
+import { readJobAllocationFile } from '../lib/jobAllocationReport.js';
 import { mergePositions, readPositionFile } from '../lib/positionReport.js';
 import { readPayPeriodsFile } from '../lib/payPeriodsReport.js';
 import { CARDS, EMP_KINDS, checkForCard, empKey, expiredEmpKeys, identifyReport, parseEmpKey, restoreKeys } from '../lib/prorateReports.js';
 import { PAY_IN, pay } from './payroll.js';
 import { PR_IN, pr } from './prorated.js';
+import { usDates } from '../lib/proratedPrint.js';
 
 const fyKey = () => `FY${FY.value}`;
 const hasIDB = () => typeof indexedDB !== 'undefined';
@@ -52,9 +54,12 @@ function holds(id) {
       const n = (prof.positions || []).length;
       return n ? { text: `${plural(n, 'position')} on the school profile${(s.positions || []).length ? `; ${plural(s.positions.length, 'position')} in Payroll setup` : ''}` } : null;
     }
-    case 'codes': {
+    case 'jobs': {
       const n = (prof.accountCodes || []).length;
-      return n ? { text: `${plural(n, 'account code')} on the school profile` } : null;
+      const j = p.jobs;
+      if (!n && !j) return null;
+      const who = j ? new Set(j.jobs.map((x) => x.employee)).size : 0;
+      return { text: [n ? `${plural(n, 'account code')} on the school profile` : '', j ? `${plural(j.jobs.length, 'Approved job')} for ${plural(who, 'employee')}${p.files.jobs ? ` from ${p.files.jobs}` : ''}` : ''].filter(Boolean).join('; ') };
     }
     case 'setupFile':
       return pay().plan ? { text: 'read; Payroll setup shows what it would replace. Confirm it there', todo: true } : null;
@@ -92,7 +97,7 @@ function cardHTML(c) {
 function loadedListHTML() {
   const rows = CARDS.map((c) => {
     const h = holds(c.id);
-    const where = ['calendars', 'schedule', 'setupFile'].includes(c.id) ? 'set it up by hand on Payroll setup' : c.id === 'positions' || c.id === 'codes' ? 'type them on Payroll setup or Schools' : 'type the values on Prorated salary';
+    const where = ['calendars', 'schedule', 'setupFile'].includes(c.id) ? 'set it up by hand on Payroll setup' : c.id === 'positions' ? 'type them on Payroll setup or Schools' : 'type the values on Prorated salary';
     const keep = c.employee && h ? (savedOf(c.id).length ? ', saved in this browser' : ', not saved') : '';
     return `<li>${h ? (h.todo ? '⚠️ ' : '✓ ') : ''}<b>${esc(c.title)}:</b> ${h ? esc(h.text + keep) : `not loaded, ${where}`}</li>`;
   });
@@ -109,7 +114,7 @@ export function viewProLoad() {
   const years = [y - 1, y, y + 1].filter((v, i, a) => a.indexOf(v) === i).sort();
   const setupCards = CARDS.filter((c) => !c.employee);
   const empCards = CARDS.filter((c) => c.employee);
-  main.innerHTML = `<header class="ph"><h1>Load reports</h1><p class="sub">Drop the school's reports for one school and one fiscal year, one on each card. Each file is checked before it is used. Every report is optional: what is not loaded is set up by hand.</p></header>
+  main.innerHTML = usDates(`<header class="ph"><h1>Load reports</h1><p class="sub">Drop the school's reports for one school and one fiscal year, one on each card. Each file is checked before it is used. Every report is optional: what is not loaded is set up by hand.</p></header>
   <div class="filters"><label>School<select data-in="school">${Object.values(PF.profiles)
     .map((s) => `<option value="${esc(s.id)}"${s.id === PF.active ? ' selected' : ''}>${esc(s.name)}</option>`)
     .join('')}</select></label>
@@ -119,7 +124,7 @@ export function viewProLoad() {
   <div class="grid2">${setupCards.map(cardHTML).join('')}</div>
   <h2 class="prlhead">Employee reports</h2><p class="muted">Names and pay. They go to the Prorated salary screen and are kept only while this page is open, unless you save them.</p>
   <div class="grid2">${empCards.map(cardHTML).join('')}</div>
-  ${loadedListHTML()}`;
+  ${loadedListHTML()}`);
 }
 
 // ---- Loading a file onto a card ---------------------------------------------------------------------------------------------
@@ -176,17 +181,37 @@ async function useFile(cardId, kind, files) {
       }
     }
     case 'allocation': {
+      // two things from one report: the account codes go on the school profile (codes and job labels only), and the employee
+      // jobs stay in this page for a final payout (saved in this browser only when the box is ticked)
       const prof = profileNow();
+      const said = [];
+      let ok = false;
       try {
         const r = await readAllocationFile(file, prof);
-        if (!r.codes.length) return setMsg(cardId, r.warnings.join(' ') || `No account codes were read from ${file.name}.`, 'err');
-        const m = mergeCodes(prof.accountCodes || [], r.codes);
-        const s = saveProfile(storage, PF, { ...prof, accountCodes: m.codes });
-        if (!s.ok) return setMsg(cardId, s.errors.join(' '), 'err');
-        return setMsg(cardId, `Read ${plural(r.codes.length, 'account code')} from ${file.name}; ${m.added} new, saved on the school profile. ${r.warnings.join(' ')}`.trim());
+        if (r.codes.length) {
+          const m = mergeCodes(prof.accountCodes || [], r.codes);
+          const s = saveProfile(storage, PF, { ...prof, accountCodes: m.codes });
+          if (!s.ok) return setMsg(cardId, s.errors.join(' '), 'err');
+          said.push(`Read ${plural(r.codes.length, 'account code')}; ${m.added} new, saved on the school profile.`, ...r.warnings);
+          ok = true;
+        } else said.push(r.warnings.join(' ') || 'No account codes were read.');
       } catch (e) {
-        return setMsg(cardId, `No account codes could be read from ${file.name}: ${e.message || e}`, 'err');
+        said.push(`No account codes could be read: ${e.message || e}.`);
       }
+      try {
+        const j = await readJobAllocationFile(file, profileNow());
+        if (j.ok) {
+          R.jobs = j;
+          R.files.jobs = file.name;
+          const who = new Set(j.jobs.map((x) => x.employee)).size;
+          said.push(`${plural(j.jobs.length, 'Approved job')} for ${plural(who, 'employee')}, for a final payout on Prorated salary.`, ...j.notes);
+          ok = true;
+        } else said.push(j.error);
+      } catch (e) {
+        said.push(`No employee jobs could be read: ${e.message || e}.`);
+      }
+      setMsg(cardId, `${file.name}: ${said.filter(Boolean).join(' ')}`, ok ? (R.jobs && (R.jobs.left?.notApproved || !R.jobs.approvedFilter) ? 'warn' : 'ok') : 'err');
+      break;
     }
     case 'contractFiller':
       await PR_IN.prFillerFile(fake(file));
@@ -261,6 +286,7 @@ const recordOf = (id) => {
   if (id === 'filler') return p.filler ? [{ name: p.files.filler || '', data: p.filler }] : [];
   if (id === 'stipend') return p.stipRows ? [{ name: p.files.stip || '', data: p.stipRows }] : [];
   if (id === 'summary') return p.summary ? [{ name: p.files.summary || '', data: p.summary }] : [];
+  if (id === 'jobs') return p.jobs ? [{ name: p.files.jobs || '', data: p.jobs }] : [];
   if (id === 'contracts') return p.pdfs.map((x) => ({ name: x.name, data: x.read }));
   return [];
 };
@@ -301,6 +327,7 @@ export async function prlRestore() {
       if (x.kind === 'filler' && !p.filler) { p.filler = rec.data; p.files.filler = rec.name; }
       else if (x.kind === 'stipend' && !p.stipRows) { p.stipRows = rec.data; p.files.stip = rec.name; }
       else if (x.kind === 'summary' && !p.summary) { p.summary = rec.data; p.files.summary = rec.name; }
+      else if (x.kind === 'jobs' && !p.jobs) { p.jobs = rec.data; p.files.jobs = rec.name; }
       else if (x.kind === 'contracts' && !p.pdfs.some((y) => y.name === rec.name)) p.pdfs = [...p.pdfs, { name: rec.name, read: rec.data }];
     }
     st.saved = await listSaved();
