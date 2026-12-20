@@ -69,6 +69,27 @@ describe('prorated salary screen', () => {
     expect(t).toMatch(/Entered by hand: Employee name, Contract type, Full-year salary/);
   });
 
+  it('puts the "salary above" checkbox right under the salary (FTE comes before it in the grid)', () => {
+    const grid = $('input[data-k="salaryProrated"]').closest('.grid2');
+    const items = [...grid.children];
+    const at = (sel) => items.findIndex((el) => el.querySelector(sel));
+    expect(at('input[data-k="salary"]')).toBe(3); // right column, second row
+    expect(at('input[data-k="fte"]')).toBe(4); // left column, third row
+    expect(at('input[data-k="salaryProrated"]')).toBe(5); // right column, under the salary
+  });
+
+  it('a mid-year start keeps Paid YTD and dock closed, and opens them when one is filled', () => {
+    const box = () => $('details.paid-dock');
+    expect(box().open).toBe(false);
+    expect(box().querySelector('summary').textContent).toMatch(/Already paid on this contract, or dock pay\?/);
+    expect($('#main').textContent).not.toMatch(/Paid and dock/);
+    input($('input[data-in="prDock"]'), '2');
+    click($('input[data-in="prMode"][value="finalPayout"]'));
+    click($('input[data-in="prMode"][value="newHire"]'));
+    expect(box().open).toBe(true);
+    input($('input[data-in="prDock"]'), '');
+  });
+
   it('a final payout stops without a last day, and Paid YTD over the pro-rated salary stops', () => {
     click($('input[data-in="prMode"][value="finalPayout"]'));
     expect($('#prresult').textContent).toMatch(/Type the last day worked/);

@@ -157,10 +157,11 @@ function contractForm(p) {
   ${fld('Contract type ' + badge(c, 'contractTypeId'), `<select data-in="prC" data-k="contractTypeId" data-struct="1"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${c.contractTypeId === t.id ? ' selected' : ''}>${esc(t.name)}${t.declaredDays ? ' (' + t.declaredDays + ' days)' : ''}</option>`).join('')}</select>`, c.typeSuggestion ? `Suggested from the ${c.typeSuggestion === 'days' ? 'contract days' : 'name'}; check it.` : 'Sets the work calendar and the pay calendar.')}
   ${job
     ? `${fld('Job salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, "AptaFund's salary for this job's dates, with the FTE already in it.")}
-  ${fld('Work Days ' + badge(c, 'workDays'), `<input type="number" step="0.5" min="0" data-in="prC" data-k="workDays" value="${c.workDays ?? ''}">`, 'The job\'s Work Days in AptaFund. Daily amount = Job salary / Work Days.')}`
+  ${fld('Work Days ' + badge(c, 'workDays'), `<input type="number" step="0.5" min="0" data-in="prC" data-k="workDays" value="${c.workDays ?? ''}">`, 'The job\'s Work Days in AptaFund. Daily amount = Job salary / Work Days.')}
+  ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`, job ? 'Shown for information: the job salary already has it.' : '')}`
     : `${fld('Full-year, full-time salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, 'The daily rate always uses the full-year salary. FTE is applied afterward.')}
-  <label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>`}
   ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`, job ? 'Shown for information: the job salary already has it.' : '')}
+  <label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>`}
   ${fld('Hours per day', `<input type="number" step="0.25" min="0" data-in="prHours" value="${esc(p.hours === '' ? (c.hoursPerDay ?? '') : p.hours)}">`, 'Needed for the hourly rate and dock pay.')}
   ${fld('Start date ' + badge(c, 'start'), `<input type="date" data-in="prC" data-k="start" value="${esc(c.start)}">`)}
   ${fld(p.mode === 'finalPayout' ? 'Contract end date ' + badge(c, 'end') : 'End date ' + badge(c, 'end'), `<input type="date" data-in="prC" data-k="end" value="${esc(c.end)}">`, p.mode === 'newHire' ? 'Usually the contract type\'s last day.' : '')}
@@ -219,7 +220,11 @@ function uploadsHTML(p) {
 }
 
 function payHTML(p) {
-  if (p.mode === 'newHire') return `<h3>Paid and dock</h3><div class="grid2">${fld('Paid YTD (if any)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Leave empty for a new hire.')}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`, 'Hours x the hourly rate come off the balance.')}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'For a school that docks a dollar amount; added to any dock hours.')}</div>`;
+  // a mid-year start almost never has pay already made or dock pay: the boxes wait, closed, for the rare case (open when one is filled)
+  if (p.mode === 'newHire') {
+    const used = [p.paidTyped, p.dock, p.dockUsd].some((v) => v !== '' && v != null);
+    return `<details class="paid-dock"${used ? ' open' : ''}><summary>Already paid on this contract, or dock pay? <span class="muted">Rare for a mid-year start; leave closed for a new hire.</span></summary><div class="grid2">${fld('Paid YTD on this contract', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Only when pay already made counts against this contract, such as a move to a new contract partway through the year. It comes off the prorated amount.')}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`, 'Unpaid hours before the first check: hours x the hourly rate come off the prorated amount.')}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'For a school that docks a dollar amount; added to any dock hours.')}</div></details>`;
+  }
   const ch = jobChoices(p);
   const job = selectedJob(p);
   const sum = `<div class="toolbar"><label class="btn">Payment Distribution Summary (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prSumFile" hidden></label> ${fileState(p.summary ? p.files.summary || 'the Payment Distribution Summary' : '')} <span class="muted">Paid YTD is the sum of Actuals for this employee's job.</span></div>

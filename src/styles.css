@@ -1416,3 +1416,20 @@ html.embedded .portal-hero {
   color: var(--muted);
   border: 1px dashed var(--line);
 }
+
+/* Prorated salary, mid-year start: Paid YTD and dock wait closed for the rare case */
+.paid-dock {
+  margin: 14px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunk);
+}
+.paid-dock > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.paid-dock[open] > summary {
+  margin-bottom: 10px;
+}
+
