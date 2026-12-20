@@ -1,6 +1,6 @@
 # Prorated Salary Calculator: a final payout read from the Employee Job With Allocation Details report
 
-Status: **approved 12/19/2026; not built yet** (the build starts at step 1 when the user comes back).
+Status: **approved 12/19/2026; built 12/20/2026** (steps 1-7). Open: the RGS final payout to the penny (needs RGS's files in `fixtures/`).
 
 ## The problem
 

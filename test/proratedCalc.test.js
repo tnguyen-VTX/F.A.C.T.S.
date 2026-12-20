@@ -98,7 +98,7 @@ gate(!existsSync(CAL) || !existsSync(PAY))('with the real RGS setup', () => {
     const cont = calculate(setup, { mode: 'newHire', contract: nine({ start: '2026-08-03' }), stipends: [{ kind: 'continuous', description: 'Club', amount: 1200, start: '2026-08-03', end: '2027-05-28', code: 'X' }] });
     expect(cont.stipends[0].installments.totalCents).toBe(120000);
   });
-  it('Henry (newest tab): continuous stipends are annual amounts prorated over the 240 contract days; hourly is an estimate', () => {
+  it('a real new hire (newest tab): continuous stipends are annual amounts prorated over the 240 contract days; hourly is an estimate', () => {
     const d = (o) => contract({ contractTypeId: '240-day-12-month', salary: 80000, start: '2026-12-06', end: '2027-06-30', ...o });
     const st = [
       { kind: 'continuous', description: 'a', amount: 1500, start: '2026-12-06', end: '2027-05-28', code: 'X' },
