@@ -1465,3 +1465,6 @@ html.embedded .portal-hero {
 .src-tag.rec { background: #fdf6dc; border-color: color-mix(in srgb, var(--vx-gold) 70%, transparent); }
 .src-tag.use { background: #e6f4ea; border-color: #8cc59b; color: #1d6b34; }
 .src-or { text-align: center; font-weight: 700; color: var(--muted); margin: 4px 0; }
+.sal-prorated .fy-override {
+  margin-top: 10px;
+}

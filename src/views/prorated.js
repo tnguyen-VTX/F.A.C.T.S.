@@ -184,8 +184,8 @@ function contractForm(p) {
   ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`, job ? 'Shown for information: the job salary already has it.' : '')}`
     : `${fld('Full-year, full-time salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, 'The daily rate always uses the full-year salary. FTE is applied afterward.')}
   ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`, job ? 'Shown for information: the job salary already has it.' : '')}
-  <label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated" data-struct="1"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>
-  ${c.salaryProrated ? `<div class="fy-override" id="prFy">${fyHTML(p)}</div>` : ''}`}
+  <div class="sal-prorated"><label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated" data-struct="1"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>
+  ${c.salaryProrated ? `<div class="fy-override" id="prFy">${fyHTML(p)}</div>` : ''}</div>`}
   ${fld('Hours per day', `<input type="number" step="0.25" min="0" data-in="prHours" value="${esc(p.hours === '' ? (c.hoursPerDay ?? '') : p.hours)}">`, 'Needed for the hourly rate and dock pay.')}
   ${fld('Start date ' + badge(c, 'start'), `<input type="date" data-in="prC" data-k="start" value="${esc(c.start)}">`)}
   ${fld(p.mode === 'finalPayout' ? 'Contract end date ' + badge(c, 'end') : 'End date ' + badge(c, 'end'), `<input type="date" data-in="prC" data-k="end" value="${esc(c.end)}">`, p.mode === 'newHire' ? 'Usually the contract type\'s last day.' : '')}
