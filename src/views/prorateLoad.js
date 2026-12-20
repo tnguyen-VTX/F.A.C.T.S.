@@ -91,7 +91,7 @@ function cardHTML(c) {
   return `<section class="panel slot" id="prl-${c.id}"><h2>${esc(c.title)}</h2><p class="muted">${esc(c.help)}</p>
   <label class="drop" data-card="${c.id}"><input type="file" accept="${c.accept}"${c.multiple ? ' multiple' : ''} data-in="prlFile" data-card="${c.id}"><strong>${h ? 'Drop a newer file here, or choose one' : `Drop the ${c.multiple ? 'files' : 'file'} here, or choose ${c.multiple ? 'them' : 'it'}`}</strong><span class="muted">Read inside this browser; nothing is uploaded.</span></label>
   <div class="slotbody">${pend ? `<div class="warn">${esc(pend.text)}</div><div class="toolbar"><button class="btn" data-act="prlAccept">Load anyway</button><button class="btn" data-act="prlDiscard">Choose another file</button></div>` : ''}
-  ${st ? `<p class="${st.level === 'err' ? 'status err' : st.level === 'warn' ? 'warn' : 'status'}">${esc(st.text)}</p>` : ''}
+  ${st ? `<p class="${st.level === 'err' ? 'status err' : st.level === 'warn' ? 'warn caution' : 'status'}">${esc(st.text)}</p>` : ''}
   ${h ? `<p class="loaded"><b>${h.todo ? 'Read' : 'Loaded'}</b> · ${esc(h.text)}</p>` : ''}${box}</div></section>`;
 }
 function loadedListHTML() {

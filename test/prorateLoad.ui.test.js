@@ -156,4 +156,18 @@ describe('Load reports (Prorated Salary Calculator)', () => {
     await flush();
     expect([...store.keys()].filter((k) => k.includes(':jobs:'))).toEqual([]);
   });
+
+  it('a jobs report that loads with something to check shows yellow, not red; [JobStatus] counts as the filter', async () => {
+    const A = '11000-1000-51100-1010-001707-1411';
+    const head = ['Job Status', 'Display Name', 'Job Name', 'Designation', 'FTE', 'Hours Per Day', 'Allocated Amount', 'Percentage (%)', 'Account Code', 'Rate', 'Salary', 'Start Date', 'End Date', 'Job Type', 'Work Days', 'Primary'];
+    const wb = (param) => xlsx({ Report: [['Gilbert L. Sena High School'], ['Employee Job With Allocation Details Report'], [param], [], head,
+      ['Approved', 'Doe, Jane', 'Teachers', null, 1, 7.5, 1, 100, A, 200, 40600, d(2026, 7, 24), d(2027, 6, 11), 'Salary', 203, 'Yes']] });
+    await pick('jobs', file(wb('[Cycle Name]: "FY2027"; Created On: 12/20/2026'), 'nofilter.xlsx'));
+    const card = () => $('[data-act="prlRemove"][data-card="jobs"]')?.closest('section, .card, details') || $('#main');
+    expect(card().querySelector('p.warn.caution')?.textContent).toMatch(/not run with the filter Job Status starts with Approved/);
+    expect(card().querySelector('p.status.err')).toBeNull();
+    await pick('jobs', file(wb('[Cycle Name]: "FY26-27", [JobStatus]: Starts With Approved; Created On: 12/20/2026'), 'filter.xlsx'));
+    expect(body('jobs')).not.toMatch(/not run with the filter/);
+    expect(card().querySelector('p.warn.caution')).toBeNull();
+  });
 });
