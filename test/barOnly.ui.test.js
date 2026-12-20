@@ -25,4 +25,9 @@ describe('BAR Builder-only mode', () => {
   it('hides the version 0.1 workbook import', () => {
     expect($('#drop')).toBeNull();
   });
+  it('its About page says nothing about the Prorated Salary Calculator', () => {
+    document.querySelector('[data-v="about"]').click();
+    expect($('#main').textContent).toMatch(/Download a backup/);
+    expect($('#main').textContent).not.toMatch(/payroll setup|Employee Job With Allocation Details/);
+  });
 });
