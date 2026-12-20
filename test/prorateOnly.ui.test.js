@@ -31,4 +31,12 @@ describe('Prorated Salary Calculator-only mode', () => {
     document.querySelector('[data-v="help"]').click();
     expect($('#main h1').textContent).toContain('Prorated Salary Calculator');
   });
+  it('has its own About page: what it keeps, never the BAR Builder backup or Account Summary limits', () => {
+    document.querySelector('[data-v="about"]').click();
+    const t = $('#main').textContent;
+    expect(t).toMatch(/payroll setup/);
+    expect(t).toMatch(/Employee Job With Allocation Details/);
+    expect(t).toMatch(/printed or saved PDF is the record/);
+    expect(t).not.toMatch(/BAR Builder|Account Summary/);
+  });
 });
