@@ -61,6 +61,8 @@ describe('Load reports (Prorated Salary Calculator)', () => {
     expect([...document.querySelectorAll('.drop[data-card]')].map((x) => x.dataset.card)).toEqual(['calendars', 'schedule', 'positions', 'setupFile', 'filler', 'stipend', 'contracts', 'jobs', 'summary']);
     expect($('input[data-card="contracts"]').multiple).toBe(true);
     expect($('#main').textContent).toMatch(/Pay schedule: not loaded, set it up by hand on Payroll setup/);
+    expect($('.manual-setup b').textContent).toBe('Manual setup: no reports to provide');
+    expect($('.manual-setup button[data-act="nav"][data-v="payroll"]').textContent).toBe('Set up by hand');
   });
 
   it('a file on the wrong card is named and nothing loads', async () => {

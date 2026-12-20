@@ -1366,3 +1366,32 @@ html.embedded .portal-hero {
   font-size: 13.5px;
   color: var(--muted);
 }
+
+/* Load reports (calculator page): the way round the reports, shown as an option of its own */
+.manual-setup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 4px 0 18px;
+  padding: 14px 18px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 4px 0 0 var(--vx-gold);
+}
+.manual-setup b {
+  display: block;
+  font-size: 17px;
+  color: var(--ink);
+}
+.manual-setup small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.manual-setup > div {
+  flex: 1 1 420px;
+}

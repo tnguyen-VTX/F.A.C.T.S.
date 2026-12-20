@@ -119,7 +119,7 @@ export function viewProLoad() {
     .map((s) => `<option value="${esc(s.id)}"${s.id === PF.active ? ' selected' : ''}>${esc(s.name)}</option>`)
     .join('')}</select></label>
   <label>Fiscal year<select data-in="fy">${years.map((v) => `<option value="${v}"${v === y ? ' selected' : ''}>FY${v} (7/1/${v - 1} to 6/30/${v})</option>`).join('')}</select></label></div>
-  <div class="toolbar"><button class="btn" data-act="nav" data-v="payroll">No reports: set everything up by hand</button></div>
+  <div class="manual-setup"><div><b>Manual setup: no reports to provide</b><small>Skip the reports and enter the work calendars, pay schedule and positions yourself on Payroll setup. You can still load a report later.</small></div><button class="btn primary" data-act="nav" data-v="payroll">Set up by hand</button></div>
   <h2 class="prlhead">School setup reports</h2><p class="muted">No employee information. They go into this school's Payroll setup and profile, which are saved in this browser.</p>
   <div class="grid2">${setupCards.map(cardHTML).join('')}</div>
   <h2 class="prlhead">Employee reports</h2><p class="muted">Names and pay. They go to the Prorated salary screen and are kept only while this page is open, unless you save them.</p>

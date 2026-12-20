@@ -24,7 +24,7 @@ describe('Prorated Salary Calculator-only mode', () => {
     expect(document.querySelectorAll('.drop[data-card]').length).toBe(9);
   });
   it('skips to Payroll setup with nothing loaded', () => {
-    [...document.querySelectorAll('[data-act="nav"][data-v="payroll"]')].find((b) => /by hand/.test(b.textContent)).click();
+    [...document.querySelectorAll('[data-act="nav"][data-v="payroll"]')].find((b) => /Set up by hand/.test(b.textContent)).click();
     expect($('#main h1').textContent).toBe('Payroll setup');
   });
   it('has its own help page', () => {
