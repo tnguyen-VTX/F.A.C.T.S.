@@ -52,8 +52,8 @@ export function printModel(r, ctx) {
       ['Hours per day', r.hoursPerDay ?? ''], ['Hourly rate', r.hourly == null ? '' : r.hourly.toFixed(4)],
     ] : [
       ...(r.proratedContract ? [["Contract's prorated total (typed)", dollars(r.proratedContract.total)], ['Work days in the contract', r.proratedContract.windowDays]] : []),
-      [r.proratedContract ? 'Full-year equivalent (full time)' : 'Full-year salary (full time)', dollars(r.proratedContract ? r.proratedContract.fullYear : c.salary)],
-      ...(r.proratedContract?.override ? [['Full-year salary used (typed by hand)', dollars(r.proratedContract.override)]] : []), ['Contract days (calendar)', r.contractDays], ['Daily rate', r.daily.toFixed(4)],
+      // only the full-year salary used: the one typed over the calculated equivalent, when there is one
+      r.proratedContract?.override ? ['Full-year salary (typed by hand)', dollars(r.proratedContract.override)] : [r.proratedContract ? 'Full-year equivalent (full time)' : 'Full-year salary (full time)', dollars(r.proratedContract ? r.proratedContract.fullYear : c.salary)], ['Contract days (calendar)', r.contractDays], ['Daily rate', r.daily.toFixed(4)],
       ['Hours per day', r.hoursPerDay ?? ''], ['Hourly rate', r.hourly == null ? '' : r.hourly.toFixed(4)],
     ],
     actual: r.segments.map((s) => ({

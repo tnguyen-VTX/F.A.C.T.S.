@@ -89,7 +89,9 @@ gate(!existsSync(CAL) || !existsSync(PAY))('the printed page for the real RGS ca
     const m = printModel(r, ctx);
     const bal = Object.fromEntries(m.balance);
     expect([bal['Salary balance to be paid'], bal['Stipends to be paid (2)'], bal['Total to be paid (salary and stipends)']]).toEqual(['45,666.67', '1,706.25', '47,372.92']);
-    expect(Object.fromEntries(m.fullTime)['Full-year salary used (typed by hand)']).toBe('80,000.00');
+    const ft = Object.fromEntries(m.fullTime);
+    expect(ft['Full-year salary (typed by hand)']).toBe('80,000.00');
+    expect(ft['Full-year equivalent (full time)']).toBeUndefined(); // only the amount used is shown
     expect(m.jobs.heads).toEqual(['Contract', 'Coordinator', 'Sign-on']);
     const row = (l) => m.jobs.rows.find((x) => x.label === l);
     expect(row('Pro-rated').cells).toEqual(['45,666.67', '731.25', '975.00']);
