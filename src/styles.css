@@ -1315,3 +1315,54 @@ html.embedded .portal-hero {
 
 /* the gold link colour is for the blue sidebar only; links in the page keep the site blue */
 .app.portal main .linkbtn { color: var(--spent); }
+
+/* Prorated salary: the choice that decides the whole screen */
+.mode-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  border: 0;
+  margin: 0 0 18px;
+  padding: 0;
+}
+.mode-pick legend {
+  font-family: 'Red Hat Display', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--vx-blue);
+  margin-bottom: 10px;
+  padding: 0;
+}
+.mode-pick label {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunk);
+  cursor: pointer;
+}
+.mode-pick label:hover {
+  border-color: color-mix(in srgb, var(--vx-blue) 45%, var(--line));
+}
+.mode-pick label:has(input:checked) {
+  border-color: var(--vx-blue);
+  background: color-mix(in srgb, var(--vx-blue) 8%, #fff);
+  box-shadow: inset 4px 0 0 var(--vx-gold);
+}
+.mode-pick input {
+  margin-top: 4px;
+  accent-color: var(--vx-blue);
+}
+.mode-pick b {
+  display: block;
+  font-size: 17px;
+  color: var(--ink);
+}
+.mode-pick small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
