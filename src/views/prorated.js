@@ -240,7 +240,7 @@ function uploadsHTML(p) {
     ${fl ? `<div class="filters"><label>Employee in the filler<select data-in="prFillerPick"><option value="">Choose…</option>${fl.employees.map((e, i) => `<option value="${i}"${String(i) === p.fillerPick ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label><button class="btn" data-act="prUseFiller"${p.fillerPick === '' ? ' disabled' : ''}>Use this row</button></div>${fl.warnings.length ? `<p class="muted">${esc(fl.warnings.slice(0, 3).join(' '))}</p>` : ''}` : ''}
     ${p.pdfs.length > 1 ? `<div class="filters"><label>Contract PDF<select data-in="prPdfPick"><option value="">Choose…</option>${p.pdfs.map((x, i) => `<option value="${i}"${String(i) === p.pdfPick ? ' selected' : ''}>${esc(pdfLabel(x))}</option>`).join('')}</select></label><span class="muted">${p.pdfs.length} contract PDFs read. Choose this employee's.</span></div>` : ''}
     ${p.pdfMsg ? `<p class="${/no text|scan|not a layout|could not be read/i.test(p.pdfMsg) ? 'warn' : 'muted'}">${esc(p.pdfMsg)}</p>` : ''}
-    ${p.pdf && p.pdf.kind !== 'scanned' && p.pdf.kind !== 'unknown' ? `<table class="t"><thead><tr><th>Value</th><th>Read as</th><th>From this line of the PDF</th></tr></thead><tbody>${Object.entries(p.pdf.fields).filter(([, f]) => !Array.isArray(f.value)).map(([k, f]) => `<tr><td>${esc(k)}</td><td>${esc(String(f.value))}</td><td class="muted">${esc(f.source)}</td></tr>`).join('')}${(p.pdf.fields.lines?.value || []).map((l) => `<tr><td>account code</td><td>${esc(l.code)}${l.percent != null ? ` (${esc(String(l.percent))}%)` : ''}</td><td class="muted">${esc(p.pdf.fields.lines.source)}</td></tr>`).join('')}</tbody></table><div class="toolbar"><button class="btn" data-act="prUsePdf">Use these values</button> <span class="muted">${p.pdf.signed && (!p.pdf.signed.employee || !p.pdf.signed.director) ? 'Not fully signed. ' : ''}${p.pdf.kind === 'agreement' ? `The contract states ${p.pdf.fields.salary ? esc(String(p.pdf.fields.salary.value)) : 'its salary'} for ${p.pdf.fields.workDays ? esc(String(p.pdf.fields.workDays.value)) + ' working days' : 'its working days'}. If those are the whole contract year, that is the full-year salary; type it, with the FTE (this contract does not state one).` : 'The PDF states the prorated salary, not the full-year one; type the full-year salary.'}</span></div>${pdfStipsHTML(p)}` : ''}`;
+    ${p.pdf && p.pdf.kind !== 'scanned' && p.pdf.kind !== 'unknown' ? `<table class="t"><thead><tr><th>Value</th><th>Read as</th><th>From this line of the PDF</th></tr></thead><tbody>${Object.entries(p.pdf.fields).filter(([, f]) => !Array.isArray(f.value)).map(([k, f]) => `<tr><td>${esc(k)}</td><td>${esc(String(f.value))}</td><td class="muted">${esc(f.source)}</td></tr>`).join('')}${(p.pdf.fields.lines?.value || []).map((l) => `<tr><td>account code</td><td>${esc(l.code)}${l.percent != null ? ` (${esc(String(l.percent))}%)` : ''}</td><td class="muted">${esc(p.pdf.fields.lines.source)}</td></tr>`).join('')}</tbody></table><div class="toolbar"><button class="btn" data-act="prUsePdf">Use these values</button> <span class="muted">${p.pdf.signed && (!p.pdf.signed.employee || !p.pdf.signed.director) ? 'Not fully signed. ' : ''}${p.pdf.kind === 'agreement' ? `The contract states ${p.pdf.fields.salary ? esc(String(p.pdf.fields.salary.value)) : 'its salary'} for ${p.pdf.fields.workDays ? esc(String(p.pdf.fields.workDays.value)) + ' working days' : 'its working days'}. If those are the whole contract year, that is the full-year salary; type it, with the FTE (this contract does not state one).` : p.pdf.kind === 'licensed' ? (p.pdf.fields.salaryIsProrated?.value ? "The contract states its prorated salary (without the stipends); it fills the salary with \"the contract's prorated total\" ticked." : 'The contract states the base salary, without the stipends; it fills the full-year salary. The stipends are on the Additional Services forms below.') : p.pdf.kind === 'administrator' ? 'The contract states the salary for its school year; it fills the full-year salary. It states no FTE and no account code: type them.' : 'The PDF states the prorated salary, not the full-year one; type the full-year salary.'}</span></div>${pdfStipsHTML(p)}` : ''}`;
   return filler;
 }
 
@@ -305,7 +305,7 @@ function pdfStipsHTML(p) {
   if (!st.length) return '';
   return `<h3>Stipends in this PDF (${st.length})</h3><div class="scroll"><table class="t"><thead><tr><th>Stipend</th><th class="num">Amount</th><th>From</th><th>Through</th><th class="num">Installments</th><th>First installment</th><th>Account code</th></tr></thead><tbody>${st
     .map((x) => `<tr title="${esc(x.source)}"><td>${esc(x.description)}</td><td class="num">${x.amount == null ? '' : esc(x.amount.toFixed(2))}</td><td>${esc(x.start)}</td><td>${esc(x.end)}</td><td class="num">${x.installments ?? ''}</td><td>${esc(x.firstInstall)}</td><td>${esc(x.code)}</td></tr>`)
-    .join('')}</tbody></table></div><div class="toolbar"><button class="btn" data-act="prPdfStips">Add these ${st.length} stipends</button> <span class="muted">Each is added as a continuous stipend for its dates. Check the type of each one and tick "The amount is the total for these dates" where the agreement states a total for a part of the year.</span></div>`;
+    .join('')}</tbody></table></div><div class="toolbar"><button class="btn" data-act="prPdfStips">Add these ${st.length} stipends</button> <span class="muted">Each is added for its dates, as the type checked on its form (continuous when the form has none). Check the type of each one and tick "The amount is the total for these dates" where the agreement states a total for a part of the year.</span></div>`;
 }
 
 export function viewProrated() {
@@ -402,18 +402,21 @@ export const PR_ACT = {
     // a contract filled from the jobs report is replaced, not mixed with the PDF's values
     let c = p.contract.fromJob ? newContract() : p.contract;
     if (p.contract.fromJob) p.jobUsed = null;
-    for (const k of ['name', 'position', 'start', 'end', 'workDays', 'installments', 'firstInstall', 'lines', 'fte']) if (pc.source[k]) c = setField(c, k, pc[k], 'pdf');
+    for (const k of ['name', 'position', 'start', 'end', 'workDays', 'hoursPerDay', 'installments', 'firstInstall', 'lines', 'fte', 'salary']) if (pc.source[k]) c = setField(c, k, pc[k], 'pdf');
+    // a layout that states the salary itself (Cesar Chavez, Gordon Bernell) fills it, ticked when it is the prorated total
+    if (pc.source.salary) c = { ...c, salaryProrated: !!pc.salaryProrated };
     if (pc.statedSalary) c = { ...c, statedSalary: pc.statedSalary };
     p.contract = c;
     p.good = [];
-    p.pdfMsg = 'Values filled from the PDF. Choose the contract type and type the full-year salary.';
+    const todo = ['choose the contract type', ...(pc.source.salary ? [] : ['type the full-year salary']), ...(pc.source.fte ? [] : ['check the FTE'])];
+    p.pdfMsg = `Values filled from the PDF. Now ${todo.length > 1 ? `${todo.slice(0, -1).join(', ')} and ${todo[todo.length - 1]}` : todo[0]}.`;
     redraw();
   },
   prPdfStips: () => {
     const p = pr();
     const st = p.pdf?.stipends || [];
     const fresh = st.filter((x) => !listed(p, x));
-    for (const x of fresh) p.stipends.push({ description: x.description, kind: 'continuous', amount: x.amount ?? '', rate: '', start: x.start || '', end: x.end || '', firstInstall: x.firstInstall || '', code: x.code || '', paid: '', fte: '', jobHours: '' });
+    for (const x of fresh) p.stipends.push({ description: x.description, kind: x.kind || 'continuous', amount: x.amount ?? '', rate: '', start: x.start || '', end: x.end || '', firstInstall: x.firstInstall || '', code: x.code || '', paid: '', fte: '', jobHours: '' });
     p.pdfMsg = `${fresh.length} stipend(s) added from the PDF${st.length > fresh.length ? `; ${st.length - fresh.length} already listed, not added again` : ''}. Check each one below.`;
     redraw();
   },

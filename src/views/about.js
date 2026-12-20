@@ -11,7 +11,7 @@ const proData = `<li>The <b>payroll setup</b> (contract types, work calendars, p
   <li>Nothing typed about an employee is stored, and a warning marked good on Prorated salary lasts only while the page is open. The printed or saved PDF is the record.</li>`;
 const proChecks = `<li>Compare each result with AptaFund before keying it. FACTS warns about what it can see; warnings show on the screen only, not on the printout, so check each one before printing.</li>
   <li>A final payout from the jobs report uses the job's Salary / its Work Days. When the school's calendar counts a different number of days, you are warned; change Work Days on the contract if AptaFund's number is wrong.</li>`;
-const proLimits = `<li>AptaFund reports: Master Positions, Payroll Pay Periods, Employee Job With Allocation Details and Payment Distribution Summary (.xlsx); the school's own calendar and pay schedule workbooks, contract and stipend fillers, and signed contract PDFs with text (a scanned PDF cannot be read).</li>`;
+const proLimits = `<li>AptaFund reports: Master Positions, Payroll Pay Periods, Employee Job With Allocation Details and Payment Distribution Summary (.xlsx); the school's own calendar and pay schedule workbooks, contract and stipend fillers, and signed contract PDFs with text in the layouts it knows (RGS's Certified Employee Contract and Additional Services form, Gilbert's combined contract and stipends, Cesar Chavez's Licensed School contract with its Additional Services forms, Gordon Bernell's Certified Administrator contract; a scanned PDF or another layout is typed in). Off-contract work forms are not part of the calculation.</li>`;
 
 // Plain-language page: what runs where, what is stored, and what to double-check.
 export function viewAbout() {

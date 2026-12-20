@@ -64,6 +64,13 @@ export function fromPdf(read) {
     if (f.lines.value.some((l) => Number(l.fte) > 0)) c = setField(c, 'fte', Math.round(f.lines.value.reduce((s, l) => s + (l.fte || 0), 0) * 10000) / 10000, 'pdf');
   }
   if (f.salary?.value != null) c.statedSalary = { amount: f.salary.value, prorated: !!f.salaryIsProrated?.value }; // shown for comparison only
+  // Cesar Chavez's Licensed School contracts and Gordon Bernell's Certified Administrator contract state the salary itself
+  // (the base salary, without the stipends; or "prorated salary", the contract's own prorated total) and Cesar Chavez's the FTE
+  if (read.kind === 'licensed' || read.kind === 'administrator') {
+    put('position', f.position?.value); put('hoursPerDay', f.hoursPerDay?.value);
+    if (Number(f.fte?.value) > 0) put('fte', Number(f.fte.value));
+    if (f.salary?.value != null) { put('salary', f.salary.value); if (f.salaryIsProrated?.value) c.salaryProrated = true; }
+  }
   return c;
 }
 
