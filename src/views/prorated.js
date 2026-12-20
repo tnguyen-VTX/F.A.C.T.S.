@@ -3,6 +3,7 @@
 // Distribution Summary. Nothing typed or read here is saved anywhere: leave the screen and it is gone (the printed page is the record).
 import * as XLSX from 'xlsx';
 import { $, esc } from '../lib/format.js';
+import { fileState } from './fileState.js';
 import { FY, PF, UI, storage } from '../state.js';
 import { loadSetup } from '../lib/payrollSetupStore.js';
 import { positionHours, positionType, validateSetup } from '../lib/payrollSetup.js';
@@ -198,7 +199,7 @@ function jobsHTML(p) {
       ? `<p class="muted">Contract type ${esc(typeName(p, t.id))}: the school's match for ${esc(j.jobName)} with ${j.workDays} Work Days (change it on Payroll setup).</p>`
       : `<div class="filters"><label>Contract type for ${esc(j.jobName)} with ${j.workDays} Work Days<select data-in="prJobType"><option value="">Choose…</option>${p.setup.contractTypes.map((x) => `<option value="${esc(x.id)}"${sel === x.id ? ' selected' : ''}>${esc(x.name)}${x.declaredDays ? ' (' + x.declaredDays + ' days)' : ''}</option>`).join('')}</select></label><button class="btn" data-act="prJobTypeOk"${sel ? '' : ' disabled'}>Confirm this match</button></div><p class="muted">${t ? `Suggested from ${t.how === 'position' ? "the school's position of that title" : t.how === 'name' ? 'a contract type of that name' : 'the contract type with those days'}. ` : ''}Confirmed once, it is saved in this school's Payroll setup and used for every ${esc(j.jobName)} job with ${j.workDays} Work Days.</p>`;
   }
-  return `<h3>From AptaFund's jobs report</h3><div class="toolbar"><label class="btn">Employee Job With Allocation Details report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="prJobsFile" hidden></label> <span class="muted">Run with the Primary column and Job Status starts with Approved. Fills in the employee's job and stipends. Paid YTD still comes from the Payment Distribution Summary.</span></div>
+  return `<h3>From AptaFund's jobs report</h3><div class="toolbar"><label class="btn">Employee Job With Allocation Details report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="prJobsFile" hidden></label> ${fileState(p.jobs ? p.files.jobs || 'the jobs report' : '')} <span class="muted">Run with the Primary column and Job Status starts with Approved. Fills in the employee's job and stipends. Paid YTD still comes from the Payment Distribution Summary.</span></div>
   ${p.jobAsk ? `<div class="warn">${esc(p.jobAsk.text)}</div><div class="toolbar"><button class="btn" data-act="prJobsAccept">Load anyway</button><button class="btn" data-act="prJobsDiscard">Choose another file</button></div>` : ''}
   ${p.jobMsg ? `<p class="muted">${esc(p.jobMsg)}</p>` : ''}
   ${names.length ? `<div class="filters"><label>Employee in the jobs report<select data-in="prJobsPick"><option value="">Choose…</option>${names.map((n) => `<option${n === p.jobPick ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>` : ''}
@@ -207,8 +208,8 @@ function jobsHTML(p) {
 
 function uploadsHTML(p) {
   const fl = p.filler;
-  const filler = `<div class="toolbar"><label class="btn">Contract filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prFillerFile" hidden></label>
-    <label class="btn">Executed contract (PDF)…<input type="file" accept=".pdf,application/pdf" multiple data-in="prPdfFile" hidden></label> <span class="muted">Optional. Read in this browser; nothing is uploaded or saved. Or type the contract below.</span></div>
+  const filler = `<div class="toolbar"><label class="btn">Contract filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prFillerFile" hidden></label> ${fileState(p.filler ? p.files.filler || 'the contract filler' : '')}
+    <label class="btn">Executed contract (PDF)…<input type="file" accept=".pdf,application/pdf" multiple data-in="prPdfFile" hidden></label> ${fileState(p.pdfs.length ? p.pdfs.map((x) => x.name).filter(Boolean).join(', ') || `${p.pdfs.length} PDF(s)` : '')} <span class="muted">Optional. Read in this browser; nothing is uploaded or saved. Or type the contract below.</span></div>
     ${p.fillerMsg ? `<p class="muted">${esc(p.fillerMsg)}</p>` : ''}
     ${fl ? `<div class="filters"><label>Employee in the filler<select data-in="prFillerPick"><option value="">Choose…</option>${fl.employees.map((e, i) => `<option value="${i}"${String(i) === p.fillerPick ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label><button class="btn" data-act="prUseFiller"${p.fillerPick === '' ? ' disabled' : ''}>Use this row</button></div>${fl.warnings.length ? `<p class="muted">${esc(fl.warnings.slice(0, 3).join(' '))}</p>` : ''}` : ''}
     ${p.pdfs.length > 1 ? `<div class="filters"><label>Contract PDF<select data-in="prPdfPick"><option value="">Choose…</option>${p.pdfs.map((x, i) => `<option value="${i}"${String(i) === p.pdfPick ? ' selected' : ''}>${esc(pdfLabel(x))}</option>`).join('')}</select></label><span class="muted">${p.pdfs.length} contract PDFs read. Choose this employee's.</span></div>` : ''}
@@ -221,7 +222,7 @@ function payHTML(p) {
   if (p.mode === 'newHire') return `<h3>Paid and dock</h3><div class="grid2">${fld('Paid YTD (if any)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Leave empty for a new hire.')}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`, 'Hours x the hourly rate come off the balance.')}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'For a school that docks a dollar amount; added to any dock hours.')}</div>`;
   const ch = jobChoices(p);
   const job = selectedJob(p);
-  const sum = `<div class="toolbar"><label class="btn">Payment Distribution Summary (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prSumFile" hidden></label> <span class="muted">Paid YTD is the sum of Actuals for this employee's job.</span></div>
+  const sum = `<div class="toolbar"><label class="btn">Payment Distribution Summary (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prSumFile" hidden></label> ${fileState(p.summary ? p.files.summary || 'the Payment Distribution Summary' : '')} <span class="muted">Paid YTD is the sum of Actuals for this employee's job.</span></div>
     ${p.sumMsg ? `<p class="muted">${esc(p.sumMsg)}</p>` : ''}
     ${p.summary ? (ch.length ? `${ch.length > 1 ? `<div class="filters"><label>Which job<select data-in="prSumPick"><option value="">Choose…</option>${ch.map((j) => `<option value="${esc(j.ordinal)}"${String(j.ordinal) === p.sumPick ? ' selected' : ''}>${esc(j.job)} (job ${esc(j.ordinal)}, ${esc(j.type)})</option>`).join('')}</select></label></div>` : ''}${job ? `<p><b>${esc(job.employee)}</b>, ${esc(job.job)}: paid YTD <b>${money(job.paidYtdCents)}</b> through ${esc(job.paidThrough || 'no pay yet')}; plan total ${money(job.salaryCents)}; remaining ${money(job.remainingCents)}.</p>${p.summary.warnings.filter((w) => w.includes(job.employee)).map((w) => `<p class="warn">${esc(w)}</p>`).join('')}` : '<p class="warn">More than one job matches this employee. Choose the job.</p>'}` : `<p class="warn">No job in this report matches "${esc(p.contract.name || 'the employee')}" (first and last name). Check the spelling, or type Paid YTD below.</p>`) : ''}`;
   return `<h3>Paid YTD, last day and dock</h3>${sum}<div class="grid2">${fld('Last day worked', `<input type="date" data-in="prLast" value="${esc(p.lastDay)}">`)}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`)}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'Added to any dock hours.')}${!job ? fld('Paid YTD (typed, if no report)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Marked "typed" on the result.') : ''}</div>`;
@@ -264,7 +265,7 @@ function stipHTML(p) {
   return `<h3>Stipends and additional pay</h3><p class="muted">One-time: a lump sum, paid in full in the pay period of its pay date. Continuous: like an annual contract; type the full-year amount and it is prorated by work days (start and end default to the contract's) and paid over the pay periods. Hourly: like an hourly contract; type the rate for an estimate, paid as hours come in.</p>
   ${jobHint}
   ${rows}
-  <div class="toolbar"><button class="btn" data-act="prStipAdd">Add a stipend</button> <label class="btn">Stipend filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prStipFile" hidden></label> ${p.stipMsg ? `<span class="muted">${esc(p.stipMsg)}</span>` : ''}</div>
+  <div class="toolbar"><button class="btn" data-act="prStipAdd">Add a stipend</button> <label class="btn">Stipend filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prStipFile" hidden></label> ${fileState(p.stipRows ? p.files.stip || 'the stipend filler' : '')} ${p.stipMsg ? `<span class="muted">${esc(p.stipMsg)}</span>` : ''}</div>
   ${matched.length ? `<p class="muted">The stipend filler has ${matched.length} stipend(s) for ${esc(p.contract.name || 'this employee')}.</p><ul class="plain">${matched.map((s) => `<li>${esc(s.description)} (${esc(s.kind || s.schedule)}, ${dollars(s.amount)}) ${listed(p, fillerStipend(s)) ? '<span class="muted">added</span>' : `<button class="btn" data-act="prStipFrom" data-i="${p.stipRows.indexOf(s)}">Add</button>`}</li>`).join('')}</ul>${matched.some((s) => !listed(p, fillerStipend(s))) ? `<div class="toolbar"><button class="btn primary" data-act="prStipFromAll">${((n) => (n === 1 ? 'Add the remaining stipend' : `Add all ${n} stipends`))(matched.filter((s) => !listed(p, fillerStipend(s))).length)} from the filler</button></div>` : ''}` : ''}`;
 }
 
@@ -633,6 +634,7 @@ export const PR_IN = {
       let r = null;
       for (const n of wb.SheetNames) { r = readStipendFiller(wb.Sheets[n], { columns: cols }); if (r) break; }
       p.stipRows = r ? r.stipends : null;
+      p.files.stip = r ? t.files[0].name : '';
       p.stipMsg = r ? `${r.stipends.length} stipend row(s) read; those for ${p.contract.name || 'this employee'} are listed below.` : 'This file does not match this school\'s stipend filler headers.';
     } catch (e) {
       p.stipRows = null;

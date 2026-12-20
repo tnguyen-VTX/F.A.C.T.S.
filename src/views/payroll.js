@@ -3,6 +3,7 @@
 // map the school's filler headers, then save or share the setup file. Nothing is uploaded anywhere; no employee data is kept.
 import * as XLSX from 'xlsx';
 import { $, esc } from '../lib/format.js';
+import { fileState } from './fileState.js';
 import { FY, PF, UI, storage } from '../state.js';
 import { READ_OPTS as CAL_OPTS, readCalendarWorkbook } from '../lib/calendarFile.js';
 import { READ_OPTS as PAY_OPTS, readPayScheduleWorkbook } from '../lib/paySchedule.js';
@@ -181,7 +182,7 @@ function calendarsHTML(p) {
     <div class="scroll"><table class="t"><thead><tr><th>Date</th>${dtypes.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${diffs.slice(0, 300).map((d) => `<tr><td>${esc(d.date)}</td>${dtypes.map((c) => `<td><button class="btn" data-act="payFlip" data-id="${esc(c.id)}" data-date="${esc(d.date)}" title="Change this day for ${esc(c.name)}">${d.cells[c.id] ? 'works' : 'off'}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>${diffs.length > 300 ? `<p class="muted">First 300 of ${diffs.length} shown.</p>` : ''}</details>`
     : '';
   return `<section class="panel"><h2>Work calendars</h2>
-  <div class="toolbar"><label class="btn">Choose the work calendar workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payCalFile" hidden></label> <span class="muted">One tab per contract type. Read in this browser; nothing is uploaded.</span></div>
+  <div class="toolbar"><label class="btn">Choose the work calendar workbook (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payCalFile" hidden></label> ${fileState(p.reads.length ? p.calFile || 'the calendar workbook' : '', Object.keys(p.setup.calendars || {}).length ? `In use: ${Object.keys(p.setup.calendars).length} work calendar(s) saved in this setup` : '')} <span class="muted">One tab per contract type. Read in this browser; nothing is uploaded.</span></div>
   ${p.calMsg ? `<p class="${/could not|no calendar/i.test(p.calMsg) ? 'warn' : 'muted'}">${esc(p.calMsg)}</p>` : ''}${calResultHTML(p.calResult)}${tabs}${manual}${types}${differ}${fix}</section>`;
 }
 
@@ -200,7 +201,7 @@ const repChecks = (p) => {
 function repHTML(p) {
   const r = p.rep || { cals: [] };
   const has = r.periods?.length;
-  return `<div class="toolbar"><label class="btn primary">Choose the pay schedule (.xlsx)…<input type="file" accept=".xlsx,.xls,.xlsm" data-in="payRepFile" hidden></label> <span class="muted">Either the school's pay schedule workbook (a tab per year, such as "FY27", "FY27 Pay Schedule" or "FY27 Pay Periods", with a column per pay calendar): its pay calendars are added for you. Or AptaFund's Payroll Pay Periods Report: it lists every pay period but not which pay calendars use them, so you add that below.</span></div>
+  return `<div class="toolbar"><label class="btn primary">Choose the pay schedule (.xlsx)…<input type="file" accept=".xlsx,.xls,.xlsm" data-in="payRepFile" hidden></label> ${fileState(p.sched.length || p.rep?.periods?.length ? p.repFile || 'the pay schedule' : '', p.setup.paySchedule?.periods?.length ? `In use: ${p.setup.paySchedule.periods.length} pay schedule rows saved in this setup` : '')} <span class="muted">Either the school's pay schedule workbook (a tab per year, such as "FY27", "FY27 Pay Schedule" or "FY27 Pay Periods", with a column per pay calendar): its pay calendars are added for you. Or AptaFund's Payroll Pay Periods Report: it lists every pay period but not which pay calendars use them, so you add that below.</span></div>
   ${r.msg ? `<p class="${/no |could not|not a/i.test(r.msg) ? 'warn' : 'muted'}">${esc(r.msg)}</p>` : ''}
   ${has ? `<h4>Pay calendars</h4><p class="muted">A pay calendar is a group of employees paid on the same dates (for example Teachers and Admin). Name each one and give its first and last period number from the report.</p>
   ${r.cals.map((c, i) => `<div class="filters"><label>Calendar name<input type="text" size="18" data-in="payRepCal" data-i="${i}" data-k="name" value="${esc(c.name)}" placeholder="Teachers"></label><label>First period<input type="number" min="1" style="width:6em" data-in="payRepCal" data-i="${i}" data-k="from" value="${esc(c.from)}"></label><label>Last period<input type="number" min="1" style="width:6em" data-in="payRepCal" data-i="${i}" data-k="to" value="${esc(c.to)}"></label><button class="btn small" data-act="payRepDel" data-i="${i}">Remove</button></div>`).join('')}
@@ -346,7 +347,7 @@ function fillersHTML(p) {
     : '';
   return `<section class="panel"><h2>Contract and stipend fillers</h2><p class="muted">Every school's filler spreadsheet has its own headers. Choose a sample file and say which header holds each field; this is saved with the school's setup.</p>
   <div class="filters"><label>This file is a<select data-in="payFillKind"><option value="contract"${(f?.kind || 'contract') === 'contract' ? ' selected' : ''}>contract filler</option><option value="stipend"${f?.kind === 'stipend' ? ' selected' : ''}>stipend filler</option></select></label>
-  <label class="btn">Choose a sample filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payFillFile" hidden></label></div>
+  <label class="btn">Choose a sample filler (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="payFillFile" hidden></label> ${fileState(p.fill?.name || '')}</div>
   <p class="muted">No filler or contract to upload? Download a blank one, type each employee's contract (or stipend) in it, and open it where the calculator asks for the contract. It uses this school's header names above where you have set them. Or type the contract straight into the calculator.</p>
   <div class="toolbar"><button class="btn" data-act="payFillBlank" data-kind="contract">Download a blank contract filler</button> <button class="btn" data-act="payFillBlank" data-kind="stipend">Download a blank stipend filler</button></div>${p.fillMsg ? `<p class="muted">${esc(p.fillMsg)}</p>` : ''}${body}</section>`;
 }
@@ -630,6 +631,7 @@ export const PAY_IN = {
     if (!f) return;
     p.schedMsg = '';
     p.sched = [];
+    p.repFile = f.name;
     try {
       // A school's pay schedule workbook (a tab per fiscal year with a column per pay calendar) brings its calendars along.
       const tabs = readPayScheduleWorkbook(XLSX.read(await buf(t), PAY_OPTS));
@@ -670,6 +672,7 @@ export const PAY_IN = {
         p.calMsg = 'No calendar tabs were found in that file (a calendar tab has the weekday header Su Mo Tu...). Nothing was loaded.';
       } else {
         p.reads = reads;
+        p.calFile = t.files[0].name;
         p.setup = { ...p.setup, colorMap: colorMapFor(reads, p.setup.colorMap) };
         p.calMsg = `Read ${reads.length} calendar tab(s). Confirm what each color means, then build the calendars.`;
       }

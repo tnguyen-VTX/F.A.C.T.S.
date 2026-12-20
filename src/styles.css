@@ -424,7 +424,7 @@ input[type='checkbox'] {
   height: 16px;
 }
 .btn {
-  border: 1px solid var(--line);
+  border: 1.5px solid color-mix(in srgb, var(--vx-blue) 55%, var(--line));
   background: var(--surface);
   border-radius: 6px;
   padding: 6px 12px;
@@ -434,6 +434,7 @@ input[type='checkbox'] {
 }
 .btn:hover {
   background: var(--sunk);
+  border-color: var(--vx-blue);
 }
 .btn.primary {
   background: var(--spent);
@@ -1394,4 +1395,24 @@ html.embedded .portal-hero {
 }
 .manual-setup > div {
   flex: 1 1 420px;
+}
+
+/* beside a report button: was a file given? */
+.file-state {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.file-state.ok {
+  background: color-mix(in srgb, var(--avail) 14%, #fff);
+  color: var(--avail);
+  border: 1px solid color-mix(in srgb, var(--avail) 45%, transparent);
+}
+.file-state.none {
+  background: var(--sunk);
+  color: var(--muted);
+  border: 1px dashed var(--line);
 }

@@ -43,8 +43,12 @@ describe('payroll setup screen', () => {
   });
 
   it('reads a pay schedule tab and uses it', async () => {
+    const tagBy = (inp) => $(`input[data-in="${inp}"]`).closest('.toolbar').querySelector('.file-state');
+    expect(tagBy('payRepFile').textContent).toBe('Not loaded');
+    expect(tagBy('payRepFile').className).toBe('file-state none');
     pick($('input[data-in="payRepFile"]'), file(payWb(), 'pay.xlsx'));
     await flush();
+    expect(tagBy('payRepFile').textContent).toBe('✓ Loaded: pay.xlsx');
     expect($('#main').textContent).toMatch(/Found FY2027/);
     click($('button[data-act="payUseSched"]'));
     expect($('#main').textContent).toMatch(/In use: 2 rows/);
@@ -55,6 +59,7 @@ describe('payroll setup screen', () => {
     pick($('input[data-in="payCalFile"]'), file(payWb(), 'notacalendar.xlsx'));
     await flush();
     expect($('#main').textContent).toMatch(/No calendar tabs were found/);
+    expect($('input[data-in="payCalFile"]').closest('.toolbar').querySelector('.file-state').textContent).toBe('Not loaded'); // a file that did not read is not "loaded"
     pick($('input[data-in="payImportFile"]'), file(new TextEncoder().encode(JSON.stringify({ format: 'facts-payroll-setup', version: 1, schoolId: 'someone-else', fiscalYear: 'FY2027' })), 's.json'));
     await flush();
     expect($('#main').textContent).toMatch(/for school "someone-else"/);
