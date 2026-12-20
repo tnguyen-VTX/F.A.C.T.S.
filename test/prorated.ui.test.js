@@ -237,8 +237,12 @@ describe('final payout from the jobs report (Employee Job With Allocation Detail
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Gilbert L. Sena High School'], ['Employee Job With Allocation Details Report'], ['[Cycle Name]: "FY2027", [Job Status]: Starts With Approved'], [], head,
       job({}), job({ 7: 40, 8: B }), job({ 2: 'Stipend', 3: 'Club Sponsor', 4: 0, 5: 0.1, 7: 100, 8: S, 9: 1000 / days, 10: 1000, 15: 'No' })], { cellDates: true }), 'Report');
+    const jobsTag = () => $('input[data-in="prJobsFile"]').closest('.toolbar').querySelector('.file-state');
+    expect(jobsTag().textContent).toBe('Not loaded');
     pick($('input[data-in="prJobsFile"]'), file(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), 'jobs.xlsx'));
     await flush();
+    expect(jobsTag().textContent).toBe('✓ Loaded: jobs.xlsx');
+    expect(jobsTag().className).toBe('file-state ok');
     expect($('#main').textContent).toMatch(/2 Approved job\(s\) for 1 employee\(s\) read from jobs\.xlsx/);
     input($('select[data-in="prJobsPick"]'), 'Doe, Jane');
     expect($('#main').textContent).toMatch(new RegExp(`Teachers: 8/3/2026 to 5/28/2027, ${days} Work Days, salary 20,000\\.00, FTE 0\\.5`));
