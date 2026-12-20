@@ -110,7 +110,9 @@ Use made-up names and round numbers only; no real employee data in this file.
 Each school has its own work calendars and color coding, number of contract / work / instructional / non-instructional days, contract and stipend fillers, and contract wording and format. So nothing RGS-specific may live in code. Where each piece goes:
 - Calendar colors and day counts: confirmed per upload and stored in the school's payroll setup (already so).
 - Filler headers: the school's setup names the header for each field (`columns` option of `readContractFiller` / `readStipendFiller`, `suggestColumns` shows what matched). RGS names are only the first guess.
-- Contract PDF wording and layout: `contractPdf.js` knows only the RGS Certified Employee Contract and Additional Services form. Another school's wording reads as "unknown" and is typed in; per-school patterns come later, from a real contract of that school. Scans stay hand-typed.
+- Contract PDF wording and layout: `contractPdf.js` knows RGS's Certified Employee Contract and Additional Services form, Gilbert's combined contract and stipends PDF, Cesar Chavez's Licensed School contract with its Additional Services forms, and Gordon Bernell's Certified Administrator contract (12/20/2026). Another school's wording reads as "unknown" and is typed in; a new layout is added from a real contract of that school. Scans stay hand-typed.
+- Cesar Chavez's contract (decision 12/20/2026): in "the Instructor's salary shall be $X ... plus special increment(s) of: NAME of $Y", $X is the base salary without the stipends, so it is the full-year salary; each increment is paid as a stipend on its own Additional Services form in the same PDF. An Educational Assistant contract says "prorated salary shall be $X": the contract's prorated total.
+- Off-contract work (decision 12/20/2026): an off-contract work form (Northpoint's OCWA) never applies to the prorated salary calculation; it is not read as a contract or a stipend.
 - Pay calendars, contract-type mapping and balloon rules: from the school's pay schedule and setup.
 
 ## Manual calendar route (user, step 4)

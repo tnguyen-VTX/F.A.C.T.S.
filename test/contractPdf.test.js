@@ -183,3 +183,143 @@ describe.skipIf(!existsSync(gsc))('real Gilbert combined contract and stipends P
     expect(r.signed).toEqual({ employee: true, director: true });
   });
 });
+
+// Cesar Chavez's layout (made-up text): a Licensed School Instructor Contract, then its Additional Services forms
+const licensed = (opts = {}) => [
+  'MADE UP COMMUNITY SCHOOL', `Licensed School ${opts.ea ? 'Educational Assistant' : 'Instructor'} Contract`,
+  'The Governing Council of Made Up Community School, located in Somewhere, New',
+  `Mexico, herein called Council, and Pat Example, herein called ${opts.ea ? 'Educational Assistant' : 'Instructor'}, agree:`,
+  `A. The Council employs the ${opts.ea ? 'Educational Assistant' : 'Instructor'} at a 1.00 FTE for the school years(s) 2026-`,
+  '2027 beginning 7/27/2026 and ending on 6/4/2027 subject to adjustment for required makeup',
+  'days.',
+  'C. In accordance with the Council\'s approved salary schedule, for use during the school year 2026-',
+  `2027, the ${opts.ea ? 'Educational Assistant\'s prorated' : 'Instructor\'s'} salary shall be $50,000.00 based on the following`,
+  'factors: Level II License and 4 years of allowable experience, plus special increment(s) of:',
+  'Mentoring Stipend of $1,500.00, less required or authorized deductions. All of the above',
+  'contract salary for the school year 2026-2027 shall be paid the Instructor in 24',
+  'installments. The first installment shall be due and payable on 8/14/2026. The contract salary for',
+  'the school year 2026-2027, is based on 186.50 workdays, 8.00 hours per day Monday – Thursday,',
+  'and 6.00 hours per day Friday; a daily average of 7.60 hours and is subject to the approved budget.',
+  'D. Salary to be paid from account: 11000-1000-51100-1010-000001-1411-00000 (60.0%)',
+  '24101-1000-51100-2000-000001-1411-00000 (40.0%)',
+  'Instructor ____Pat Example (Jul 20, 2026 10:00 MDT)', 'Director ____Dee Director (Jul 21, 2026 09:00 MDT)',
+  'MADE UP COMMUNITY SCHOOL', 'Additional Services Authorization Form', 'Employee Name: Pat Example',
+  '\uF072 One-Time Payment \uF0FC Continuous Payment \uF072 Hourly Pay',
+  'Start Date End Date Hourly Pay Rate # Hours/Day Total Contract Amount*', '8/3/2026 5/28/2027 N/A N/A $1,500',
+  '*Not to Exceed', 'Description (duties must exceed current job description)', 'Mentoring Stipend', 'Business Office Use Only', 'Account Code',
+  '11000-1000-51300-1010-000001-1411-00000',
+  'Document e-signed by Pat Example (pat@example.org)', 'Signature Date: 2026-07-20 - 4:00:00 PM GMT',
+  'Document e-signed by Dee Director (dee@example.org)', 'Signature Date: 2026-07-21 - 3:00:00 PM GMT',
+];
+
+describe("Cesar Chavez's Licensed School contract with its stipend forms (made-up text)", () => {
+  it('reads the contract: FTE, dates, base salary, installments, decimal workdays, codes; the form is a stipend', () => {
+    const r = readContractLines(licensed());
+    expect(r.kind).toBe('licensed');
+    const v = (k) => r.fields[k]?.value;
+    expect([v('name'), v('position'), v('fte'), v('start'), v('end'), v('salary'), v('salaryIsProrated')]).toEqual(['Pat Example', 'Instructor', 1, '2026-07-27', '2027-06-04', 50000, false]);
+    expect([v('installments'), v('firstInstall'), v('workDays'), v('hoursPerDay')]).toEqual([24, '2026-08-14', 186.5, 7.6]);
+    expect(v('lines').map((l) => [l.code.slice(0, 5), l.percent])).toEqual([['11000', 60], ['24101', 40]]);
+    expect(r.stipends).toHaveLength(1);
+    expect(r.stipends[0]).toMatchObject({ description: 'Mentoring Stipend', kind: 'continuous', start: '2026-08-03', end: '2027-05-28', amount: 1500, code: '11000-1000-51300-1010-000001-1411-00000' });
+    expect(r.signed).toEqual({ director: true, employee: true });
+    expect(r.warnings).toEqual([]);
+  });
+  it('the base salary fills the full-year salary and the FTE (the stipend stays out of it)', async () => {
+    const { fromPdf } = await import('../src/lib/contractRecord.js');
+    const c = fromPdf(readContractLines(licensed()));
+    expect([c.salary, c.fte, c.salaryProrated, c.workDays, c.hoursPerDay, c.position]).toEqual([50000, 1, undefined, 186.5, 7.6, 'Instructor']);
+    expect(c.source.salary).toBe('pdf');
+  });
+  it('the Educational Assistant contract states a prorated salary: it fills it with "prorated total" ticked', async () => {
+    const r = readContractLines(licensed({ ea: true }));
+    expect([r.kind, r.fields.position.value, r.fields.salaryIsProrated.value]).toEqual(['licensed', 'Educational Assistant', true]);
+    const { fromPdf } = await import('../src/lib/contractRecord.js');
+    expect(fromPdf(r).salaryProrated).toBe(true);
+  });
+  it('an increment with no form, or a form for another amount, is named', () => {
+    const noForm = licensed().slice(0, 19);
+    expect(readContractLines(noForm).warnings.join(' ')).toMatch(/1 special increment .*Mentoring Stipend of 1500\.00.*no Additional Services form/);
+    const other = licensed().map((l) => (l === '8/3/2026 5/28/2027 N/A N/A $1,500' ? '8/3/2026 5/28/2027 N/A N/A $1,200' : l));
+    expect(readContractLines(other).warnings.join(' ')).toMatch(/no Additional Services form in this PDF has that amount/);
+  });
+});
+
+// Gordon Bernell's layout (made-up text): a Certified Administrator contract with no FTE and no account code
+const administrator = [
+  'Made Up Charter School', 'Certified Administrator', '2026/2027',
+  'Made Up Charter School (“School”) of Albuquerque, New Mexico and Example, Patricia herein', 'called “Director” agree:',
+  'A. The School through its Governing Council employs Director for the school year 2026-2027, beginning', 'July 1st, 2026, and ending on June 30th, 2027, subject to adjustment for required makeup days.',
+  'approved salary schedule, for use during the 2026-2027 school year, the Director’s salary shall', 'be $95,000 less required or authorized deductions.',
+  'The contract salary shall be paid to the employee in 24 installments. The first installment shall be due and payable on August 25th.',
+  'The contract salary is based upon a school year of 215 working days.',
+  'Document e-signed by Pat Example (pat@example.org)', 'Signature Date: 2026-06-10 - 4:00:00 PM GMT',
+  'Document e-signed by Gus President (gus@example.org)', 'Signature Date: 2026-06-11 - 3:00:00 PM GMT',
+];
+
+describe("Gordon Bernell's Certified Administrator contract (made-up text)", () => {
+  it('reads ordinal dates, the salary, installments and days; the first installment takes its year from the contract', () => {
+    const r = readContractLines(administrator);
+    expect(r.kind).toBe('administrator');
+    const v = (k) => r.fields[k]?.value;
+    expect([v('name'), v('start'), v('end'), v('salary'), v('salaryIsProrated'), v('installments'), v('firstInstall'), v('workDays')]).toEqual(['Example, Patricia', '2026-07-01', '2027-06-30', 95000, false, 24, '2026-08-25', 215]);
+    expect(r.fields.fte).toBeUndefined();
+    expect(r.fields.lines).toBeUndefined();
+    expect(r.warnings.join(' ')).toMatch(/no FTE and no account code/);
+  });
+  it('a signer with a short first name and the same last name is taken as the employee, and the screen says so', () => {
+    const r = readContractLines(administrator);
+    expect(r.signed).toEqual({ employee: true, director: true });
+    expect(r.warnings.join(' ')).toMatch(/Pat Example is taken as the employee's \(same last name/);
+  });
+  it('fills the salary but leaves the FTE as it starts (1) and the account codes blank', async () => {
+    const { fromPdf, newContract } = await import('../src/lib/contractRecord.js');
+    const c = fromPdf(readContractLines(administrator));
+    expect([c.salary, c.workDays, c.firstInstall, c.fte, c.source.fte]).toEqual([95000, 215, '2026-08-25', newContract().fte, undefined]);
+    expect(c.lines).toEqual(newContract().lines);
+  });
+  it('dateText takes ordinals', () => {
+    expect(dateText('July 1st, 2026')).toBe('2026-07-01');
+    expect(dateText('June 30th, 2027')).toBe('2027-06-30');
+  });
+});
+
+// real samples (fixture-gated; structure only, no names or pay)
+const real = (f) => `fixtures/contracts/${f}`;
+const readReal = async (f) => readContractLines(await (await import('../src/lib/pdfText.js')).pdfToLines(readFileSync(real(f))));
+describe.skipIf(!existsSync(real('ccc-contract-stipends-signed.pdf')))('real Cesar Chavez contract and stipend PDF', () => {
+  it('reads the contract and its stipend form with no warnings', async () => {
+    const r = await readReal('ccc-contract-stipends-signed.pdf');
+    expect(r.kind).toBe('licensed');
+    expect(r.warnings).toEqual([]);
+    for (const k of ['name', 'fte', 'start', 'end', 'salary', 'installments', 'firstInstall', 'workDays', 'lines']) expect(r.fields[k], k).toBeTruthy();
+    expect(r.fields.salaryIsProrated.value).toBe(false);
+    expect(r.fields.lines.value.reduce((t, l) => t + l.percent, 0)).toBeCloseTo(100, 1);
+    expect(r.stipends.length).toBeGreaterThan(0);
+    for (const s of r.stipends) expect(s.description && s.kind && s.start && s.end && s.amount > 0 && s.code).toBeTruthy();
+    expect(r.signed).toEqual({ director: true, employee: true });
+  });
+});
+describe.skipIf(!existsSync(real('ccc-contract-stipend2-signed.pdf')))('real Cesar Chavez Educational Assistant contract PDF', () => {
+  it('reads a prorated salary', async () => {
+    const r = await readReal('ccc-contract-stipend2-signed.pdf');
+    expect([r.kind, r.fields.salaryIsProrated.value]).toEqual(['licensed', true]);
+    expect(r.stipends.length).toBeGreaterThan(0);
+    expect(r.signed).toEqual({ director: true, employee: true });
+  });
+});
+describe.skipIf(!existsSync(real('gbc-administrator-signed.pdf')))('real Gordon Bernell administrator contract PDF', () => {
+  it('reads dates, salary, installments and days; both signers', async () => {
+    const r = await readReal('gbc-administrator-signed.pdf');
+    expect(r.kind).toBe('administrator');
+    for (const k of ['name', 'start', 'end', 'salary', 'installments', 'firstInstall', 'workDays']) expect(r.fields[k], k).toBeTruthy();
+    expect(r.fields.start.value < r.fields.firstInstall.value && r.fields.firstInstall.value < r.fields.end.value).toBe(true);
+    expect(r.signed).toEqual({ employee: true, director: true });
+  });
+});
+describe.skipIf(!existsSync(real('gbc-stipend-scan.pdf')))('scans and off-contract work forms', () => {
+  it('a scanned stipend is a scan; an off-contract work form is not read as a contract', async () => {
+    expect((await readReal('gbc-stipend-scan.pdf')).kind).toBe('scanned');
+    if (existsSync(real('ncs-ocwa.pdf'))) expect((await readReal('ncs-ocwa.pdf')).kind).toBe('unknown');
+  });
+});

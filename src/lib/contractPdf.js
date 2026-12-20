@@ -6,9 +6,9 @@
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const pad = (n) => String(n).padStart(2, '0');
-// "September 28, 2026" or "9/1/2026" to ISO
+// "September 28, 2026", "July 1st, 2026" or "9/1/2026" to ISO
 export function dateText(s) {
-  let m = String(s ?? '').match(/([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  let m = String(s ?? '').match(/([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/);
   if (m) {
     const i = MONTHS.findIndex((x) => x.startsWith(m[1].toLowerCase().slice(0, 3)) && x.startsWith(m[1].toLowerCase().slice(0, Math.max(3, Math.min(m[1].length, x.length)))));
     if (i >= 0) return `${m[3]}-${pad(i + 1)}-${pad(m[2])}`;
@@ -44,10 +44,14 @@ export function readContractLines(lines) {
   const found = (value, source) => ({ value, source });
   const find = (re) => { for (let i = 0; i < lines.length; i++) { const m = lines[i].match(re); if (m) return { m, i, line: lines[i] }; } return null; };
 
+  // Cesar Chavez: a Licensed School Instructor (or Educational Assistant) Contract, then its Additional Services forms (stipends) in the same PDF
+  if (/Licensed School [\w ]*Contract/i.test(text) && /herein called/i.test(text) && /salary shall be/i.test(text)) return readLicensed(lines, warnings, found);
   if (/Additional Services Authorization/i.test(text)) return readServices(lines, warnings, found, find);
   if (/Employee Contract/i.test(text) && /installments?/i.test(text)) return readCertified(lines, warnings, found, find);
   if (/This contract begins/i.test(text) && /installments?/i.test(text)) return readAgreement(lines, warnings, found);
-  return { kind: 'unknown', fields: {}, warnings: ['This PDF has text but is not a layout I know (Certified Employee Contract, Additional Services Authorization Form, or a contract that begins "This contract begins"). Type the values in.'] };
+  // Gordon Bernell: a Certified Administrator contract ("... and NAME herein called "Director" agree")
+  if (/Certified Administrator/i.test(text) && /salary shall\s+be/i.test(text)) return readAdministrator(lines, warnings, found);
+  return { kind: 'unknown', fields: {}, warnings: ['This PDF has text but is not a layout I know (Certified Employee Contract, Licensed School Instructor Contract, Certified Administrator contract, Additional Services Authorization Form, or a contract that begins "This contract begins"). Type the values in.'] };
 }
 
 // An e-signed PDF (Adobe Sign and the like) ends with an audit trail: "Document e-signed by NAME (email)" and a Signature Date.
@@ -79,9 +83,10 @@ function readServices(lines, warnings, found, find) {
   const emp = find(/^Employee Name:\s*(.+)$/i);
   if (emp) fields.name = found(emp.m[1].trim(), emp.line); else warnings.push('No "Employee Name:" line.');
   // checked box: ☒ Name Payment
-  const boxes = [...lines.join('\n').matchAll(/☒\s*([A-Za-z-]+(?: [A-Za-z]+)?)\s*(?:Payment|Pay)?/g)].map((m) => m[1].trim());
+  // a checked box is ☒, or a Wingdings check mark (U+F0FC; an empty Wingdings box is U+F072) as on Cesar Chavez's form
+  const boxes = [...lines.join('\n').matchAll(/[☒\uF0FC]\s*([A-Za-z-]+(?: [A-Za-z]+)?)\s*(?:Payment|Pay)?/g)].map((m) => m[1].trim());
   const kinds = boxes.map((b) => (/one/i.test(b) ? 'one-time' : /continu/i.test(b) ? 'continuous' : /hour/i.test(b) ? 'hourly' : null)).filter(Boolean);
-  if (kinds.length === 1) fields.kind = found(kinds[0], lines.find((l) => l.includes('☒')));
+  if (kinds.length === 1) fields.kind = found(kinds[0], lines.find((l) => /[☒\uF0FC]/.test(l)));
   else warnings.push(kinds.length ? 'More than one payment type is checked; choose it.' : 'No payment type is checked (One-Time, Continuous or Hourly); choose it.');
   const row = find(/^(\d{1,2}\/\d{1,2}\/\d{4})\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(.*)$/);
   if (row) {
@@ -211,4 +216,140 @@ function readAgreement(lines, warnings, found) {
   const signed = { employee: sigs.some((x) => x.role === 'Employee'), director: sigs.some((x) => x.role === 'Director') };
   if (!signed.employee || !signed.director) warnings.push(`Not fully signed (${!signed.employee ? 'employee' : ''}${!signed.employee && !signed.director ? ' and ' : ''}${!signed.director ? 'director' : ''} not signed in the e-signature record). The figures are still readable.`);
   return { kind: 'agreement', school: lines[0], fields, stipends, signatures: sigs, signed, warnings };
+}
+
+// The certified-contract wording both new layouts share: "... for the school year(s) 2026-2027", "salary shall be $X",
+// "in N installments", "first installment shall be due and payable on DATE".
+const MONEY = '\\$\\s*([\\d,]+(?:\\.\\d\\d)?)';
+const D_US = '(\\d{1,2}\\/\\d{1,2}\\/\\d{4})';
+const D_WORDS = '([A-Za-z]{3,9}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4})';
+const lineWith = (lines, re) => lines.find((l) => re.test(l)) || '';
+const notSigned = (signed, tail) => (!signed.employee || !signed.director ? `Not fully signed (${!signed.employee ? 'employee' : ''}${!signed.employee && !signed.director ? ' and ' : ''}${!signed.director ? 'director' : ''} not signed). ${tail}` : null);
+
+// Cesar Chavez's Licensed School Instructor Contract (the Educational Assistant one reads the same, with "Educational
+// Assistant" for "Instructor", and its salary is the "prorated salary"): "employs the Instructor at a 0.75 FTE for the school years(s) 2026-2027
+// beginning M/D/YYYY and ending on M/D/YYYY", "salary shall be $X based on ... plus special increment(s) of: NAME of $Y"
+// ($X is the base salary; each increment is paid as a stipend on its own Additional Services form), "paid the Instructor in N
+// installments. The first installment shall be due and payable on M/D/YYYY", "based on N workdays ... a daily average of H hours",
+// "Salary to be paid from account: CODE (P%)" with up to three codes. The forms that follow are read as stipends.
+function readLicensed(lines, warnings, found) {
+  const fields = {};
+  const cut = lines.findIndex((l) => /Additional Services Authorization/i.test(l));
+  const head = cut > 0 ? lines.slice(0, cut) : lines;
+  const joined = head.join(' ');
+  const emp = joined.match(/Council,?\s+and\s+(.+?),?\s+herein called\s+([A-Z][A-Za-z ]+?),?\s+agree/);
+  if (emp) {
+    fields.name = found(emp[1].trim(), lineWith(head, /herein called/i));
+    fields.position = found(emp[2].trim(), lineWith(head, /herein called/i));
+  } else warnings.push('Could not find the employee name ("and NAME, herein called Instructor").');
+  const fte = joined.match(/at a\s+([\d.]+)\s+FTE/i);
+  if (fte) fields.fte = found(Number(fte[1]), lineWith(head, /FTE/));
+  else warnings.push('Could not find the FTE ("at a N FTE").');
+  const year = joined.match(/school years?\s*\(?s?\)?\s+(\d{4}-\d{4})/i);
+  if (year) fields.schoolYear = found(year[1], lineWith(head, /school years?/i));
+  const span = joined.match(new RegExp(`beginning\\s+${D_US}\\s+and ending on\\s+${D_US}`, 'i'));
+  if (span) {
+    const src = lineWith(head, /beginning/i);
+    fields.start = found(dateText(span[1]), src);
+    fields.end = found(dateText(span[2]), src);
+  } else warnings.push('Could not find the contract start and end dates.');
+  const sal = joined.match(new RegExp(`(prorated\\s+)?salary shall be\\s+${MONEY}`, 'i'));
+  if (sal) {
+    fields.salary = found(money(sal[2]), lineWith(head, /salary shall be/i) || lineWith(head, /\$/));
+    // "the Instructor's salary shall be $X": the full-year base salary; "prorated salary shall be $X": already prorated
+    fields.salaryIsProrated = found(!!sal[1], fields.salary.source);
+  } else warnings.push('Could not find the salary amount.');
+  // special increments named in the salary sentence: not in the base salary, each paid on its own form
+  const inc = joined.match(/special increment\(?s?\)?\s+of:?\s+(.+?),\s+less required/i);
+  const increments = inc ? [...inc[1].matchAll(new RegExp(`([A-Za-z][\\w '’/&-]*?)\\s+of\\s+${MONEY}`, 'g'))].map((m) => ({ description: m[1].trim(), amount: money(m[2]) })) : [];
+  if (increments.length) fields.increments = found(increments.map((x) => `${x.description} ${x.amount.toFixed(2)}`).join('; '), lineWith(head, /special increment/i));
+  const inst = joined.match(/in\s+(\d+)\s+installments?/i);
+  if (inst) fields.installments = found(Number(inst[1]), lineWith(head, /installments/i));
+  const first = joined.match(new RegExp(`first installment shall be due and payable on\\s+${D_US}`, 'i'));
+  if (first) fields.firstInstall = found(dateText(first[1]), lineWith(head, /payable on/i));
+  const days = joined.match(/based on\s+([\d.]+)\s+workdays/i);
+  if (days) fields.workDays = found(Number(days[1]), lineWith(head, /workdays/i));
+  const avg = joined.match(/daily average of\s+([\d.]+)\s+hours/i);
+  if (avg) fields.hoursPerDay = found(Number(avg[1]), lineWith(head, /daily average/i));
+  const codeRe = new RegExp(`(${CODE.source.replace(/\\b/g, '')})\\s*\\(([\\d.]+)%\\)`, 'g');
+  const codeLines = head.filter((l) => CODE.test(l));
+  const rows = [...head.join('\n').matchAll(codeRe)].map((m) => ({ title: '', code: m[1], percent: Number(m[2]) }));
+  if (rows.length) {
+    fields.lines = found(rows, codeLines.join('\n'));
+    const pct = rows.reduce((t, r) => t + r.percent, 0);
+    if (Math.abs(pct - 100) > 0.05) warnings.push(`The account code percentages add up to ${Math.round(pct * 100) / 100}%, not 100%.`);
+  } else warnings.push('Could not find the account codes ("Salary to be paid from account").');
+
+  // each Additional Services form after the contract is a stipend
+  const starts = lines.map((l, i) => (/Additional Services Authorization/i.test(l) ? i : -1)).filter((i) => i >= 0);
+  const stipends = starts.map((st, k) => {
+    const block = lines.slice(Math.max(0, st - 1), starts[k + 1] ? starts[k + 1] - 1 : lines.length);
+    const w = [];
+    const r = readServices(block, w, found, (re) => { for (let i = 0; i < block.length; i++) { const m = block[i].match(re); if (m) return { m, i, line: block[i] }; } return null; });
+    const f = r.fields;
+    for (const x of w.filter((x) => !/Not fully signed/.test(x))) warnings.push(`Stipend form ${k + 1}${f.description ? ` (${f.description.value})` : ''}: ${x}`);
+    return { description: f.description?.value || '', kind: f.kind?.value || '', start: f.start?.value || '', end: f.end?.value || '', amount: f.amount?.value ?? null, installments: null, firstInstall: '', code: f.code?.value || '', source: block.slice(0, 12).join('\n') };
+  });
+  // the increments are not in the base salary: each should have its form here
+  if (increments.length > stipends.length) warnings.push(`The contract names ${increments.length} special increment${increments.length > 1 ? 's' : ''} (${increments.map((x) => `${x.description} of ${x.amount.toFixed(2)}`).join('; ')}) but this PDF has ${stipends.length || 'no'} Additional Services form${stipends.length === 1 ? '' : 's'}. An increment is not in the base salary: add it as a stipend.`);
+  else for (const x of increments) if (!stipends.some((s) => s.amount != null && Math.abs(s.amount - x.amount) < 0.005)) warnings.push(`The contract names ${x.description} of ${x.amount.toFixed(2)}; no Additional Services form in this PDF has that amount. Check the stipend amount before adding it.`);
+  const sigs = signatures(head, fields.name?.value);
+  for (const a of auditSignatures(lines, fields.name?.value)) if (!sigs.some((o) => (o.role === 'Director') === (a.role === 'Director'))) sigs.push(a);
+  const signed = { director: sigs.some((x) => /Director/.test(x.role)), employee: sigs.some((x) => x.role !== 'Director') };
+  const ns = notSigned(signed, 'The figures are still readable.');
+  if (ns) warnings.push(ns);
+  return { kind: 'licensed', school: lines[0], fields, stipends, signatures: sigs, signed, warnings };
+}
+
+// Gordon Bernell's Certified Administrator contract: "... and NAME herein called "Director" agree", "for the school year
+// 2026-2027, beginning July 1st, 2026, and ending on June 30th, 2027", "salary shall be $X less required", "paid to the employee
+// in N installments. The first installment shall be due and payable on August 25th" (no year: the one that falls inside the
+// contract), "a school year of N working days". It states no FTE and no account code.
+function readAdministrator(lines, warnings, found) {
+  const fields = {};
+  const joined = lines.join(' ');
+  const emp = joined.match(/New Mexico and\s+(.+?)\s+herein\s+called/i);
+  if (emp) fields.name = found(emp[1].trim(), lineWith(lines, /New Mexico and/i));
+  else warnings.push('Could not find the employee name ("New Mexico and NAME herein called").');
+  const pos = lines.slice(0, 4).find((l) => /Certified Administrator/i.test(l));
+  if (pos) fields.position = found(pos.trim(), pos);
+  const year = joined.match(/school year\s+(\d{4}-\d{4})/i);
+  if (year) fields.schoolYear = found(year[1], lineWith(lines, /school year\s+\d{4}/i));
+  const span = joined.match(new RegExp(`beginning\\s+${D_WORDS},?\\s+and ending on\\s+${D_WORDS}`, 'i'));
+  if (span) {
+    fields.start = found(dateText(span[1]), lineWith(lines, /beginning/i));
+    fields.end = found(dateText(span[2]), lineWith(lines, /ending on/i));
+  } else warnings.push('Could not find the contract start and end dates.');
+  const sal = joined.match(new RegExp(`salary shall\\s+be\\s+${MONEY}`, 'i'));
+  if (sal) {
+    fields.salary = found(money(sal[1]), lineWith(lines, /\$\s*[\d,]+/));
+    fields.salaryIsProrated = found(false, fields.salary.source);
+  } else warnings.push('Could not find the salary amount.');
+  const inst = joined.match(/in\s+(\d+)\s+installments?/i);
+  if (inst) fields.installments = found(Number(inst[1]), lineWith(lines, /installments/i));
+  const first = joined.match(/first installment shall be due and payable on\s+([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?/i);
+  if (first) {
+    const src = lineWith(lines, /payable on/i);
+    let d = first[3] ? dateText(`${first[1]} ${first[2]}, ${first[3]}`) : null;
+    const s = fields.start?.value, e = fields.end?.value;
+    if (!d && s) for (const y of [Number(s.slice(0, 4)), Number(s.slice(0, 4)) + 1]) { const t = dateText(`${first[1]} ${first[2]}, ${y}`); if (t && t >= s && (!e || t <= e)) { d = t; break; } }
+    if (d) fields.firstInstall = found(d, src);
+    else warnings.push('The first installment date has no year that falls inside the contract; type it.');
+  }
+  const days = joined.match(/school year of\s+(\d+(?:\.\d+)?)\s+working days/i) || joined.match(/total of\s+(\d+)\s+working days/i);
+  if (days) fields.workDays = found(Number(days[1]), lineWith(lines, /working days/i));
+  warnings.push('This contract states no FTE and no account code: type them in.');
+  const sigs = auditSignatures(lines, fields.name?.value);
+  // the employee may e-sign with a short first name (Pat for Patricia): with no full-name match, the one signer who has
+  // the employee's last name is taken as the employee, and the screen says so
+  const last = nameParts(fields.name?.value)?.last;
+  const byLast = last ? sigs.filter((x) => nameParts(x.name)?.last === last) : [];
+  if (!sigs.some((x) => x.role === 'Employee') && byLast.length === 1) {
+    byLast[0].role = 'Employee';
+    warnings.push(`The e-signature by ${byLast[0].name} is taken as the employee's (same last name as ${fields.name.value}).`);
+  }
+  const signed = { employee: sigs.some((x) => x.role === 'Employee'), director: sigs.some((x) => x.role === 'Director') };
+  const ns = notSigned(signed, 'The figures are still readable.');
+  if (ns) warnings.push(ns);
+  return { kind: 'administrator', school: lines[0], fields, stipends: [], signatures: sigs, signed, warnings };
 }

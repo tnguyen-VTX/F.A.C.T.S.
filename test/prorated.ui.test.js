@@ -322,3 +322,34 @@ describe('final payout from the jobs report (Employee Job With Allocation Detail
     expect($('.warn.caution')).toBeNull();
   });
 });
+
+describe('a contract PDF that states the salary (Cesar Chavez and Gordon Bernell layouts, made-up text)', () => {
+  it('"Use these values" fills the salary, the FTE and the hours; the stipend form is added as its checked type', async () => {
+    const { pr, PR_ACT } = await import('../src/views/prorated.js');
+    const { readContractLines } = await import('../src/lib/contractPdf.js');
+    const lines = [
+      'MADE UP COMMUNITY SCHOOL', 'Licensed School Instructor Contract',
+      'Mexico, herein called Council, and Pat Example, herein called Instructor, agree:',
+      'A. The Council employs the Instructor at a 0.50 FTE for the school years(s) 2026-2027 beginning 8/3/2026 and ending on 5/28/2027',
+      "the Instructor's salary shall be $50,000.00 based on the following factors, plus special increment(s) of: Mentoring Stipend of $1,500.00, less required",
+      'shall be paid the Instructor in 24 installments. The first installment shall be due and payable on 8/14/2026.',
+      'is based on 186.50 workdays, 8.00 hours per day; a daily average of 7.60 hours',
+      'D. Salary to be paid from account: 11000-1000-51100-1010-000001-1411-00000 (100.0%)',
+      'MADE UP COMMUNITY SCHOOL', 'Additional Services Authorization Form', 'Employee Name: Pat Example',
+      '\uF0FC One-Time Payment \uF072 Continuous Payment', 'Start Date End Date Hourly Pay Rate # Hours/Day Total Contract Amount*',
+      '8/3/2026 5/28/2027 N/A N/A $1,500', 'Description', 'Mentoring Stipend', 'Account Code', '11000-1000-51300-1010-000001-1411-00000',
+      'Document e-signed by Pat Example (pat@example.org)', 'Signature Date: 2026-07-20', 'Document e-signed by Dee Director (dee@example.org)', 'Signature Date: 2026-07-21',
+    ];
+    const p = pr();
+    p.mode = 'newHire';
+    p.stipends = [];
+    p.pdf = readContractLines(lines);
+    PR_ACT.prUsePdf();
+    expect(pr().contract).toMatchObject({ name: 'Pat Example', salary: 50000, salaryProrated: false, fte: 0.5, hoursPerDay: 7.6, workDays: 186.5 });
+    expect(pr().contract.source.salary).toBe('pdf');
+    expect(pr().pdfMsg).toMatch(/Now choose the contract type\.$/);
+    expect(document.body.textContent).toMatch(/the base salary, without the stipends/);
+    PR_ACT.prPdfStips();
+    expect(pr().stipends.map((s) => [s.description, s.kind, s.amount])).toEqual([['Mentoring Stipend', 'one-time', 1500]]);
+  });
+});
