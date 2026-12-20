@@ -200,11 +200,36 @@ function jobsHTML(p) {
       ? `<p class="muted">Contract type ${esc(typeName(p, t.id))}: the school's match for ${esc(j.jobName)} with ${j.workDays} Work Days (change it on Payroll setup).</p>`
       : `<div class="filters"><label>Contract type for ${esc(j.jobName)} with ${j.workDays} Work Days<select data-in="prJobType"><option value="">Choose…</option>${p.setup.contractTypes.map((x) => `<option value="${esc(x.id)}"${sel === x.id ? ' selected' : ''}>${esc(x.name)}${x.declaredDays ? ' (' + x.declaredDays + ' days)' : ''}</option>`).join('')}</select></label><button class="btn" data-act="prJobTypeOk"${sel ? '' : ' disabled'}>Confirm this match</button></div><p class="muted">${t ? `Suggested from ${t.how === 'position' ? "the school's position of that title" : t.how === 'name' ? 'a contract type of that name' : 'the contract type with those days'}. ` : ''}Confirmed once, it is saved in this school's Payroll setup and used for every ${esc(j.jobName)} job with ${j.workDays} Work Days.</p>`;
   }
-  return `<h3>From AptaFund's jobs report</h3><div class="toolbar"><label class="btn">Employee Job With Allocation Details report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="prJobsFile" hidden></label> ${fileState(p.jobs ? p.files.jobs || 'the jobs report' : '')} <span class="muted">Run with the Primary column and Job Status starts with Approved. Fills in the employee's job and stipends. Paid YTD still comes from the Payment Distribution Summary.</span></div>
+  return `<div class="toolbar"><label class="btn">Employee Job With Allocation Details report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="prJobsFile" hidden></label> ${fileState(p.jobs ? p.files.jobs || 'the jobs report' : '')} <span class="muted">Run with the Primary column and Job Status starts with Approved. Fills in the employee's job and stipends. Paid YTD still comes from the Payment Distribution Summary.</span></div>
   ${p.jobAsk ? `<div class="warn">${esc(p.jobAsk.text)}</div><div class="toolbar"><button class="btn" data-act="prJobsAccept">Load anyway</button><button class="btn" data-act="prJobsDiscard">Choose another file</button></div>` : ''}
   ${p.jobMsg ? `<p class="muted">${esc(p.jobMsg)}</p>` : ''}
   ${names.length ? `<div class="filters"><label>Employee in the jobs report<select data-in="prJobsPick"><option value="">Choose…</option>${names.map((n) => `<option${n === p.jobPick ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>` : ''}
   ${detail}${match}`;
+}
+
+// Where the contract comes from: one source fills it, never both. At a final payout the jobs report is the better one.
+export function contractFrom(c) {
+  if (c.fromJob) return 'job';
+  const v = Object.values(c.source || {});
+  if (v.includes('filler')) return 'filler';
+  if (v.includes('pdf')) return 'pdf';
+  return v.includes('hand') ? 'hand' : '';
+}
+const FROM = { job: "AptaFund's jobs report", filler: 'the contract filler', pdf: 'the signed contract PDF', hand: 'what was typed' };
+function sourcesHTML(p) {
+  if (p.mode !== 'finalPayout') return `<h3>Fill in the contract</h3>${uploadsHTML(p)}`;
+  const from = contractFrom(p.contract);
+  const other = from === 'filler' || from === 'pdf';
+  const now = from ? `<p><b>The contract below is filled from ${FROM[from]}.</b></p>` : '<p class="muted">Nothing filled in yet. Use one source, or type the contract below.</p>';
+  const better = other && p.jobs ? `<div class="warn caution">The jobs report is loaded. For a final payout it is the better source: use it (Use this job for the contract) unless this employee is not in it.</div>` : '';
+  const inUse = (k) => (from === k || (k === 'contract' && other) ? ' <span class="src-tag use">In use</span>' : '');
+  return `<h3>Fill in the contract from one source</h3>
+  <p class="muted">Use the jobs report <b>or</b> the contract filler / signed PDF, not both: using one replaces what the other filled in.</p>${now}${better}
+  <div class="src-card${from === 'job' ? ' on' : ''}"><div class="src-head"><b>1. AptaFund's jobs report</b> <span class="src-tag rec">Recommended for a final payout</span>${inUse('job')}</div>
+  <p class="muted">It is the job AptaFund pays on: its salary, Work Days, dates and account codes are the ones the payment plan and Paid YTD were figured on, so the balance ties to AptaFund. Its stipend jobs come with it.</p>${jobsHTML(p)}</div>
+  <div class="src-or">or</div>
+  <div class="src-card${other ? ' on' : ''}"><div class="src-head"><b>2. Contract filler or signed contract PDF</b>${inUse('contract')}</div>
+  <p class="muted">The contract as written. Use it when the employee is not in the jobs report. Its full-year salary is divided by the calendar's contract days, not by the job's Work Days, so the daily rate can differ from AptaFund's job.</p>${uploadsHTML(p)}</div>`;
 }
 
 function uploadsHTML(p) {
@@ -300,7 +325,7 @@ export function viewProrated() {
   <section class="panel"><fieldset class="mode-pick"><legend>What are you calculating?</legend>
   <label><input type="radio" name="prmode" data-in="prMode" value="newHire"${p.mode === 'newHire' ? ' checked' : ''}><span><b>Mid-year start</b><small>A new hire, a rehire or a new job that starts after the contract year has begun: prorate the contract.</small></span></label>
   <label><input type="radio" name="prmode" data-in="prMode" value="finalPayout"${p.mode === 'finalPayout' ? ' checked' : ''}><span><b>Final payout</b><small>Leaving before the contract ends: the balance still owed.</small></span></label></fieldset>
-  ${jobsHTML(p)}${uploadsHTML(p)}<div id="prform">${contractForm(p)}</div>${p.mode === 'newHire' ? '' : ''}${payHTML(p)}${p.mode === 'newHire' ? extraHTML(p) : ''}${stipHTML(p)}
+  ${sourcesHTML(p)}<div id="prform">${contractForm(p)}</div>${p.mode === 'newHire' ? '' : ''}${payHTML(p)}${p.mode === 'newHire' ? extraHTML(p) : ''}${stipHTML(p)}
   <label class="fld"><span>Contract days typed by hand (exception)</span><input type="number" min="0" data-in="prDays" value="${esc(p.days)}" style="width:6em"><span class="muted hint">Leave empty: the days are counted from the calendar. A typed number is marked on the result.</span></label></section>
   <div id="prresult">${resultHTML(p)}</div><div id="prprint">${printSection(p)}</div>`));
 }
@@ -364,6 +389,7 @@ export const PR_ACT = {
     const e = p.filler?.employees[Number(p.fillerPick)];
     if (!e) return;
     p.contract = fromFiller(e, p.setup);
+    p.jobUsed = null;
     p.good = [];
     if (e.hoursPerDay != null) p.hours = String(e.hoursPerDay);
     p.fillerMsg = `Filled from ${e.name}'s row. Check each value.`;
@@ -373,7 +399,9 @@ export const PR_ACT = {
     const p = pr();
     if (!p.pdf?.fields) return;
     const pc = fromPdf(p.pdf);
-    let c = p.contract;
+    // a contract filled from the jobs report is replaced, not mixed with the PDF's values
+    let c = p.contract.fromJob ? newContract() : p.contract;
+    if (p.contract.fromJob) p.jobUsed = null;
     for (const k of ['name', 'position', 'start', 'end', 'workDays', 'installments', 'firstInstall', 'lines', 'fte']) if (pc.source[k]) c = setField(c, k, pc[k], 'pdf');
     if (pc.statedSalary) c = { ...c, statedSalary: pc.statedSalary };
     p.contract = c;
