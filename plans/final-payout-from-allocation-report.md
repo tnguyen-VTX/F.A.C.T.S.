@@ -1,6 +1,6 @@
 # Prorated Salary Calculator: a final payout read from the Employee Job With Allocation Details report
 
-Status: **approved 12/19/2026; built 12/20/2026** (steps 1-7). Open: the RGS final payout to the penny (needs RGS's files in `fixtures/`).
+Status: **approved 12/19/2026; built 12/20/2026** (steps 1-7). RGS checked 12/20/2026 on the real report and summary; open: the penny check against AptaFund, once that final payout is keyed.
 
 ## The problem
 

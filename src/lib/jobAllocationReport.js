@@ -118,7 +118,8 @@ function jobChecks(j, profile) {
     else if (profile && !isAccountCode(profile, l.code)) out.push(chk('stop', 'job-code-layout', `${who}: ${l.code} does not fit this school's account code layout.`));
   }
   if (!(j.salary > 0)) out.push(chk('stop', 'job-salary', `${who}: no salary.`));
-  if (!(j.workDays > 0)) out.push(chk('stop', 'job-days', `${who}: no work days.`));
+  // a stipend with no Work Days (RGS's short summer stipends) is a one-time payment; a salary job needs its days
+  if (!j.stipend && !(j.workDays > 0)) out.push(chk('stop', 'job-days', `${who}: no work days.`));
   if (!j.start || !j.end) out.push(chk('stop', 'job-dates', `${who}: no start or end date.`));
   else if (j.end < j.start) out.push(chk('stop', 'job-dates', `${who}: the end date is before the start date.`));
   if (j.rate != null && j.salary > 0 && j.workDays > 0 && Math.abs(j.rate * j.workDays - j.salary) > Math.max(0.05, j.workDays * 0.005))
@@ -189,9 +190,11 @@ export function contractFromJob(job, typeFor) {
 // A stipend job as a stipend card: continuous, the job's Salary over its own Work Days and dates, its account codes (a stipend
 // split over codes keeps every line), its FTE and hours. Paid YTD stays blank: the Payment Distribution Summary fills it.
 export function stipendFromJob(job) {
+  // with Work Days it is paid over them, like a contract; with none (a short summer stipend) it is a one-time payment
+  const oneTime = !(Number(job.workDays) > 0);
   return {
-    description: job.title, kind: 'continuous', amount: job.salary ?? '', rate: '', start: job.start || '', end: job.end || '', firstInstall: '',
+    description: job.title, kind: oneTime ? 'one-time' : 'continuous', amount: job.salary ?? '', rate: '', start: job.start || '', end: job.end || '', firstInstall: '',
     code: job.lines[0]?.code || '', lines: job.lines.length > 1 ? job.lines.map((l) => ({ code: l.code, percent: l.percent })) : null,
-    jobWorkDays: job.workDays ?? '', paid: '', fte: job.fte ?? '', jobHours: job.hoursPerDay ?? '', fromJob: true,
+    jobWorkDays: oneTime ? '' : job.workDays ?? '', paid: '', fte: job.fte ?? '', jobHours: job.hoursPerDay ?? '', fromJob: true,
   };
 }

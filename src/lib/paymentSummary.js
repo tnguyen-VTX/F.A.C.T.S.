@@ -109,7 +109,7 @@ export function matchStipendJobs(stipends, jobs) {
   const used = new Set();
   return (stipends || []).map((s) => {
     const cents = Math.round(Number(s.amount) * 100);
-    if (s.kind !== 'continuous' || !(cents > 0)) return null;
+    if ((s.kind !== 'continuous' && s.kind !== 'one-time') || !(cents > 0)) return null; // hourly is paid as hours come in
     const j = (jobs || []).find((x) => !used.has(x) && x.salaryCents === cents);
     if (j) used.add(j);
     return j || null;
