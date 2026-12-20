@@ -59,6 +59,12 @@ describe('Employee Job With Allocation Details report: jobs', () => {
     expect(r.notes.join(' ')).toMatch(/not run with the filter Job Status starts with Approved/);
   });
 
+  it('sees the filter when AptaFund writes it as [JobStatus] (no space)', () => {
+    const r = readJobAllocationRows(report([row({})], '[Cycle Name]: "FY26-27", [JobStatus]: Starts With Approved; Created On: 12/20/2026 1:10:10 AM'), P);
+    expect(r.approvedFilter).toBe(true);
+    expect(r.notes.join(' ')).not.toMatch(/not run with the filter/);
+  });
+
   it('a missing column loads nothing and names it', () => {
     const head = HEAD.filter((h) => h !== 'Primary');
     const r = readJobAllocationRows([['Gilbert L. Sena High School'], [], head, row({}).slice(0, 15)], P);

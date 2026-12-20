@@ -69,7 +69,7 @@ export function readJobAllocationRows(rows, profile, { keepAll = false } = {}) {
   const school = top[0] || '';
   const params = top.join(' ');
   const cycle = (params.match(/Cycle Name\]?:?\s*"?([^";,]+)/i) || [])[1]?.trim() || '';
-  const approvedFilter = /\[?Job Status\]?:?\s*(Starts With|Equals|Is)\s*"?Approved/i.test(params);
+  const approvedFilter = /\[?Job\s*Status\]?:?\s*(Starts With|Equals|Is)\s*"?Approved/i.test(params);
   const notes = [];
   const left = { notApproved: 0, hourly: 0 };
   const by = new Map();
