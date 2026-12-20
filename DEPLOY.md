@@ -1,6 +1,6 @@
 # Deploying the BAR Builder, the Journal Entry Maker and the Prorated Salary Calculator (for the site owner)
 
-All three tools are static files, built from the same code (repository `tnguyen-VTX/F.A.C.T.S.`, branch `facts-tools`). There is no server code, no database and nothing is uploaded: every report is read in the user's browser.
+All three tools are static files, built from the same code (repository `tnguyen-VTX/F.A.C.T.S.`, branch `main`; the older `facts-tools` branch is out of date, do not build from it). There is no server code, no database and nothing is uploaded: every report is read in the user's browser.
 
 ## Build
 
