@@ -59,6 +59,12 @@ describe('final payout from a report job', () => {
     expect(run({ ...c, fromJob: false, workDays: null }).stops.map((x) => x.id)).toContain('percent');
   });
 
+  it('Work Days changed by hand on the contract is the divisor used', () => {
+    const r = run(setField(job(), 'workDays', FULL + 1, 'typed'));
+    expect(r.proratedCents).toBe(Math.round((40000 / (FULL + 1)) * worked * 100));
+    expect(r.checks.find((c) => c.id === 'job-days-differ').text).toMatch(/change Work Days on the contract/);
+  });
+
   it('a job that started mid-year: its own Salary and Work Days, no special case', () => {
     const days = countWorkDays(cal, '2026-09-14', '2027-05-28');
     const r = run(job({ start: '2026-09-14', salary: Math.round((40000 * days) / FULL * 100) / 100, workDays: days }));

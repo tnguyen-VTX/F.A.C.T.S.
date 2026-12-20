@@ -150,7 +150,7 @@ export function calculate(setup, input) {
     const calDays = c.end ? countWorkDays(cal, start, c.end) : null;
     res.fromJob = { workDays: jobDays, calendarDays: calDays, fte: Number(c.fte) };
     if (jobDays > 0 && calDays != null && calDays !== jobDays)
-      checks.push(chk('warn', 'job-days-differ', `The report's Work Days for this job are ${jobDays}, but the ${type.name} work calendar counts ${calDays} work days from ${start} to ${c.end}. Check the job's dates and the calendar before trusting the daily amount.`));
+      checks.push(chk('warn', 'job-days-differ', `The report's Work Days for this job are ${jobDays}, but the ${type.name} work calendar counts ${calDays} work days from ${start} to ${c.end}. The daily amount uses the job's ${jobDays} Work Days, as AptaFund does; if that is wrong, change Work Days on the contract.`));
     if (input.paid?.planCents != null && Number.isFinite(Number(c.salary)) && input.paid.planCents !== toCents(Number(c.salary)))
       checks.push(chk('warn', 'job-plan-differs', `The Payment Distribution Summary's plan for this job is ${money(input.paid.planCents)}, but the report's Salary is ${money(toCents(Number(c.salary)))}. One of the two reports is likely out of date.`));
   }
