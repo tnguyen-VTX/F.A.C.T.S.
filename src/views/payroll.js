@@ -14,7 +14,7 @@ import { loadSetup, saveSetup } from '../lib/payrollSetupStore.js';
 import { calendarTotal } from '../lib/prorate.js';
 import { applyPayPeriods, calendarRanges, checkPayCalendars, readPayPeriodsFile } from '../lib/payPeriodsReport.js';
 import { keepOpen } from './keepOpen.js';
-import { usDates } from '../lib/proratedPrint.js';
+import { checkKey, usDates } from '../lib/proratedPrint.js';
 import { savedJobTypes, setJobType } from '../lib/jobTypes.js';
 import { calKey, reportCalendars, suggestCalendarType, typeForReportPosition } from '../lib/positionReport.js';
 
@@ -48,14 +48,22 @@ const levelMark = { stop: '⛔', warn: '⚠️', ok: '✓', info: 'ℹ' };
 
 function checksHTML(p) {
   const list = [...validateSetup(p.setup).filter((c) => c.level !== 'ok'), ...(p.reads.length ? colorChecks(p.reads, p.setup.colorMap) : [])];
+  // a warning the user has looked at can be marked good: saved with the setup (rules.goodChecks), back if its wording changes; a stop never can
+  const good = new Set(p.setup.rules?.goodChecks || []);
+  const isGood = (c) => c.level === 'warn' && good.has(checkKey(c));
   const stops = list.filter((c) => c.level === 'stop');
-  const rest = list.filter((c) => c.level !== 'stop');
-  const row = (c) => `<li>${levelMark[c.level] || ''} ${esc(c.text)}</li>`;
+  const rest = list.filter((c) => c.level !== 'stop' && !isGood(c));
+  const marked = list.filter(isGood);
+  const row = (c) => `<li>${levelMark[c.level] || ''} ${esc(c.text)}${c.level === 'warn' ? ` <button class="btn small" data-act="payCheckOk" data-key="${esc(checkKey(c))}">Mark as good</button>` : ''}</li>`;
   return `<section class="panel"><h2>Checks</h2>${
     stops.length
       ? `<div class="warn"><b>This setup cannot be used yet:</b><ul>${stops.map(row).join('')}</ul></div>`
       : '<p class="muted">✓ Nothing stops this setup from being used.</p>'
-  }${rest.length ? `<ul class="plain">${rest.map(row).join('')}</ul>` : ''}</section>`;
+  }${rest.length ? `<ul class="plain">${rest.map(row).join('')}</ul>` : ''}${
+    marked.length
+      ? `<details class="good-checks"><summary>✓ ${marked.length} warning${marked.length > 1 ? 's' : ''} marked good</summary><ul class="plain">${marked.map((c) => `<li class="muted">✓ ${esc(c.text)} <button class="btn small" data-act="payCheckUndo" data-key="${esc(checkKey(c))}">Undo</button></li>`).join('')}</ul><p class="muted">Saved with this school's payroll setup (and in the setup file).</p></details>`
+      : ''
+  }</section>`;
 }
 
 function colorsHTML(p) {
@@ -349,7 +357,23 @@ const refresh = () => {
 };
 const buf = async (t) => new Uint8Array(await t.files[0].arrayBuffer());
 
+const setGood = (p, keys) => {
+  p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), goodChecks: keys } };
+  if (!keys.length) delete p.setup.rules.goodChecks;
+  persist();
+  const el = $('#paychecks');
+  if (el) keepOpen(el, usDates(checksHTML(p)));
+};
 export const PAY_ACT = {
+  payCheckOk: (t) => {
+    const p = pay();
+    const keys = p.setup.rules?.goodChecks || [];
+    if (!keys.includes(t.dataset.key)) setGood(p, [...keys, t.dataset.key]);
+  },
+  payCheckUndo: (t) => {
+    const p = pay();
+    setGood(p, (p.setup.rules?.goodChecks || []).filter((k) => k !== t.dataset.key));
+  },
   payApplyCals: () => {
     const p = pay();
     if (unconfirmed(p)) return;
