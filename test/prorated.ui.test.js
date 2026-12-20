@@ -210,7 +210,7 @@ describe('printing the result', () => {
 });
 
 describe('marking a warning as good', () => {
-  it('clears it from the checks, lists it as marked good with Undo, moves it on the printout, and never offers it for a stop', () => {
+  it('clears it from the checks, lists it as marked good with Undo, never prints it, and never offers it for a stop', () => {
     click($('.nav button[data-v="payroll"]'));
     click($('.nav button[data-v="prorated"]'));
     input($('input[data-k="name"]'), 'Doe, Jane');
@@ -223,12 +223,12 @@ describe('marking a warning as good', () => {
     const btns = [...document.querySelectorAll('button[data-act="prCheckOk"]')];
     expect(btns.length).toBeGreaterThan(0);
     const text = btns[0].closest('li').textContent.replace('Mark as good', '').replace(/^\S+\s/, '').trim();
-    expect($('#prprint').textContent).toMatch(/Warnings/);
+    expect($('#prprint').textContent).not.toMatch(/Warnings/); // the printout has no warnings section
     click(btns[0]);
     expect(document.querySelectorAll('button[data-act="prCheckOk"]').length).toBe(btns.length - 1);
     expect($('.good-checks summary').textContent).toMatch(/1 warning marked good/);
     expect($('.good-checks').textContent).toContain(text.slice(0, 30));
-    expect($('#prprint').textContent).toMatch(/Warnings checked and marked good/);
+    expect($('#prprint').textContent).not.toMatch(/Warnings/);
     // a stop has no button
     input($('input[data-in="prLine"][data-i="0"][data-k="percent"]'), '90');
     expect([...document.querySelectorAll('#prresult li')].filter((li) => /⛔/.test(li.textContent)).every((li) => !li.querySelector('button'))).toBe(true);
