@@ -50,6 +50,15 @@ describe('final payout from a report job', () => {
     expect(Math.abs(typed.proratedCents - half.proratedCents)).toBeLessThanOrEqual(1);
   });
 
+  it('a job split over codes at 99.99% (AptaFund rounds each percentage) runs; the cents still add up to the payout', () => {
+    const c = setField(job(), 'lines', [{ code: '11000-1000-51100-1010-000001-1411-00000', percent: 33.33 }, { code: '24101-1000-51100-1010-000001-1411-00000', percent: 33.33 }, { code: '24106-1000-51100-1010-000001-1411-00000', percent: 33.33 }], 'job');
+    const r = run(c);
+    expect(r.stops).toEqual([]);
+    expect(r.aptafund.newJob.accounts.reduce((a, x) => a + x.cents, 0)).toBe(r.totalPayoutCents);
+    // a typed contract still needs exactly 100
+    expect(run({ ...c, fromJob: false, workDays: null }).stops.map((x) => x.id)).toContain('percent');
+  });
+
   it('a job that started mid-year: its own Salary and Work Days, no special case', () => {
     const days = countWorkDays(cal, '2026-09-14', '2027-05-28');
     const r = run(job({ start: '2026-09-14', salary: Math.round((40000 * days) / FULL * 100) / 100, workDays: days }));
