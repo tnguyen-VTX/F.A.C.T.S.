@@ -185,3 +185,55 @@ describe('printing the result', () => {
     expect(document.body.classList.contains('printing-pr')).toBe(false);
   });
 });
+
+describe('final payout from the jobs report (Employee Job With Allocation Details)', () => {
+  it('picks the employee, fills the job, confirms the contract type once, adds the stipends', async () => {
+    const st = await import('../src/state.js');
+    const { pr } = await import('../src/views/prorated.js');
+    const { loadSetup } = await import('../src/lib/payrollSetupStore.js');
+    const { countWorkDays } = await import('../src/lib/prorate.js');
+    st.UI.pr = null;
+    click($('.nav button[data-v="payroll"]'));
+    click($('.nav button[data-v="prorated"]'));
+    click($('input[data-in="prMode"][value="finalPayout"]'));
+    const cal = pr().setup.calendars.teachers;
+    const days = countWorkDays(cal, '2026-08-03', '2027-05-28');
+    const A = '11000-1000-51100-1010-001707-1411', B = '24101-1000-51100-2000-001707-1411', S = '11000-1000-51300-1010-001707-1411';
+    const d = (y, m, day) => new Date(Date.UTC(y, m - 1, day));
+    const head = ['Job Status', 'Display Name', 'Job Name', 'Designation', 'FTE', 'Hours Per Day', 'Allocated Amount', 'Percentage (%)', 'Account Code', 'Rate', 'Salary', 'Start Date', 'End Date', 'Job Type', 'Work Days', 'Primary'];
+    const job = (o) => ['Approved', 'Doe, Jane', 'Teachers', null, 0.5, 3.75, 1, 60, A, 20000 / days, 20000, d(2026, 8, 3), d(2027, 5, 28), 'Salary', days, 'Yes'].map((v, i) => (o[i] !== undefined ? o[i] : v));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Gilbert L. Sena High School'], ['Employee Job With Allocation Details Report'], ['[Cycle Name]: "FY2027", [Job Status]: Starts With Approved'], [], head,
+      job({}), job({ 7: 40, 8: B }), job({ 2: 'Stipend', 3: 'Club Sponsor', 4: 0, 5: 0.1, 7: 100, 8: S, 9: 1000 / days, 10: 1000, 15: 'No' })], { cellDates: true }), 'Report');
+    pick($('input[data-in="prJobsFile"]'), file(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), 'jobs.xlsx'));
+    await flush();
+    expect($('#main').textContent).toMatch(/2 Approved job\(s\) for 1 employee\(s\) read from jobs\.xlsx/);
+    input($('select[data-in="prJobsPick"]'), 'Doe, Jane');
+    expect($('#main').textContent).toMatch(new RegExp(`Teachers: 8/3/2026 to 5/28/2027, ${days} Work Days, salary 20,000\\.00, FTE 0\\.5`));
+    click($('[data-act="prUseJob"]'));
+    expect(pr().contract).toMatchObject({ fromJob: true, salary: 20000, workDays: days, fte: 0.5, contractTypeId: 'teachers' });
+    expect(pr().contract.lines).toEqual([{ code: A, percent: 60 }, { code: B, percent: 40 }]);
+    expect($('input[data-in="prC"][data-k="workDays"]').value).toBe(String(days));
+    expect($('#main').textContent).toMatch(/Job salary from the jobs report/);
+    // the Job Name + Work Days match: suggested (a contract type of that name), confirmed once, saved in the school's setup
+    expect($('#main').textContent).toMatch(/Suggested from a contract type of that name/);
+    click($('[data-act="prJobTypeOk"]'));
+    expect(loadSetup(st.storage, st.PF.active, 'FY2027').rules.jobTypes).toEqual({ [`Teachers|${days}`]: 'teachers' });
+    expect($('#main').textContent).toMatch(/Contract type Teachers: the school's match for Teachers/);
+    click($('[data-act="prJobStips"]'));
+    expect(pr().stipends.map((s) => [s.description, s.amount, s.jobWorkDays, s.code])).toEqual([['Stipend - Club Sponsor', 1000, days, S]]);
+    expect($('[data-act="prJobStips"]')).toBeNull(); // nothing left to add
+    input($('input[data-in="prLast"]'), '2026-09-30');
+    const worked = countWorkDays(cal, '2026-08-03', '2026-09-30');
+    const r = $('#prresult').textContent;
+    expect(r).toMatch(new RegExp(`daily amount = job salary / the job's ${days} Work Days`));
+    const earned = Math.round((20000 / days) * worked * 100);
+    expect(r).toContain((earned / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }));
+    expect(r).toMatch(/Enter in AptaFund: final payout/);
+    expect(r).toContain(A);
+    expect(r).toContain(B);
+    expect(r).toContain(S);
+    expect($('#prprint').textContent).toMatch(/Daily rate \(Salary \/ Work Days\)/);
+    expect($('#prprint').textContent).toMatch(/Employee Job With Allocation Details report \(jobs\.xlsx\)/);
+  });
+});

@@ -11,6 +11,7 @@ import { isAccountCode } from './profile.js';
 import { serialToISO } from './format.js';
 import { sameName } from './contractPdf.js';
 import { fiscalYearOf, schoolMatches } from './reportCheck.js';
+import { newContract, setField } from './contractRecord.js';
 
 export const REPORT_NAME = 'Employee Job With Allocation Details report';
 
@@ -169,4 +170,28 @@ export async function readJobAllocationFile(file, profile, opts) {
   const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
   const ws = wb.Sheets[wb.SheetNames[0]];
   return readJobAllocationRows(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null }), profile, opts);
+}
+
+// A report job as the calculator's contract (final payout only): every field marked "from the jobs report" ('job'), fromJob set
+// so the calculation uses Salary / Work Days with no second FTE. The contract type is the confirmed or suggested Job Name + Work
+// Days match (typeFor: typeForJob from jobTypes.js), or left to choose.
+export function contractFromJob(job, typeFor) {
+  let c = { ...newContract(), fromJob: true };
+  const put = (k, v) => { if (v != null && v !== '') c = setField(c, k, v, 'job'); };
+  put('name', job.employee); put('position', job.jobName); put('salary', job.salary); put('fte', job.fte); put('start', job.start); put('end', job.end);
+  put('workDays', job.workDays); put('hoursPerDay', job.hoursPerDay);
+  c = setField(c, 'lines', job.lines.map((l) => ({ code: l.code, percent: l.percent })), 'job');
+  const t = typeFor ? typeFor(job) : null;
+  if (t?.id) c = { ...setField(c, 'contractTypeId', t.id, 'job'), jobTypeHow: t.how };
+  return c;
+}
+
+// A stipend job as a stipend card: continuous, the job's Salary over its own Work Days and dates, its account codes (a stipend
+// split over codes keeps every line), its FTE and hours. Paid YTD stays blank: the Payment Distribution Summary fills it.
+export function stipendFromJob(job) {
+  return {
+    description: job.title, kind: 'continuous', amount: job.salary ?? '', rate: '', start: job.start || '', end: job.end || '', firstInstall: '',
+    code: job.lines[0]?.code || '', lines: job.lines.length > 1 ? job.lines.map((l) => ({ code: l.code, percent: l.percent })) : null,
+    jobWorkDays: job.workDays ?? '', paid: '', fte: job.fte ?? '', jobHours: job.hoursPerDay ?? '', fromJob: true,
+  };
 }

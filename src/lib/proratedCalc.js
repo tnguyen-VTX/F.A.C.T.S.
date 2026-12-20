@@ -44,7 +44,7 @@ const numOr = (v, d) => (v === '' || v == null || !isFinite(Number(v)) ? d : Num
 export function stipendResult(s, ctx) {
   const { setup, cal, payCalendar, lastDay, contractDays, hoursPerDay, contractStart, contractEnd } = ctx;
   const sched = setup.paySchedule;
-  const out = { description: s.description || 'Stipend', kind: s.kind, code: s.code || '', amountCents: s.amount != null ? toCents(s.amount) : 0, notes: [], checks: [],
+  const out = { description: s.description || 'Stipend', kind: s.kind, code: s.code || '', lines: Array.isArray(s.lines) && s.lines.filter((l) => l.code).length > 1 ? s.lines.filter((l) => l.code) : null, amountCents: s.amount != null ? toCents(s.amount) : 0, notes: [], checks: [],
     // a stipend is its own AptaFund job that must not count as a position: FTE 0 and 0.10 hours per day (a school's setup may say otherwise)
     // a stipend's own FTE and hours (from the stipend filler or typed) win over the school's default
     fte: numOr(s.fte, setup.rules?.stipendFte ?? 0), hoursPerDay: numOr(s.jobHours, setup.rules?.stipendHoursPerDay ?? 0.1) };
@@ -248,7 +248,7 @@ export function calculate(setup, input) {
     if (res.aptafund?.kind === 'finalPayout' && res.stipendPayCents) {
       const job = res.aptafund.newJob;
       const parts = [...job.accounts];
-      for (const s of res.stipends) if (s.kind !== 'hourly' && s.payCents > 0) parts.push(...(s.code ? [{ code: s.code, cents: s.payCents }] : allocate(s.payCents, lines)));
+      for (const s of res.stipends) if (s.kind !== 'hourly' && s.payCents > 0) parts.push(...(s.lines ? allocate(s.payCents, s.lines) : s.code ? [{ code: s.code, cents: s.payCents }] : allocate(s.payCents, lines)));
       job.accounts = mergeAccounts(parts, res.totalPayoutCents);
       job.salary = fromCents(res.totalPayoutCents);
       job.salaryBalance = fromCents(res.balanceCents || 0);

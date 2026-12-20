@@ -15,9 +15,12 @@ import { fromCents } from '../lib/prorate.js';
 import { abbrevOf } from '../lib/profile.js';
 import { printFileName, printHTML, printModel, usDates } from '../lib/proratedPrint.js';
 import { keepOpen } from './keepOpen.js';
+import { contractFromJob, employeeJobs, employeeNames, loadQuestion, readJobAllocationFile, stipendFromJob } from '../lib/jobAllocationReport.js';
+import { jobKey, setJobType, typeForJob } from '../lib/jobTypes.js';
+import { saveSetup } from '../lib/payrollSetupStore.js';
 
 const fyKey = () => `FY${FY.value}`;
-const SRC = { hand: 'typed', filler: 'from the filler', pdf: 'from the PDF', setup: 'from the school\'s positions' };
+const SRC = { hand: 'typed', filler: 'from the filler', pdf: 'from the PDF', setup: 'from the school\'s positions', job: 'from the jobs report' };
 const money = (c) => (c == null ? '' : fromCents(c).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const dollars = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const mark = { stop: '⛔', warn: '⚠️', ok: '✓' };
@@ -26,7 +29,7 @@ export function pr() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pr || UI.pr.key !== key) {
     UI.pr = { key, setup: loadSetup(storage, PF.active, fyKey()), mode: 'newHire', contract: newContract(), hours: '', dock: '', dockUsd: '', lastDay: '', paidTyped: '', days: '', extra: [], stipends: [],
-      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfs: [], pdfPick: '', pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', jobs: null, files: {} };
+      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfs: [], pdfPick: '', pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', jobs: null, jobPick: '', jobChoice: '', jobMsg: '', jobTypeSel: '', jobAsk: null, jobUsed: null, files: {} };
   }
   return UI.pr;
 }
@@ -41,13 +44,18 @@ const fld = (label, inner, hint = '') => `<label class="fld"><span>${label}</spa
 function paidOf(p) {
   if (p.mode !== 'finalPayout') return p.paidTyped === '' ? null : { dollars: Number(p.paidTyped), source: 'typed' };
   const job = selectedJob(p);
-  if (job) return { cents: job.paidYtdCents, paidThrough: job.paidThrough, periods: job.periods, source: `Payment Distribution Summary${p.files?.summary ? ' ' + p.files.summary : ''}${p.summary?.createdOn ? ', run ' + p.summary.createdOn : ''}, ${job.job || 'job'} ${job.ordinal ?? ''}`.trim() };
+  if (job) return { cents: job.paidYtdCents, planCents: job.salaryCents, paidThrough: job.paidThrough, periods: job.periods, source: `Payment Distribution Summary${p.files?.summary ? ' ' + p.files.summary : ''}${p.summary?.createdOn ? ', run ' + p.summary.createdOn : ''}, ${job.job || 'job'} ${job.ordinal ?? ''}`.trim() };
   return p.paidTyped === '' ? null : { dollars: Number(p.paidTyped), source: 'typed' };
 }
 const jobChoices = (p) => (p.summary ? p.summary.jobs.filter((j) => sameName(j.employee, p.contract.name)) : []);
 function selectedJob(p) {
   const ch = jobChoices(p);
   if (ch.length === 1) return ch[0];
+  // a contract from the jobs report: the summary job whose plan is the report's Salary, when exactly one is
+  if (p.contract.fromJob && p.sumPick === '' && p.contract.salary != null) {
+    const hit = ch.filter((j) => j.salaryCents === Math.round(Number(p.contract.salary) * 100) && !/stipend/i.test(`${j.job} ${j.type}`));
+    if (hit.length === 1) return hit[0];
+  }
   return ch.find((j) => String(j.ordinal) === String(p.sumPick)) || null;
 }
 
@@ -60,7 +68,7 @@ function compute(p) {
   const stip = p.stipends.filter((s) => s.kind);
   const jobs = stipJobsFor(p, stip);
   return calculate(p.setup, {
-    mode: p.mode, contract: p.contract, hoursPerDay: p.hours === '' ? null : Number(p.hours), dockHours: Number(p.dock) || 0, dockDollars: Number(p.dockUsd) || 0, lastDay: p.lastDay,
+    mode: p.mode, contract: p.mode === 'finalPayout' ? p.contract : { ...p.contract, fromJob: false }, hoursPerDay: p.hours === '' ? null : Number(p.hours), dockHours: Number(p.dock) || 0, dockDollars: Number(p.dockUsd) || 0, lastDay: p.lastDay,
     paid: paidOf(p), paidBlocked: p.mode === 'finalPayout' && jobChoices(p).length > 1 && !selectedJob(p) ? 'Choose the job in the Payment Distribution Summary: this employee has more than one.' : '', extraSegments: p.extra.filter((s) => s.salary && s.start && s.end).map((s) => ({ salary: Number(s.salary), fte: Number(s.fte) || 1, start: s.start, end: s.end })),
     daysOverride: p.days === '' ? null : Number(p.days), stipends: stip.map((s, i) => ({ ...s, amount: s.amount === '' ? null : Number(s.amount), rate: s.rate === '' ? null : Number(s.rate), ...(p.mode === 'finalPayout' && (s.paid === '' || s.paid == null) && jobs[i] ? { paid: jobs[i].paidYtdCents / 100, paidSource: `Payment Distribution Summary, job ${jobs[i].ordinal}` } : {}) })),
   });
@@ -70,7 +78,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 function printCtx(p) {
   const prof = PF.profiles[PF.active] || {};
   const f = p.files || {};
-  const contractSrc = [p.contract.source && Object.values(p.contract.source).includes('filler') && `filler${f.filler ? ' (' + f.filler + ')' : ''}`, Object.values(p.contract.source || {}).includes('pdf') && `PDF${f.pdf ? ' (' + f.pdf + ')' : ''}`, Object.values(p.contract.source || {}).includes('hand') && 'typed'].filter(Boolean).join(', ');
+  const contractSrc = [p.contract.source && Object.values(p.contract.source).includes('filler') && `filler${f.filler ? ' (' + f.filler + ')' : ''}`, Object.values(p.contract.source || {}).includes('pdf') && `PDF${f.pdf ? ' (' + f.pdf + ')' : ''}`, Object.values(p.contract.source || {}).includes('job') && `Employee Job With Allocation Details report${f.jobs ? ' (' + f.jobs + ')' : ''}`, Object.values(p.contract.source || {}).includes('hand') && 'typed'].filter(Boolean).join(', ');
   return { school: prof.name || PF.active, abbrev: abbrevOf(prof), fiscalYear: fyKey(), preparedOn: todayIso(), balloonPayDate: p.setup?.paySchedule?.balloonPayDate || '', sources: { contract: contractSrc || 'typed', setupSavedAt: p.setup?.savedAt } };
 }
 function resultHTML(p) {
@@ -82,7 +90,7 @@ function resultHTML(p) {
   if (!r.proratedCents && !r.segments) return head;
   const kv = (rows) => `<table class="t"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('')}</tbody></table>`;
   const seg = r.segments
-    ? `<h3>The calculation</h3>${r.proratedContract ? `<p class="muted">The salary typed, ${dollars(r.proratedContract.total)}, is the contract's prorated total for its ${r.proratedContract.windowDays} work days (${esc(r.contract.start)} to ${esc(r.contract.end)}). The daily rate is that total divided by ${r.proratedContract.windowDays}; the full-year equivalent on the ${r.contractDays}-day calendar is ${dollars(r.proratedContract.fullYear)}.</p>` : ''}<div class="scroll"><table class="t"><thead><tr><th></th><th>Full-year salary</th><th>Contract days</th><th>Daily rate</th><th>Work days</th><th>FTE</th><th>Pro-rated</th></tr></thead><tbody>${r.segments
+    ? `<h3>The calculation</h3>${r.fromJob ? `<p class="muted">From the employee's job in AptaFund: daily amount = job salary / the job's ${r.fromJob.workDays} Work Days, times the work days to the last day. FTE (${r.fromJob.fte}) is already in the job salary, so it is not applied again.</p>` : ''}${r.proratedContract ? `<p class="muted">The salary typed, ${dollars(r.proratedContract.total)}, is the contract's prorated total for its ${r.proratedContract.windowDays} work days (${esc(r.contract.start)} to ${esc(r.contract.end)}). The daily rate is that total divided by ${r.proratedContract.windowDays}; the full-year equivalent on the ${r.contractDays}-day calendar is ${dollars(r.proratedContract.fullYear)}.</p>` : ''}<div class="scroll"><table class="t"><thead><tr><th></th><th>${r.fromJob ? 'Job salary' : 'Full-year salary'}</th><th>${r.fromJob ? "The job's Work Days" : 'Contract days'}</th><th>Daily rate</th><th>Work days</th><th>FTE</th><th>Pro-rated</th></tr></thead><tbody>${r.segments
         .map((s) => `<tr><td>${esc(s.label || '')} ${esc(s.start)} to ${esc(s.end)}</td><td class="num">${dollars(s.salary)}</td><td class="num">${s.contractDays}</td><td class="num">${s.daily.toFixed(4)}</td><td class="num">${s.workDays}${s.workDays !== s.counted ? ' (typed)' : ''}</td><td class="num">${s.fte}</td><td class="num">${money(s.grossCents)}</td></tr>`)
         .join('')}</tbody></table></div>
     ${kv([
@@ -133,19 +141,61 @@ function contractForm(p) {
   const c = p.contract;
   const types = p.setup.contractTypes;
   const lines = [0, 1, 2].map((i) => c.lines[i] || { code: '', percent: '' });
-  return `<h3>Contract</h3>
+  const job = c.fromJob && p.mode === 'finalPayout';
+  return `<h3>${job ? "Contract (the employee's job in AptaFund)" : 'Contract'}</h3>
   <div class="grid2">
   ${fld('Employee name' + ' ' + badge(c, 'name'), `<input type="text" data-in="prC" data-k="name" value="${esc(c.name)}" placeholder="Last, First">`)}
   ${fld('Position' + ' ' + badge(c, 'position'), `<input type="text" list="prPositions" data-in="prC" data-k="position" data-struct="1" value="${esc(c.position)}"><datalist id="prPositions">${[...(p.setup.positions || []), ...((PF.profiles[PF.active]?.positions) || []).filter((x) => x.active !== false)].filter((x, i, a) => a.findIndex((y) => y.title === x.title) === i).map((x) => `<option value="${esc(x.title)}">`).join('')}</datalist>`, (p.setup.positions || []).length ? 'Choose from this school\'s positions to fill in the contract type.' : 'This school has no positions listed on Payroll setup yet.')}
   ${fld('Contract type ' + badge(c, 'contractTypeId'), `<select data-in="prC" data-k="contractTypeId" data-struct="1"><option value="">Choose…</option>${types.map((t) => `<option value="${esc(t.id)}"${c.contractTypeId === t.id ? ' selected' : ''}>${esc(t.name)}${t.declaredDays ? ' (' + t.declaredDays + ' days)' : ''}</option>`).join('')}</select>`, c.typeSuggestion ? `Suggested from the ${c.typeSuggestion === 'days' ? 'contract days' : 'name'}; check it.` : 'Sets the work calendar and the pay calendar.')}
-  ${fld('Full-year, full-time salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, 'The daily rate always uses the full-year salary. FTE is applied afterward.')}
-  <label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>
-  ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`)}
+  ${job
+    ? `${fld('Job salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, "AptaFund's salary for this job's dates, with the FTE already in it.")}
+  ${fld('Work Days ' + badge(c, 'workDays'), `<input type="number" step="0.5" min="0" data-in="prC" data-k="workDays" value="${c.workDays ?? ''}">`, 'The job\'s Work Days in AptaFund. Daily amount = Job salary / Work Days.')}`
+    : `${fld('Full-year, full-time salary ' + badge(c, 'salary'), `<input type="number" step="0.01" min="0" data-in="prC" data-k="salary" value="${c.salary ?? ''}">`, 'The daily rate always uses the full-year salary. FTE is applied afterward.')}
+  <label class="chk"><input type="checkbox" data-in="prC" data-k="salaryProrated"${c.salaryProrated ? ' checked' : ''}> The salary above is the contract's prorated total (a mid-year start), not a full-year salary</label>`}
+  ${fld('FTE ' + badge(c, 'fte'), `<input type="number" step="0.001" min="0" max="1" data-in="prC" data-k="fte" value="${c.fte ?? ''}">`, job ? 'Shown for information: the job salary already has it.' : '')}
   ${fld('Hours per day', `<input type="number" step="0.25" min="0" data-in="prHours" value="${esc(p.hours === '' ? (c.hoursPerDay ?? '') : p.hours)}">`, 'Needed for the hourly rate and dock pay.')}
   ${fld('Start date ' + badge(c, 'start'), `<input type="date" data-in="prC" data-k="start" value="${esc(c.start)}">`)}
   ${fld(p.mode === 'finalPayout' ? 'Contract end date ' + badge(c, 'end') : 'End date ' + badge(c, 'end'), `<input type="date" data-in="prC" data-k="end" value="${esc(c.end)}">`, p.mode === 'newHire' ? 'Usually the contract type\'s last day.' : '')}
   </div>
   <h4>Account codes <span class="muted">(percent of the salary)</span></h4>${lines.map((l, i) => `<div class="filters"><label>Code<input type="text" size="42" data-in="prLine" data-i="${i}" data-k="code" list="prCodes" value="${esc(l.code)}"></label><label>%<input type="number" step="0.01" min="0" max="100" style="width:6em" data-in="prLine" data-i="${i}" data-k="percent" value="${l.percent ?? ''}"></label></div>`).join('')}${codeList()}`;
+}
+
+// At a final payout: the employee's job and stipends from AptaFund's Employee Job With Allocation Details report
+// (plan: plans/final-payout-from-allocation-report.md). Loaded here or on Load reports; kept only in this page unless saved there.
+const jobsOf = (p) => (p.jobs && p.jobPick ? employeeJobs(p.jobs, p.jobPick) : null);
+const pickedJob = (p) => { const e = jobsOf(p); return e ? e.salaryJob || e.choices[Number(p.jobChoice)] || null : null; };
+const typeName = (p, id) => p.setup.contractTypes.find((t) => t.id === id)?.name || id;
+function jobsHTML(p) {
+  if (p.mode !== 'finalPayout') return '';
+  const e = jobsOf(p);
+  const job = pickedJob(p);
+  const names = p.jobs ? employeeNames(p.jobs) : [];
+  const dateRange = (j) => `${j.start} to ${j.end}`;
+  let detail = '';
+  if (e) {
+    const pick = !e.salaryJob && e.choices.length > 1 ? `<div class="filters"><label>Which job<select data-in="prJobChoice"><option value="">Choose…</option>${e.choices.map((j, i) => `<option value="${i}"${String(i) === p.jobChoice ? ' selected' : ''}>${esc(j.title)} (${esc(j.type)}, ${esc(dateRange(j))}, ${dollars(j.salary)})</option>`).join('')}</select></label></div>` : '';
+    const stops = e.checks.filter((c) => c.level === 'stop' && c.id !== 'job-pick');
+    const fresh = e.stipends.filter((j) => !listed(p, stipendFromJob(j)));
+    detail = `${pick}${stops.length ? `<ul class="plain">${stops.map((c) => `<li>${mark.stop} ${esc(c.text)}</li>`).join('')}</ul>` : ''}
+    ${job ? `<p><b>${esc(job.title)}</b>: ${esc(dateRange(job))}, ${job.workDays} Work Days, salary ${dollars(job.salary)}, FTE ${job.fte ?? ''}, ${job.hoursPerDay ?? ''} hours per day; ${job.lines.map((l) => `${esc(l.code)} ${l.percent}%`).join(', ')}.</p>
+    <div class="toolbar"><button class="btn" data-act="prUseJob">Use this job for the contract</button></div>` : ''}
+    ${e.stipends.length ? `<p>${e.stipends.length} stipend job(s): ${e.stipends.map((j) => `${esc(j.title)} (${dollars(j.salary)})`).join(', ')}.</p>${fresh.length ? `<div class="toolbar"><button class="btn" data-act="prJobStips">Add ${fresh.length === e.stipends.length ? `these ${fresh.length}` : `the remaining ${fresh.length}`} stipend${fresh.length === 1 ? '' : 's'}</button></div>` : '<p class="muted">All added below.</p>'}` : ''}`;
+  }
+  // the contract type of a job contract: the Job Name + Work Days match, confirmed once for the school
+  let match = '';
+  if (p.contract.fromJob && p.jobUsed) {
+    const j = p.jobUsed;
+    const t = typeForJob(p.setup, j);
+    const sel = p.jobTypeSel || p.contract.contractTypeId || t?.id || '';
+    match = t?.how === 'confirmed'
+      ? `<p class="muted">Contract type ${esc(typeName(p, t.id))}: the school's match for ${esc(j.jobName)} with ${j.workDays} Work Days (change it on Payroll setup).</p>`
+      : `<div class="filters"><label>Contract type for ${esc(j.jobName)} with ${j.workDays} Work Days<select data-in="prJobType"><option value="">Choose…</option>${p.setup.contractTypes.map((x) => `<option value="${esc(x.id)}"${sel === x.id ? ' selected' : ''}>${esc(x.name)}${x.declaredDays ? ' (' + x.declaredDays + ' days)' : ''}</option>`).join('')}</select></label><button class="btn" data-act="prJobTypeOk"${sel ? '' : ' disabled'}>Confirm this match</button></div><p class="muted">${t ? `Suggested from ${t.how === 'position' ? "the school's position of that title" : t.how === 'name' ? 'a contract type of that name' : 'the contract type with those days'}. ` : ''}Confirmed once, it is saved in this school's Payroll setup and used for every ${esc(j.jobName)} job with ${j.workDays} Work Days.</p>`;
+  }
+  return `<h3>From AptaFund's jobs report</h3><div class="toolbar"><label class="btn">Employee Job With Allocation Details report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="prJobsFile" hidden></label> <span class="muted">Run with the Primary column and Job Status starts with Approved. Fills in the employee's job and stipends. Paid YTD still comes from the Payment Distribution Summary.</span></div>
+  ${p.jobAsk ? `<div class="warn">${esc(p.jobAsk.text)}</div><div class="toolbar"><button class="btn" data-act="prJobsAccept">Load anyway</button><button class="btn" data-act="prJobsDiscard">Choose another file</button></div>` : ''}
+  ${p.jobMsg ? `<p class="muted">${esc(p.jobMsg)}</p>` : ''}
+  ${names.length ? `<div class="filters"><label>Employee in the jobs report<select data-in="prJobsPick"><option value="">Choose…</option>${names.map((n) => `<option${n === p.jobPick ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>` : ''}
+  ${detail}${match}`;
 }
 
 function uploadsHTML(p) {
@@ -236,7 +286,7 @@ export function viewProrated() {
   keepOpen(main, usDates(`<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. A new hire's prorated contract amount, or the balance for a final payout. Nothing here is saved: the printed page is the record. Calendars and the pay schedule come from this school's payroll setup.</p></header>
   <section class="panel"><div class="filters"><label class="chk"><input type="radio" name="prmode" data-in="prMode" value="newHire"${p.mode === 'newHire' ? ' checked' : ''}> New hire (prorate a contract)</label>
   <label class="chk"><input type="radio" name="prmode" data-in="prMode" value="finalPayout"${p.mode === 'finalPayout' ? ' checked' : ''}> Final payout (leaving before the contract ends)</label></div>
-  ${uploadsHTML(p)}<div id="prform">${contractForm(p)}</div>${p.mode === 'newHire' ? '' : ''}${payHTML(p)}${p.mode === 'newHire' ? extraHTML(p) : ''}${stipHTML(p)}
+  ${jobsHTML(p)}${uploadsHTML(p)}<div id="prform">${contractForm(p)}</div>${p.mode === 'newHire' ? '' : ''}${payHTML(p)}${p.mode === 'newHire' ? extraHTML(p) : ''}${stipHTML(p)}
   <label class="fld"><span>Contract days typed by hand (exception)</span><input type="number" min="0" data-in="prDays" value="${esc(p.days)}" style="width:6em"><span class="muted hint">Leave empty: the days are counted from the calendar. A typed number is marked on the result.</span></label></section>
   <div id="prresult">${resultHTML(p)}</div><div id="prprint">${printSection(p)}</div>`));
 }
@@ -313,6 +363,50 @@ export const PR_ACT = {
     p.pdfMsg = `${fresh.length} stipend(s) added from the PDF${st.length > fresh.length ? `; ${st.length - fresh.length} already listed, not added again` : ''}. Check each one below.`;
     redraw();
   },
+  prUseJob: () => {
+    const p = pr();
+    const job = pickedJob(p);
+    if (!job) return;
+    p.contract = contractFromJob(job, (j) => typeForJob(p.setup, j));
+    p.jobUsed = job;
+    p.jobTypeSel = '';
+    if (job.hoursPerDay != null) { p.hours = String(job.hoursPerDay); p.hoursFrom = 'job'; }
+    p.sumPick = '';
+    p.jobMsg = `Filled from ${job.employee}'s ${job.title} job in the report. Type the last day worked${p.contract.contractTypeId && p.contract.jobTypeHow === 'confirmed' ? '' : ' and confirm the contract type'}.`;
+    redraw();
+  },
+  prJobTypeOk: () => {
+    const p = pr();
+    const j = p.jobUsed;
+    const id = p.jobTypeSel || p.contract.contractTypeId;
+    if (!j || !id) return;
+    p.setup = setJobType(p.setup, jobKey(j.jobName, j.workDays), id);
+    saveSetup(storage, p.setup);
+    if (UI.pay?.key === p.key) UI.pay.setup = p.setup; // Payroll setup shows the same setup
+    p.contract = { ...setField(p.contract, 'contractTypeId', id, 'job'), jobTypeHow: 'confirmed' };
+    p.jobTypeSel = '';
+    redraw();
+  },
+  prJobStips: () => {
+    const p = pr();
+    const e = jobsOf(p);
+    if (!e) return;
+    const fresh = e.stipends.map(stipendFromJob).filter((x) => !listed(p, x));
+    p.stipends.push(...fresh);
+    p.jobMsg = `${fresh.length} stipend(s) added from the jobs report. Paid YTD on each comes from the Payment Distribution Summary.`;
+    redraw();
+  },
+  prJobsAccept: () => {
+    const p = pr();
+    if (p.jobAsk) { useJobs(p, p.jobAsk.report, p.jobAsk.name); p.jobAsk = null; }
+    redraw();
+  },
+  prJobsDiscard: () => {
+    const p = pr();
+    p.jobMsg = p.jobAsk ? `${p.jobAsk.name} was not loaded.` : '';
+    p.jobAsk = null;
+    redraw();
+  },
   prStipAdd: () => {
     pr().stipends.push({ description: '', kind: '', amount: '', rate: '', start: '', end: '', firstInstall: '', code: '', paid: '', fte: '', jobHours: '' });
     redraw();
@@ -357,7 +451,37 @@ export async function readPdfFile(file) {
 }
 const pdfLabel = (x) => `${x.read.fields?.name?.value || x.name}${x.read.kind === 'scanned' ? ' (a scan)' : x.read.kind === 'unknown' ? ' (layout not known)' : ''}`;
 
+function useJobs(p, report, name) {
+  p.jobs = report;
+  p.files.jobs = name;
+  p.jobPick = '';
+  p.jobChoice = '';
+  const who = employeeNames(report).length;
+  p.jobMsg = `${report.jobs.length} Approved job(s) for ${who} employee(s) read from ${name}. ${(report.notes || []).join(' ')}`.trim();
+}
+
 export const PR_IN = {
+  prJobsFile: async (t) => {
+    const p = pr();
+    const f = t.files?.[0];
+    t.value = '';
+    if (!f) return;
+    try {
+      const r = await readJobAllocationFile(f, PF.profiles[PF.active]);
+      if (!r.ok) p.jobMsg = r.error;
+      else {
+        const ask = loadQuestion(r, PF.profiles[PF.active], fyKey());
+        if (ask) p.jobAsk = { report: r, name: f.name, text: `${f.name}: ${ask} Load it anyway?` };
+        else useJobs(p, r, f.name);
+      }
+    } catch (e) {
+      p.jobMsg = `${f.name} could not be read: ${e.message || e}`;
+    }
+    redraw();
+  },
+  prJobsPick: (t) => { const p = pr(); p.jobPick = t.value; p.jobChoice = ''; redraw(); },
+  prJobChoice: (t) => { pr().jobChoice = t.value; redraw(); },
+  prJobType: (t) => { pr().jobTypeSel = t.value; redraw(); },
   prMode: (t) => {
     pr().mode = t.value;
     redraw();
@@ -365,7 +489,7 @@ export const PR_IN = {
   prC: (t) => {
     const p = pr();
     const k = t.dataset.k;
-    const v = k === 'salaryProrated' ? t.checked : k === 'salary' || k === 'fte' ? (t.value === '' ? null : Number(t.value)) : t.value;
+    const v = k === 'salaryProrated' ? t.checked : k === 'salary' || k === 'fte' || k === 'workDays' ? (t.value === '' ? null : Number(t.value)) : t.value;
     p.contract = setField(p.contract, k, v, 'hand');
     if (k === 'position') {
       // a position's own hours per day, unless the hours were typed by hand

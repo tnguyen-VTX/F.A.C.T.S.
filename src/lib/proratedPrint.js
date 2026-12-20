@@ -40,7 +40,14 @@ export function printModel(r, ctx) {
     school: ctx.school, fiscalYear: ctx.fiscalYear, preparedOn: ctx.preparedOn,
     fileName: printFileName({ abbrev: ctx.abbrev, name: c.name, fiscalYear: ctx.fiscalYear, mode: r.mode }),
     employee: c.name, position: c.position || '', contractType: r.type.name, payCalendar: r.type.payCalendar,
-    fullTime: [
+    // a job read from AptaFund's report: its own salary over its own Work Days, FTE already in the salary
+    fullTimeTitle: r.fromJob ? 'The job in AptaFund' : 'Full-time (annualized)',
+    salaryHead: r.fromJob ? 'Job salary' : 'Full-year salary',
+    fteNote: r.fromJob ? 'FTE is shown for information: the job salary already has it, so it is not applied again.' : '',
+    fullTime: r.fromJob ? [
+      ['Job salary (FTE included)', dollars(c.salary)], ["The job's Work Days", r.fromJob.workDays], ['Daily rate (Salary / Work Days)', r.daily.toFixed(4)],
+      ['Hours per day', r.hoursPerDay ?? ''], ['Hourly rate', r.hourly == null ? '' : r.hourly.toFixed(4)],
+    ] : [
       ...(r.proratedContract ? [["Contract's prorated total (typed)", dollars(r.proratedContract.total)], ['Work days in the contract', r.proratedContract.windowDays]] : []),
       [r.proratedContract ? 'Full-year equivalent (full time)' : 'Full-year salary (full time)', dollars(r.proratedContract ? r.proratedContract.fullYear : c.salary)], ['Contract days (calendar)', r.contractDays], ['Daily rate', r.daily.toFixed(4)],
       ['Hours per day', r.hoursPerDay ?? ''], ['Hourly rate', r.hourly == null ? '' : r.hourly.toFixed(4)],
@@ -107,9 +114,9 @@ const table = (rows, cls = '') => `<table class="pp-kv ${cls}"><tbody>${rows.map
 
 export function printHTML(m) {
   if (!m) return '';
-  const actual = `<table class="pp-t"><thead><tr><th></th><th>Start</th><th>End</th><th class="num">Work days</th><th class="num">FTE</th><th class="num">Full-year salary</th><th class="num">Pro-rated</th></tr></thead><tbody>${m.actual
+  const actual = `<table class="pp-t"><thead><tr><th></th><th>Start</th><th>End</th><th class="num">Work days</th><th class="num">FTE</th><th class="num">${esc(m.salaryHead || 'Full-year salary')}</th><th class="num">Pro-rated</th></tr></thead><tbody>${m.actual
     .map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.start)}</td><td>${esc(s.end)}</td><td class="num">${s.workDays}${s.typed ? ' *' : ''}</td><td class="num">${s.fte}</td><td class="num">${esc(s.salary)}</td><td class="num">${esc(s.prorated)}</td></tr>`)
-    .join('')}</tbody></table>${m.actual.some((s) => s.typed) ? '<p class="pp-note">* Work days typed by hand, not counted from the calendar.</p>' : ''}`;
+    .join('')}</tbody></table>${m.actual.some((s) => s.typed) ? '<p class="pp-note">* Work days typed by hand, not counted from the calendar.</p>' : ''}${m.fteNote ? `<p class="pp-note">${esc(m.fteNote)}</p>` : ''}`;
   const months = `<table class="pp-t pp-months"><thead><tr>${m.months.map((x) => `<th class="num">${esc(x.label)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody><tr>${m.months.map((x) => `<td class="num">${x.days}</td>`).join('')}<td class="num"><b>${m.totalDays}</b></td></tr></tbody></table>`;
   const half = Math.ceil(m.distribution.length / 2);
   const dist = m.distribution.length
@@ -124,7 +131,7 @@ export function printHTML(m) {
     : m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';
   const warn = m.warnings.length ? `<h3>Warnings</h3><ul class="pp-list">${m.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
   return `<div class="pp"><header class="pp-h"><div><div class="pp-school">${esc(m.school)} · ${esc(m.fiscalYear)}</div><h2>${esc(m.title)}</h2></div><div class="pp-who"><b>${esc(m.employee)}</b><br>${esc(m.position)}${m.position ? ' · ' : ''}${esc(m.contractType)} · pay calendar ${esc(m.payCalendar)}<br><span class="pp-small">Prepared ${esc(usDate(m.preparedOn))}</span></div></header>
-  <div class="pp-cols"><div><h3>Full-time (annualized)</h3>${table(m.fullTime)}</div><div><h3>Balance</h3>${table(m.balance, 'pp-bal')}</div></div>
+  <div class="pp-cols"><div><h3>${esc(m.fullTimeTitle || 'Full-time (annualized)')}</h3>${table(m.fullTime)}</div><div><h3>Balance</h3>${table(m.balance, 'pp-bal')}</div></div>
   <h3>Actual (pro-rated)</h3>${actual}
   <h3>Work days by month</h3>${months}
   <div class="pp-cols pp-wide"><div><h3>${m.distribution.length ? 'Installments' : 'Payout'}</h3>${table(m.payout)}</div><div><h3>Enter in AptaFund</h3>${table(m.aptafund)}</div></div>
