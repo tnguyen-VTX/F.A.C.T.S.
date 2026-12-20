@@ -69,6 +69,18 @@ describe('prorated salary screen', () => {
     expect(t).toMatch(/Entered by hand: Employee name, Contract type, Full-year salary/);
   });
 
+  it('a mid-year start keeps Paid YTD and dock closed, and opens them when one is filled', () => {
+    const box = () => $('details.paid-dock');
+    expect(box().open).toBe(false);
+    expect(box().querySelector('summary').textContent).toMatch(/Already paid on this contract, or dock pay\?/);
+    expect($('#main').textContent).not.toMatch(/Paid and dock/);
+    input($('input[data-in="prDock"]'), '2');
+    click($('input[data-in="prMode"][value="finalPayout"]'));
+    click($('input[data-in="prMode"][value="newHire"]'));
+    expect(box().open).toBe(true);
+    input($('input[data-in="prDock"]'), '');
+  });
+
   it('a final payout stops without a last day, and Paid YTD over the pro-rated salary stops', () => {
     click($('input[data-in="prMode"][value="finalPayout"]'));
     expect($('#prresult').textContent).toMatch(/Type the last day worked/);

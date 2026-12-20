@@ -219,7 +219,11 @@ function uploadsHTML(p) {
 }
 
 function payHTML(p) {
-  if (p.mode === 'newHire') return `<h3>Paid and dock</h3><div class="grid2">${fld('Paid YTD (if any)', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Leave empty for a new hire.')}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`, 'Hours x the hourly rate come off the balance.')}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'For a school that docks a dollar amount; added to any dock hours.')}</div>`;
+  // a mid-year start almost never has pay already made or dock pay: the boxes wait, closed, for the rare case (open when one is filled)
+  if (p.mode === 'newHire') {
+    const used = [p.paidTyped, p.dock, p.dockUsd].some((v) => v !== '' && v != null);
+    return `<details class="paid-dock"${used ? ' open' : ''}><summary>Already paid on this contract, or dock pay? <span class="muted">Rare for a mid-year start; leave closed for a new hire.</span></summary><div class="grid2">${fld('Paid YTD on this contract', `<input type="number" step="0.01" min="0" data-in="prPaid" value="${esc(p.paidTyped)}">`, 'Only when pay already made counts against this contract, such as a move to a new contract partway through the year. It comes off the prorated amount.')}${fld('Dock hours', `<input type="number" step="0.25" min="0" data-in="prDock" value="${esc(p.dock)}">`, 'Unpaid hours before the first check: hours x the hourly rate come off the prorated amount.')}${fld('Dock pay in dollars', `<input type="number" step="0.01" min="0" data-in="prDockUsd" value="${esc(p.dockUsd)}">`, 'For a school that docks a dollar amount; added to any dock hours.')}</div></details>`;
+  }
   const ch = jobChoices(p);
   const job = selectedJob(p);
   const sum = `<div class="toolbar"><label class="btn">Payment Distribution Summary (.xlsx)…<input type="file" accept=".xlsx,.xlsm" data-in="prSumFile" hidden></label> ${fileState(p.summary ? p.files.summary || 'the Payment Distribution Summary' : '')} <span class="muted">Paid YTD is the sum of Actuals for this employee's job.</span></div>
