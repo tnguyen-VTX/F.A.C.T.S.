@@ -116,3 +116,14 @@ describe('export and import', () => {
     expect(setupKey('rgs', 'FY2027')).toBe('rgs/FY2027');
   });
 });
+
+describe('pay rule date check (made up)', () => {
+  it('names the off-rule pay date on the check, so the screen can add it as an exception', async () => {
+    const { payRuleChecks } = await import('../src/lib/payrollSetup.js');
+    const ps = { periods: [{ no: 1, from: '2026-12-01', payDate: '2026-12-10' }, { no: 2, from: '2026-12-08', payDate: '2026-12-18' }], holidays: [], rule: { payDays: [10, 25] } };
+    const c = payRuleChecks(ps);
+    expect(c.map((x) => [x.id, x.date])).toEqual([['pay-rule-date', '2026-12-18']]);
+    expect(c[0].text).toMatch(/Exception pay dates under Pay schedule/);
+    expect(payRuleChecks({ ...ps, rule: { ...ps.rule, exceptions: [{ date: '2026-12-18', note: '' }] } })).toEqual([]);
+  });
+});
