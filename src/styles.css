@@ -1433,3 +1433,22 @@ html.embedded .portal-hero {
   margin-bottom: 10px;
 }
 
+
+/* Prorated salary at a final payout: the two contract sources, one in use */
+.src-card {
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 8px 0;
+  background: var(--sunk);
+}
+.src-card.on {
+  border-color: var(--vx-blue);
+  box-shadow: inset 4px 0 0 var(--vx-gold);
+  background: #fff;
+}
+.src-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 16px; }
+.src-tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.src-tag.rec { background: #fdf6dc; border-color: color-mix(in srgb, var(--vx-gold) 70%, transparent); }
+.src-tag.use { background: #e6f4ea; border-color: #8cc59b; color: #1d6b34; }
+.src-or { text-align: center; font-weight: 700; color: var(--muted); margin: 4px 0; }

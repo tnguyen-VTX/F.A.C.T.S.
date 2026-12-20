@@ -249,6 +249,11 @@ describe('final payout from the jobs report (Employee Job With Allocation Detail
     click($('.nav button[data-v="payroll"]'));
     click($('.nav button[data-v="prorated"]'));
     click($('input[data-in="prMode"][value="finalPayout"]'));
+    // the two contract sources: the jobs report (recommended at a final payout) or the filler / PDF, one at a time
+    expect($('#main').textContent).toMatch(/Fill in the contract from one source/);
+    expect($('.src-card .src-tag.rec').textContent).toBe('Recommended for a final payout');
+    expect($('#main').textContent).toMatch(/Nothing filled in yet/);
+    expect(document.querySelectorAll('.src-card.on').length).toBe(0);
     const cal = pr().setup.calendars.teachers;
     const days = countWorkDays(cal, '2026-08-03', '2027-05-28');
     const A = '11000-1000-51100-1010-001707-1411', B = '24101-1000-51100-2000-001707-1411', S = '11000-1000-51300-1010-001707-1411';
@@ -272,6 +277,9 @@ describe('final payout from the jobs report (Employee Job With Allocation Detail
     expect(pr().contract.lines).toEqual([{ code: A, percent: 60 }, { code: B, percent: 40 }]);
     expect($('input[data-in="prC"][data-k="workDays"]').value).toBe(String(days));
     expect($('#main').textContent).toMatch(/Job salary from the jobs report/);
+    expect($('#main').textContent).toMatch(/The contract below is filled from AptaFund's jobs report\./);
+    expect([...document.querySelectorAll('.src-card.on')].map((x) => x.querySelector('.src-head b').textContent)).toEqual(["1. AptaFund's jobs report"]);
+    expect($('.src-card.on .src-tag.use').textContent).toBe('In use');
     // the Job Name + Work Days match: suggested (a contract type of that name), confirmed once, saved in the school's setup
     expect($('#main').textContent).toMatch(/Suggested from a contract type of that name/);
     click($('[data-act="prJobTypeOk"]'));
@@ -292,5 +300,25 @@ describe('final payout from the jobs report (Employee Job With Allocation Detail
     expect(r).toContain(S);
     expect($('#prprint').textContent).toMatch(/Daily rate \(Salary \/ Work Days\)/);
     expect($('#prprint').textContent).toMatch(/Employee Job With Allocation Details report \(jobs\.xlsx\)/);
+
+    // the filler replaces the job's values (never a mix), and the jobs report is suggested as the better source
+    const { STANDARD_HEADERS } = await import('../src/lib/contractFiller.js');
+    const h = STANDARD_HEADERS.contract;
+    const fw = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(fw, XLSX.utils.aoa_to_sheet([h, h.map((x) => ({ 'EE Name': 'Doe, Jane', Position: 'Teacher', Salary: 50000, 'Account Code': A, 'Start Date': d(2026, 8, 3), 'End Date': d(2027, 5, 28), 'Total FTE': 0.5 }[x] ?? null))], { cellDates: true }), 'Contracts');
+    pick($('input[data-in="prFillerFile"]'), file(new Uint8Array(XLSX.write(fw, { type: 'array', bookType: 'xlsx', cellDates: true })), 'filler.xlsx'));
+    await flush();
+    input($('select[data-in="prFillerPick"]'), '0');
+    click($('[data-act="prUseFiller"]'));
+    expect(pr().contract.fromJob).toBeFalsy();
+    expect(pr().contract.salary).toBe(50000);
+    expect($('input[data-in="prC"][data-k="workDays"]')).toBeNull(); // the job-only boxes are gone
+    expect($('#main').textContent).toMatch(/The contract below is filled from the contract filler\./);
+    expect($('.warn.caution').textContent).toMatch(/For a final payout it is the better source/);
+    expect([...document.querySelectorAll('.src-card.on')].map((x) => x.querySelector('.src-head b').textContent)).toEqual(['2. Contract filler or signed contract PDF']);
+    // and back: the job replaces the filler's values
+    click($('[data-act="prUseJob"]'));
+    expect(pr().contract).toMatchObject({ fromJob: true, salary: 20000 });
+    expect($('.warn.caution')).toBeNull();
   });
 });
