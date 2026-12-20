@@ -26,7 +26,7 @@ export function pr() {
   const key = `${PF.active}/${fyKey()}`;
   if (!UI.pr || UI.pr.key !== key) {
     UI.pr = { key, setup: loadSetup(storage, PF.active, fyKey()), mode: 'newHire', contract: newContract(), hours: '', dock: '', dockUsd: '', lastDay: '', paidTyped: '', days: '', extra: [], stipends: [],
-      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfs: [], pdfPick: '', pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', files: {} };
+      filler: null, fillerPick: '', fillerMsg: '', pdf: null, pdfs: [], pdfPick: '', pdfMsg: '', summary: null, sumPick: '', sumMsg: '', stipRows: null, stipMsg: '', jobs: null, files: {} };
   }
   return UI.pr;
 }
