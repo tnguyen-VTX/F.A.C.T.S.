@@ -76,7 +76,9 @@ describe('prorated salary screen', () => {
     expect(at('input[data-k="salary"]')).toBe(3); // right column, second row
     expect(at('input[data-k="fte"]')).toBe(4); // left column, third row
     expect(at('input[data-k="salaryProrated"]')).toBe(5); // right column, under the salary
-    expect(at('input[data-in="prHours"]')).toBe(6); // left column, under the FTE
+    expect(at('input[data-in="prHours"]')).toBe(4); // same left cell as the FTE, under it
+    expect(at('input[data-k="start"]')).toBe(6); // start and end share the next row
+    expect(at('input[data-k="end"]')).toBe(7);
   });
 
   it('puts the full-year salary box in the same cell as the "salary above" checkbox, under the salary', () => {
@@ -86,7 +88,8 @@ describe('prorated salary screen', () => {
     const at = (sel) => items.findIndex((el) => el.querySelector(sel));
     expect(at('#prFyIn')).toBe(5);
     expect(at('input[data-k="salaryProrated"]')).toBe(5);
-    expect(at('input[data-in="prHours"]')).toBe(6);
+    expect(at('input[data-in="prHours"]')).toBe(4);
+    expect(at('input[data-k="start"]')).toBe(6);
     chk().checked = false; input(chk());
     expect($('#prFyIn')).toBeNull();
   });

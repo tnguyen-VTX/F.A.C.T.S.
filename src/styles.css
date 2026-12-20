@@ -1468,3 +1468,9 @@ html.embedded .portal-hero {
 .sal-prorated .fy-override {
   margin-top: 10px;
 }
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
