@@ -123,7 +123,7 @@ function resultHTML(p) {
   const acct = (j) => j.accounts.map((x) => `${esc(x.code)} ${money(x.cents)}`).join('<br>');
   const apta = a
     ? a.kind === 'newHire'
-      ? `<h3>Enter in AptaFund: new hire</h3>${kv([
+      ? `<h3>Enter in AptaFund: mid-year start</h3>${kv([
           ['Add Employee Job: begin / end date', `${esc(a.addJob.startDate)} / ${esc(a.addJob.endDate)}`], ['Work days', a.addJob.workDays], ['Salary', dollars(a.addJob.salary)], ['FTE', a.addJob.fte], ['Hours per day', a.addJob.hoursPerDay ?? ''], ['Account codes', acct(a.addJob)],
           ['Payment plan', esc(a.paymentPlan.name)], ['Pay Period Begin Date', esc(a.paymentPlan.beginDate || '')], ['Number of Periods', a.paymentPlan.numberOfPeriods],
           ...(a.paymentPlan.multiplier ? [['Lump Sum/Balloon Date', esc(a.paymentPlan.lumpSumDate || '')], ['Balloon Payment Multiplier', a.paymentPlan.multiplier]] : []),
@@ -290,9 +290,10 @@ export function viewProrated() {
     main.innerHTML = `<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}</p></header><div class="warn">${esc(blocked)} Set it up on the <button class="linkbtn" data-act="nav" data-v="payroll">Payroll setup</button> screen first.</div>`;
     return;
   }
-  keepOpen(main, usDates(`<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. A new hire's prorated contract amount, or the balance for a final payout. Nothing here is saved: the printed page is the record. Calendars and the pay schedule come from this school's payroll setup.</p></header>
-  <section class="panel"><div class="filters"><label class="chk"><input type="radio" name="prmode" data-in="prMode" value="newHire"${p.mode === 'newHire' ? ' checked' : ''}> New hire (prorate a contract)</label>
-  <label class="chk"><input type="radio" name="prmode" data-in="prMode" value="finalPayout"${p.mode === 'finalPayout' ? ' checked' : ''}> Final payout (leaving before the contract ends)</label></div>
+  keepOpen(main, usDates(`<header class="ph"><h1>Prorated salary</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The prorated contract amount for a job that starts mid-year (a new hire, rehire or new job), or the balance for a final payout. Nothing here is saved: the printed page is the record. Calendars and the pay schedule come from this school's payroll setup.</p></header>
+  <section class="panel"><fieldset class="mode-pick"><legend>What are you calculating?</legend>
+  <label><input type="radio" name="prmode" data-in="prMode" value="newHire"${p.mode === 'newHire' ? ' checked' : ''}><span><b>Mid-year start</b><small>A new hire, a rehire or a new job that starts after the contract year has begun: prorate the contract.</small></span></label>
+  <label><input type="radio" name="prmode" data-in="prMode" value="finalPayout"${p.mode === 'finalPayout' ? ' checked' : ''}><span><b>Final payout</b><small>Leaving before the contract ends: the balance still owed.</small></span></label></fieldset>
   ${jobsHTML(p)}${uploadsHTML(p)}<div id="prform">${contractForm(p)}</div>${p.mode === 'newHire' ? '' : ''}${payHTML(p)}${p.mode === 'newHire' ? extraHTML(p) : ''}${stipHTML(p)}
   <label class="fld"><span>Contract days typed by hand (exception)</span><input type="number" min="0" data-in="prDays" value="${esc(p.days)}" style="width:6em"><span class="muted hint">Leave empty: the days are counted from the calendar. A typed number is marked on the result.</span></label></section>
   <div id="prresult">${resultHTML(p)}</div><div id="prprint">${printSection(p)}</div>`));

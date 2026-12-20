@@ -62,7 +62,9 @@ describe('prorated salary screen', () => {
     const expectedCents = Math.round((40000 / total) * days * 100);
     expect(t).toMatch(/Work days44/);
     expect($('#prresult').textContent.replace(/,/g, '')).toContain((expectedCents / 100).toFixed(2));
-    expect(t).toMatch(/Enter in AptaFund: new hire/);
+    expect(t).toMatch(/Enter in AptaFund: mid-year start/);
+    expect($('fieldset.mode-pick legend').textContent).toBe('What are you calculating?');
+    expect([...document.querySelectorAll('fieldset.mode-pick b')].map((b) => b.textContent)).toEqual(['Mid-year start', 'Final payout']);
     expect(t).toMatch(/Evenly Over N Periods/);
     expect(t).toMatch(/Entered by hand: Employee name, Contract type, Full-year salary/);
   });
