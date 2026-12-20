@@ -76,6 +76,7 @@ export function printModel(r, ctx) {
     stipendPayoutTotal: final ? money(r.stipendPayCents || 0) : '',
     stipends: (r.stipends || []).map((s) => ({ description: s.description, kind: s.kind, code: s.code, note: usDates(s.notes.join(' ')) + (final ? '' : ` AptaFund job: FTE ${s.fte}, hours per day ${s.hoursPerDay}.`), pay: s.payCents != null ? money(s.payCents) : '' })),
     warnings: r.warnings.filter((w) => !(ctx.good || []).includes(checkKey(w))).map((w) => usDates(w.text)),
+    markedGood: r.warnings.filter((w) => (ctx.good || []).includes(checkKey(w))).map((w) => usDates(w.text)),
     sources: [],
     hand: handFields(c).map((x) => (c.salaryProrated && x === 'Full-year salary' ? "Contract's prorated salary" : x)),
   };
@@ -132,12 +133,12 @@ export function printHTML(m) {
         .map((s) => (s.hourly ? `<tr><td>${esc(s.description)}</td><td colspan="3">Hourly: paid as hours come in</td></tr>` : `<tr><td>${esc(s.description)}</td><td class="num">${esc(s.earned)}</td><td class="num">− ${esc(s.paid)}</td><td class="num">${esc(s.payout)}</td></tr>`))
         .join('')}${m.stipendPayout.filter((s) => !s.hourly).length > 1 ? `<tr><td colspan="3"><b>Stipends balance to be paid</b> (included in the Total final payout above)</td><td class="num"><b>${esc(m.stipendPayoutTotal)}</b></td></tr>` : ''}</tbody></table><p class="pp-small">Salary balance + stipends balance = total final payout, entered in AptaFund as one job.</p>`
     : m.stipends.length ? `<h3>Stipends and additional pay</h3><ul class="pp-list">${m.stipends.map((s) => `<li><b>${esc(s.description)}</b> (${esc(s.kind)}${s.code ? ', ' + esc(s.code) : ''}) ${esc(s.note)}</li>`).join('')}</ul>` : '';
-  const warn = m.warnings.length ? `<h3>Warnings</h3><ul class="pp-list">${m.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
+  // warnings stay on the screen only: the printout has no warnings or checks section (12/20/2026)
   return `<div class="pp"><header class="pp-h"><div><div class="pp-school">${esc(m.school)} · ${esc(m.fiscalYear)}</div><h2>${esc(m.title)}</h2></div><div class="pp-who"><b>${esc(m.employee)}</b><br>${esc(m.position)}${m.position ? ' · ' : ''}${esc(m.contractType)} · pay calendar ${esc(m.payCalendar)}<br><span class="pp-small">Prepared ${esc(usDate(m.preparedOn))}</span></div></header>
   <div class="pp-cols"><div><h3>${esc(m.fullTimeTitle || 'Full-time (annualized)')}</h3>${table(m.fullTime)}</div><div><h3>Balance</h3>${table(m.balance, 'pp-bal')}</div></div>
   <h3>Actual (pro-rated)</h3>${actual}
   <h3>Work days by month</h3>${months}
   <div class="pp-cols pp-wide"><div><h3>${m.distribution.length ? 'Installments' : 'Payout'}</h3>${table(m.payout)}</div><div><h3>Enter in AptaFund</h3>${table(m.aptafund)}</div></div>
-  ${dist}${stip}${warn}
+  ${dist}${stip}
   <footer class="pp-f"><b>Sources:</b> ${m.sources.map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}.${m.hand.length ? ` <b>Entered by hand:</b> ${esc(m.hand.join(', '))}.` : ''} Calculated by FACTS; nothing on this page is stored.</footer></div>`;
 }

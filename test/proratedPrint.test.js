@@ -64,7 +64,8 @@ gate(!existsSync(CAL) || !existsSync(PAY))('the printed page for the real RGS ca
     const html = printHTML(printModel(calculate(setup, { mode: 'newHire', contract: mk(), daysOverride: 120 }), ctx));
     expect(html).toContain('Made &lt;Up&gt;, Jane');
     expect(html).not.toContain('<Up>');
-    for (const h of ['Full-time (annualized)', 'Balance', 'Actual (pro-rated)', 'Work days by month', 'Installments', 'Enter in AptaFund', 'Expected Payment Plan Distribution', 'Warnings']) expect(html).toContain(h);
+    for (const h of ['Full-time (annualized)', 'Balance', 'Actual (pro-rated)', 'Work days by month', 'Installments', 'Enter in AptaFund', 'Expected Payment Plan Distribution']) expect(html).toContain(h);
+    expect(html).not.toMatch(/<h3>Warnings/); // no warnings or checks section on the printout
     expect(html).toContain('Work days typed by hand');
     expect(html).toContain('Entered by hand:');
     expect(html).toContain('nothing on this page is stored');

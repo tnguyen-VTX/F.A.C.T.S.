@@ -85,7 +85,7 @@ function printCtx(p) {
 function resultHTML(p) {
   const r = compute(p);
   if (!r) return '';
-  // a warning the user has looked at can be marked good: it leaves the list (and moves on the printout); a stop never can.
+  // a warning the user has looked at can be marked good: it leaves the list (warnings are never printed); a stop never can.
   // The mark holds the warning's wording, so a warning whose numbers change comes back.
   const good = new Set(p.good || []);
   const isGood = (c) => c.level === 'warn' && good.has(checkKey(c));
@@ -93,7 +93,7 @@ function resultHTML(p) {
   const marked = r.checks.filter(isGood);
   const okBtn = (c) => (c.level === 'warn' ? ` <button class="btn small" data-act="prCheckOk" data-key="${esc(checkKey(c))}">Mark as good</button>` : '');
   const checks = (list.length ? `<ul class="plain">${list.map((c) => `<li>${mark[c.level]} ${esc(c.text)}${okBtn(c)}</li>`).join('')}</ul>` : `<p class="muted">✓ No stops or warnings${marked.length ? ' left' : ''}.</p>`)
-    + (marked.length ? `<details class="good-checks"><summary>✓ ${marked.length} warning${marked.length > 1 ? 's' : ''} marked good</summary><ul class="plain">${marked.map((c) => `<li class="muted">✓ ${esc(c.text)} <button class="btn small" data-act="prCheckUndo" data-key="${esc(checkKey(c))}">Undo</button></li>`).join('')}</ul><p class="muted">Marked good only in this page; the printout lists them as checked.</p></details>` : '');
+    + (marked.length ? `<details class="good-checks"><summary>✓ ${marked.length} warning${marked.length > 1 ? 's' : ''} marked good</summary><ul class="plain">${marked.map((c) => `<li class="muted">✓ ${esc(c.text)} <button class="btn small" data-act="prCheckUndo" data-key="${esc(checkKey(c))}">Undo</button></li>`).join('')}</ul><p class="muted">Marked good only in this page. Warnings are not printed.</p></details>` : '');
   const head = `<section class="panel"><h2>Checks</h2>${r.ok ? '' : '<div class="warn"><b>Not clean.</b> Fix the stops below. No values to enter are given while there is a stop.</div>'}${checks}</section>`;
   if (!r.proratedCents && !r.segments) return head;
   const kv = (rows) => `<table class="t"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('')}</tbody></table>`;
