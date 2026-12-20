@@ -340,7 +340,7 @@ function readAdministrator(lines, warnings, found) {
   if (days) fields.workDays = found(Number(days[1]), lineWith(lines, /working days/i));
   warnings.push('This contract states no FTE and no account code: type them in.');
   const sigs = auditSignatures(lines, fields.name?.value);
-  // the employee may e-sign with a short first name (Beth for Elizabeth): with no full-name match, the one signer who has
+  // the employee may e-sign with a short first name (Pat for Patricia): with no full-name match, the one signer who has
   // the employee's last name is taken as the employee, and the screen says so
   const last = nameParts(fields.name?.value)?.last;
   const byLast = last ? sigs.filter((x) => nameParts(x.name)?.last === last) : [];
