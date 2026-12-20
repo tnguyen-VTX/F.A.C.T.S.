@@ -28,12 +28,7 @@ Ask the owner: *"What does facts.ledgerandlearning.com run on?"* Then choose:
 
 ## Step 1. Get the workflow onto `main`
 
-The workflow file is on the branch `facts-tools`. It does nothing until it is on `main`.
-
-1. In GitHub open the repository, **Pull requests**, **New pull request**, base `main`, compare `facts-tools`.
-2. Check the changes list includes `.github/workflows/deploy-site.yml` and `DEPLOY-SETUP.md`, then **Create pull request** and **Merge**.
-3. If GitHub says `main` has conflicting changes, stop and tell Tim (do not choose sides blindly).
-4. After merging, open **Actions**. A run named "Test, build and deploy the FACTS site" appears. Its `build` job should turn green. Its `deploy` job will fail with "Missing deploy secret" until Step 4. That failure is expected.
+Done: `.github/workflows/deploy-site.yml` is already on `main` (the `facts-tools` branch is out of date; do not merge it). Open **Actions** to see it: every push to `main` runs "Test, build and deploy the FACTS site". Its `build` job turns green; its `deploy` job is skipped until the repository variable `DEPLOY_ENABLED` is `true` (and then fails with "Missing deploy secret" until Step 4).
 
 ## Step 2. Protect `main` (recommended)
 
