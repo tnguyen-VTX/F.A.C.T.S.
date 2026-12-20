@@ -984,6 +984,19 @@ h2 {
   font-weight: 700;
   border-top: 2px solid #000;
 }
+.pp-kv.pp-lab td:first-child {
+  width: 64%;
+}
+.pp-jobs {
+  font-size: 10px;
+}
+.pp-jobs td,
+.pp-jobs th {
+  padding: 1px 4px;
+}
+.pp-jobs td:first-child {
+  white-space: nowrap;
+}
 .pp-list {
   margin: 2px 0;
   padding-left: 16px;

@@ -70,6 +70,42 @@ gate(!existsSync(CAL) || !existsSync(PAY))('the printed page for the real RGS ca
     expect(html).toContain('Entered by hand:');
     expect(html).toContain('nothing on this page is stored');
   });
+  it('a mid-year start with stipends: the prorated total with a typed full-year salary, each job in its own column, the checks together', () => {
+    // the old workbook's case: 240-day contract from 12/6, a prorated total that works out to 80,000.58, the salary schedule's 80,000.00 typed
+    const base = mk({ contractTypeId: '240-day-12-month', salary: 45667, start: '2026-12-06', end: '2027-06-30', salaryProrated: true });
+    const stipends = [
+      { description: 'Coordinator', kind: 'continuous', amount: 1500, start: '2026-12-06', end: '2027-05-28', code: '11000-2100-51300-0000-000001-1218-00000' },
+      { description: 'Sign-on', kind: 'continuous', amount: 2000, start: '2026-12-06', end: '2027-05-28', code: '11000-2100-51300-0000-000001-1218-00000' },
+    ];
+    const calc = calculate(setup, { mode: 'newHire', contract: base, hoursPerDay: 7.5, stipends });
+    expect(calc.proratedContract.fullYear.toFixed(2)).toBe('80000.58');
+    const r = calculate(setup, { mode: 'newHire', contract: { ...base, fullYearOverride: 80000 }, hoursPerDay: 7.5, stipends });
+    expect(r.ok).toBe(true);
+    expect([r.proratedCents, r.stipends[0].payCents, r.stipends[1].payCents]).toEqual([4566667, 73125, 97500]);
+    expect(r.combined).toMatchObject({ salaryCents: 4566667, stipendCents: 170625, totalCents: 4737292 });
+    // each job's checks are rounded to cents and the last one takes the difference: they add up to the job exactly
+    expect(r.installments.totalCents).toBe(4566667);
+    expect(r.combined.rows.reduce((t, x) => t + x.totalCents, 0)).toBe(4737292);
+    const m = printModel(r, ctx);
+    const bal = Object.fromEntries(m.balance);
+    expect([bal['Salary balance to be paid'], bal['Stipends to be paid (2)'], bal['Total to be paid (salary and stipends)']]).toEqual(['45,666.67', '1,706.25', '47,372.92']);
+    const ft = Object.fromEntries(m.fullTime);
+    expect(ft['Full-year salary (typed by hand)']).toBe('80,000.00');
+    expect(ft['Full-year equivalent (full time)']).toBeUndefined(); // only the amount used is shown
+    expect(m.jobs.heads).toEqual(['Contract', 'Coordinator', 'Sign-on']);
+    const row = (l) => m.jobs.rows.find((x) => x.label === l);
+    expect(row('Pro-rated').cells).toEqual(['45,666.67', '731.25', '975.00']);
+    expect(row('Pro-rated').total).toBe('47,372.92');
+    expect(row('Full-year amount').total).toBe('83,500.00');
+    expect(row('Work days').cells).toEqual([137, 117, 117]);
+    // the stipends end 5/28, so they are paid over their own 12 periods (not the salary's 13, as the old workbook spread them)
+    expect([r.plan.periods, r.stipends[0].plan.periods]).toEqual([13, 12]);
+    expect(Object.fromEntries(m.payout)['Gross per check, all jobs (usual)']).toBe('3,655.01');
+    const html = printHTML(m);
+    expect(html).toMatch(/Each job/);
+    expect(html).not.toMatch(/Stipends and additional pay/);
+    expect(html).toMatch(/Expected Payment Plan Distribution \(salary and stipends\)/);
+  });
 });
 
 // describe.skipIf still runs the body, which reads the real file at load; skip the body when the file is absent
