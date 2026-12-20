@@ -44,6 +44,23 @@ describe.skipIf(!existsSync(CAL) || !existsSync(PAY))('RGS payroll setup flow', 
     const pays = { '240-day-12-month': 'Director', '225-day-12-month': '225-Day_12-Month', '205-day-11-month': '11 month', '190-day-9-month': '9 month' };
     for (const [id, name] of Object.entries(pays)) input($(`select[data-in="payCt"][data-id="${id}"][data-k="payCalendar"]`), name);
     expect($('#paychecks').textContent).toMatch(/Nothing stops this setup/);
+    // the 10th/25th rule flags the Christmas-week pay date; "Add as an exception" puts it in Exception pay dates
+    input($('input[data-in="payRule"][data-k="periodsPerYear"]'), '24');
+    input($('input[data-in="payRule"][data-k="payDays"]'), '10, 25');
+    expect($('#paychecks').textContent).toMatch(/under Pay schedule \(below the holidays\)/);
+    click($('#paychecks button[data-act="payAddException"][data-date="2026-12-18"]'));
+    expect($('input[data-in="payRule"][data-k="exceptions"]').value).toBe('2026-12-18');
+    expect($('#paychecks button[data-act="payAddException"]')).toBeNull();
+    // once every warning is marked good, both places offer the next step
+    for (let b; (b = $('#paychecks button[data-act="payCheckOk"]')); ) {
+      expect($('#paygo button')).toBeNull();
+      click(b);
+    }
+    expect($('#paychecks button[data-act="nav"][data-v="prorated"]').textContent).toBe('Go on to Prorated salary');
+    expect($('#paygo button[data-act="nav"][data-v="prorated"]')).toBeTruthy();
+    click($('#paygo button[data-act="nav"]'));
+    expect($('#main h1').textContent).toMatch(/Prorated salary/i);
+    click($('.nav button[data-v="payroll"]'));
   });
   it.skipIf(!existsSync(POS))('the Master Positions report\'s calendar and contract days give each active position its contract type', async () => {
     const XLSX = await import('xlsx');

@@ -54,7 +54,8 @@ function checksHTML(p) {
   const stops = list.filter((c) => c.level === 'stop');
   const rest = list.filter((c) => c.level !== 'stop' && !isGood(c));
   const marked = list.filter(isGood);
-  const row = (c) => `<li>${levelMark[c.level] || ''} ${esc(c.text)}${c.level === 'warn' ? ` <button class="btn small" data-act="payCheckOk" data-key="${esc(checkKey(c))}">Mark as good</button>` : ''}</li>`;
+  const addEx = (c) => (c.id === 'pay-rule-date' && c.date ? ` <button class="btn small" data-act="payAddException" data-date="${esc(c.date)}">Add as an exception</button>` : '');
+  const row = (c) => `<li>${levelMark[c.level] || ''} ${esc(c.text)}${addEx(c)}${c.level === 'warn' ? ` <button class="btn small" data-act="payCheckOk" data-key="${esc(checkKey(c))}">Mark as good</button>` : ''}</li>`;
   return `<section class="panel"><h2>Checks</h2>${
     stops.length
       ? `<div class="warn"><b>This setup cannot be used yet:</b><ul>${stops.map(row).join('')}</ul></div>`
@@ -63,8 +64,23 @@ function checksHTML(p) {
     marked.length
       ? `<details class="good-checks"><summary>✓ ${marked.length} warning${marked.length > 1 ? 's' : ''} marked good</summary><ul class="plain">${marked.map((c) => `<li class="muted">✓ ${esc(c.text)} <button class="btn small" data-act="payCheckUndo" data-key="${esc(checkKey(c))}">Undo</button></li>`).join('')}</ul><p class="muted">Saved with this school's payroll setup (and in the setup file).</p></details>`
       : ''
-  }</section>`;
+  }${goHTML(p)}</section>`;
 }
+
+// nothing stops the setup and every warning is marked good: offer the next step
+function setupReady(p) {
+  const list = [...validateSetup(p.setup).filter((c) => c.level !== 'ok'), ...(p.reads.length ? colorChecks(p.reads, p.setup.colorMap) : [])];
+  const good = new Set(p.setup.rules?.goodChecks || []);
+  return !list.some((c) => c.level === 'stop' || (c.level === 'warn' && !good.has(checkKey(c))));
+}
+const goHTML = (p) => (setupReady(p) ? '<div class="toolbar"><button class="btn primary" data-act="nav" data-v="prorated">Go on to Prorated salary</button></div>' : '');
+// redraw what depends on the checks without redrawing the page
+const redrawChecks = (p) => {
+  const el = $('#paychecks');
+  if (el) keepOpen(el, usDates(checksHTML(p)));
+  const go = $('#paygo');
+  if (go) go.innerHTML = goHTML(p);
+};
 
 function colorsHTML(p) {
   const m = p.setup.colorMap;
@@ -349,7 +365,7 @@ export function viewPayroll() {
   const p = pay();
   const school = PF.profiles[PF.active]?.name || PF.active;
   keepOpen($('#main'), usDates(`<header class="ph"><h1>Payroll setup</h1><p class="sub">${esc(school)} · ${esc(fyKey())}. The work calendars, pay schedule and filler headers the Prorated Salary Calculator uses for this school. Choose the school and year in the sidebar.</p></header>
-  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}`));
+  <div id="paychecks">${checksHTML(p)}</div>${calendarsHTML(p)}${scheduleHTML(p)}${positionsHTML(p)}${fillersHTML(p)}${shareHTML(p)}<div id="paygo">${goHTML(p)}</div>`));
 }
 const refresh = () => {
   persist();
@@ -361,14 +377,21 @@ const setGood = (p, keys) => {
   p.setup = { ...p.setup, rules: { ...(p.setup.rules || {}), goodChecks: keys } };
   if (!keys.length) delete p.setup.rules.goodChecks;
   persist();
-  const el = $('#paychecks');
-  if (el) keepOpen(el, usDates(checksHTML(p)));
+  redrawChecks(p);
 };
 export const PAY_ACT = {
   payCheckOk: (t) => {
     const p = pay();
     const keys = p.setup.rules?.goodChecks || [];
     if (!keys.includes(t.dataset.key)) setGood(p, [...keys, t.dataset.key]);
+  },
+  payAddException: (t) => {
+    const p = pay();
+    const rule = { ...(p.setup.paySchedule.rule || {}) };
+    const ex = rule.exceptions || [];
+    if (!ex.some((e) => e.date === t.dataset.date)) rule.exceptions = [...ex, { date: t.dataset.date, note: '' }].sort((a, b) => a.date.localeCompare(b.date));
+    p.setup = { ...p.setup, paySchedule: { ...p.setup.paySchedule, rule } };
+    refresh();
   },
   payCheckUndo: (t) => {
     const p = pay();
@@ -757,7 +780,7 @@ export const PAY_IN = {
     const p = pay();
     p.setup = setPositions(p.setup, (p.setup.positions || []).map((x, i) => (i === +t.dataset.i ? { ...x, [t.dataset.k]: t.dataset.k === 'hoursPerDay' ? (t.value === '' ? null : Number(t.value)) : t.value } : x)));
     persist();
-    $('#paychecks').innerHTML = usDates(checksHTML(p));
+    redrawChecks(p);
   },
   payPosNew: (t) => {
     const p = pay();

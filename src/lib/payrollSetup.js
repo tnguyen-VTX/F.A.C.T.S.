@@ -133,7 +133,7 @@ export function payRuleChecks(ps) {
     for (const p of ps.periods) {
       if (!p.from || !isIso(p.payDate) || seen.has(p.payDate)) continue;
       seen.add(p.payDate);
-      if (!ok.has(p.payDate)) out.push(chk('warn', 'pay-rule-date', `Pay date ${p.payDate} (period ${p.no}) is not a ${rule.payDays.join('th / ')}th pay day, moved back for a weekend or holiday. If it is a known exception (the last day before a break), add it under Exception pay dates.`));
+      if (!ok.has(p.payDate)) out.push({ ...chk('warn', 'pay-rule-date', `Pay date ${p.payDate} (period ${p.no}) is not a ${rule.payDays.join('th / ')}th pay day, moved back for a weekend or holiday. If it is a known exception (the last day before a break), click Add as an exception, or type it in Exception pay dates under Pay schedule (below the holidays).`), date: p.payDate });
     }
   }
   return out;
