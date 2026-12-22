@@ -151,7 +151,10 @@ export function scForm() {
   <label class="fld"><span>Account codes (${(d.accountCodes || []).length})</span><textarea rows="6" data-in="scCodes" placeholder="11000-1000-51100-1010-001707-1411, Teacher">${esc(sc.codesText || '')}</textarea></label>
   ${sc.codeMsg ? `<p class="${/no account|none of|not a|no "/i.test(sc.codeMsg) ? 'warn' : 'muted'}">${esc(sc.codeMsg)}</p>` : ''}
   <h3>Funds</h3>
+  <p class="muted">Open this school's AptaFund Account Summary Report to add its funds and names. Funds already listed keep their F and R marks; mark flowthrough and reimbursable funds by hand.</p>
+  <div class="toolbar"><label class="btn">Open an Account Summary Report (.xlsx)…<input type="file" accept=".xlsx,.xls" data-in="scFundFile" hidden></label></div>
   <label class="fld"><span>One per line: code, name, then F for flowthrough and R for reimbursable</span><textarea rows="6" data-in="scFunds" placeholder="24101, Title I Part A, F">${esc(sc.fundsText)}</textarea></label>
+  ${sc.fundMsg ? `<p class="${/no funds|no fund/i.test(sc.fundMsg) ? 'warn' : 'muted'}">${esc(sc.fundMsg)}</p>` : ''}
   <h3>BAR defaults</h3>
   <div class="grid2">${field('Donor function order', `<input type="text" data-in="scPriority" value="${esc(sc.priorityText)}" placeholder="2600, 2100, 1000">`, 'Functions to take from first, separated by commas.')}
   ${field('Cushion added to each deficit', `<input type="number" min="0" data-in="sc" data-k="cushion" value="${d.defaultCushion.value || 0}">`, 'Dollars. You can change it on each BAR.')}</div>
