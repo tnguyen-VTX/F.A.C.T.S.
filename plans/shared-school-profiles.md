@@ -1,0 +1,31 @@
+# Shared school profiles (draft, not approved)
+
+**Goal.** School profiles (district code, account code layout, funds, positions, payroll account codes, bank accounts, BAR defaults) live in one shared place, so every Vertex user sees the same schools in the BAR Builder, Journal Entry Maker and Prorated Salary Calculator, and ties them to the schools on the facts.ledgerandlearning.com School Dashboard.
+
+**Today.** Profiles are saved in each person's browser (`facts.profiles.v1`), seeded with Gilbert on first run. Nothing is shared. The backup file can carry them between computers by hand.
+
+**What we know.** Any Vertex user may change a shared profile (decided 12/22/2026), so changes need a history and a way to undo. The dashboard sits behind a sign-in; how it stores schools is not known yet.
+
+## Why this needs the site, not just FACTS
+FACTS is static files in the browser with no server. A shared store needs something that runs on the site: a database or file store, an API, and the site's sign-in to say who is saving. Andres owns that side.
+
+## Shape of the change (to confirm)
+1. **Site side (Andres):** a small API, behind the existing sign-in: list schools, read a profile, save a profile (with who and when), list versions, restore a version. Keyed by the dashboard's school id.
+2. **FACTS side:** on start, load the shared profiles (cached for offline); Schools screen saves to the site; each profile shows its last editor and date, with History and Restore. A local copy stays as a fallback when the site is unreachable.
+3. **Tie to the dashboard:** a school on the dashboard gets its profile (or "no profile yet: set one up"). The dashboard could link to each tool with the school preselected.
+4. **Never shared:** reports, saved BARs, journal entries, payroll setup and anything about employees stay in the browser. Only the profile is shared.
+5. **Migration:** each user's existing browser profiles are offered once for upload; where a shared profile exists, they compare before anything is replaced.
+
+## Risks
+- Two people edit at once: last save wins unless saves carry the version they started from (proposed: reject a stale save and show the newer one).
+- A bad edit to account code layout or location rule breaks BARs for every user: show what changed, and keep history.
+- Profiles hold bank account codes and contact names: the API must require sign-in, never be public.
+
+## Open questions
+1. How does the dashboard store and load its schools today (database, API, file)?
+2. Which dashboard field is the school id?
+3. Do the profile's contact names and bank codes belong in the shared copy, or only the layout and funds?
+4. Should a school that is not on the dashboard be allowed?
+5. Does Andres want to build the API, or should FACTS use something he already has?
+
+Plan approved: no.
