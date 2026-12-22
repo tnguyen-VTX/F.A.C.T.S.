@@ -37,3 +37,15 @@ export function makePackedPedCheck(chart, segs) {
     return !!jobs && jobs.includes(job);
   };
 }
+
+// The expenditure strings the packed chart allows for one fund, as a Set of 'func|obj|prog|job'; null when the chart has no
+// template for that fund. Used to suggest valid strings for an invalid one.
+export function packedFundStrings(chart, fund) {
+  const t = chart?.templates?.[chart.fundTpl?.[fund]];
+  if (!t) return null;
+  const out = new Set();
+  for (const [fn, objs] of Object.entries(t))
+    for (const [obj, enc] of Object.entries(objs))
+      for (const [prog, jobs] of decodeEntry(chart, enc)) for (const job of jobs) out.add(`${fn}|${obj}|${prog}|${job}`);
+  return out;
+}

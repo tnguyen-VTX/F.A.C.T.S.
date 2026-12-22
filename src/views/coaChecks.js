@@ -6,7 +6,7 @@ import { $, esc } from '../lib/format.js';
 import { D, FY, PF, profile } from '../state.js';
 import { IDB } from '../lib/idb.js';
 import { makePedCheck, mergeKept, pedYear } from '../lib/pedListing.js';
-import { makePackedPedCheck, packedYear } from '../lib/pedChart.js';
+import { makePackedPedCheck, packedFundStrings, packedYear } from '../lib/pedChart.js';
 import { readPedFile } from '../lib/pedZip.js';
 import { checkChartReport, parseChart } from '../lib/chartOfAccounts.js';
 
@@ -59,6 +59,14 @@ export function pedCheck() {
   }
   return pedCache.fn;
 }
+// The allowed 'func|obj|prog|job' strings for one fund, as a Set: a listing the user loaded wins, else the built-in chart (expenditure
+// strings only). null when neither has that fund. Used to suggest valid strings for an invalid one.
+export function pedStringsFor(fund) {
+  const mine = D.pedData?.funds?.[fund];
+  if (mine) return new Set(mine);
+  const built = builtinPed();
+  return built ? packedFundStrings(built, fund) : null;
+}
 // What the BAR and journal checks use: { ped: (code) => true|false|null, chart }.
 export const coaContext = () => ({ ped: pedCheck(), chart: D.chart });
 
@@ -102,7 +110,7 @@ export async function loadChartFile(t) {
   return msg;
 }
 
-// Read the PED listing (zip or CSVs) from a file input, keeping only the funds the school uses (and `extraFunds`).
+// Read the PED listing (a CSV, an Excel file or a zip of CSVs) from a file input, keeping only the funds the school uses (and `extraFunds`).
 export async function loadPedFile(t, say, extraFunds = []) {
   const files = [...(t.files || [])];
   if (!files.length) return;
@@ -154,7 +162,7 @@ export function coaPanelHTML({ chartMsg = '', pedMsg = '', id = 'bbcoa' } = {}) 
   return `<div class="coa" id="${id}"><h3>Account checks (UCOA)</h3>
   <p class="muted">Every line is checked against the PED Chart Line Listing, the statewide list of allowable account strings: OBMS rejects a line that is not on it (Invalid COA Line). Lines are also checked against the school's AptaFund Chart Of Accounts report.</p>
   <p class="${D.pedData || builtinPed() ? 'loaded' : 'muted'}">${pedStatus()}</p>
-  <label class="btn">Load a newer PED Chart Line Listing (zip or CSVs)…<input type="file" accept=".zip,.csv" multiple data-in="bbPedFile" hidden></label> <span class="muted" id="${id}ped">${esc(pedMsg)}</span>
+  <label class="btn">Load a newer PED Chart Line Listing (CSV, Excel or zip)…<input type="file" accept=".csv,.xlsx,.xls,.zip" multiple data-in="bbPedFile" hidden></label> <span class="muted" id="${id}ped">${esc(pedMsg)}</span>
   <p class="${c ? 'loaded' : 'muted'}">${c ? `<b>Chart loaded</b> · ${esc(c.school)} · FY${esc(String(c.fiscalYear))} · ${c.codes.size.toLocaleString()} account codes` : 'No chart of accounts loaded for this school and year.'}</p>
   <label class="btn">Load the chart of accounts…<input type="file" accept=".xlsx,.xls" data-in="bbChartFile" hidden></label> ${esc(chartMsg)}</div>`;
 }

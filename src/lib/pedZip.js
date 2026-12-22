@@ -1,6 +1,7 @@
-// Reads the PED Chart Line Listing from a byte stream: one CSV, or a zip of CSVs, a piece at a time so the
-// 280 MB never sits in memory. Only the funds asked for are kept (see pedListing.js).
+// Reads the PED Chart Line Listing: a CSV or a zip of CSVs from a byte stream, a piece at a time so the
+// 280 MB never sits in memory, or one fund's Excel workbook. Only the funds asked for are kept (see pedListing.js).
 import { Unzip, UnzipInflate } from 'fflate';
+import * as XLSX from 'xlsx';
 import { createPedParser } from './pedListing.js';
 
 async function pump(stream, push) {
@@ -52,9 +53,37 @@ export async function readPedZip(stream, funds, onFile = () => {}) {
   return results;
 }
 
-// A File or Blob (name decides zip or CSV).
+// An Excel workbook (.xlsx or .xls) of the listing, as OBMS or a person saved it: the first sheet that has the code columns.
+// Cell text, numbers and hidden or filtered rows are all read (a hidden row is still part of the listing).
+export async function readPedExcel(buffer, funds) {
+  const wb = XLSX.read(buffer, { type: 'array', cellDates: false });
+  let failure = null;
+  for (const name of wb.SheetNames) {
+    const p = createPedParser(funds);
+    try {
+      p.rows(XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true }));
+      return p.finish();
+    } catch (e) {
+      failure ??= e;
+    }
+  }
+  throw failure || new Error('That workbook has no sheets.');
+}
+
+const bytesOf = (file) =>
+  file.arrayBuffer
+    ? file.arrayBuffer()
+    : new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok(r.result);
+        r.onerror = () => no(r.error);
+        r.readAsArrayBuffer(file);
+      });
+
+// A File or Blob (name decides zip, Excel or CSV). Always returns a list of results, one per CSV or workbook read.
 export async function readPedFile(file, funds, onFile) {
   if (/\.zip$/i.test(file.name)) return readPedZip(file.stream(), funds, onFile);
   onFile?.(file.name);
+  if (/\.xlsx?$/i.test(file.name)) return [await readPedExcel(await bytesOf(file), funds)];
   return [await readPedCsv(file.stream(), funds)];
 }

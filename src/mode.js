@@ -7,7 +7,7 @@ const PAGES = {
     title: 'BAR Builder',
     home: 'bars',
     homeLabel: 'Open the BAR Builder',
-    screens: ['import', 'bars', 'schools', 'help', 'about'],
+    screens: ['import', 'bars', 'jem', 'schools', 'help', 'about'],
   },
   jem: {
     title: 'Journal Entry Maker',

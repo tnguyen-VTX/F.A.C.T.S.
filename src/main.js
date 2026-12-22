@@ -45,6 +45,7 @@ import {
   bbDraft,
   bbFile,
   bbStartEmpty,
+  badCodes,
   bbSummary,
   bbSave,
   bbNarrFill,
@@ -90,7 +91,7 @@ import { viewRfR } from './views/reimbursements.js';
 import { txResults, viewTx } from './views/transactions.js';
 
 import { barOnly, homeScreen, noReports, pageScreens, pageTitle } from './mode.js';
-import { JEM_ACT, JEM_IN, viewJEM } from './views/jem.js';
+import { JEM_ACT, JEM_IN, openFix, viewJEM } from './views/jem.js';
 import { SL_ACT, SL_IN, viewSchoolLevel } from './views/schoolLevel.js';
 import { PAY_ACT, PAY_IN, viewPayroll } from './views/payroll.js';
 import { PR_ACT, PR_IN, viewProrated } from './views/prorated.js';
@@ -524,6 +525,14 @@ const ACT = {
     d.justification = text;
     keepBB();
     bbDraft();
+  },
+  bbToJem: () => {
+    const d = bb().draft;
+    if (!d) return;
+    openFix(d.fund, badCodes(d));
+    UI.view = 'jem';
+    render();
+    window.scrollTo(0, 0);
   },
   bbDownload: () => {
     const r = bbFile();

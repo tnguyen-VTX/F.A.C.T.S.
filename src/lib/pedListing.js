@@ -23,7 +23,16 @@ export function splitLine(line) {
   return out;
 }
 
-// A parser fed text in pieces of any size. funds = Set of fund codes to keep (null keeps every fund).
+// Header names match with spaces, underscores and case ignored, so the CSV's "FundCode" and the Excel file's "Fund Code" both work.
+const norm = (h) => String(h ?? '').replace(/^\uFEFF/, '').replace(/[\s_]/g, '').toLowerCase();
+// A code cell from CSV (text) or Excel (a number where the cell is formatted as one): text, padded with zeros to its length.
+const codeCell = (v, len) => {
+  const s = String(v ?? '').trim();
+  return /^\d+$/.test(s) && s.length < len ? s.padStart(len, '0') : s;
+};
+
+// A parser fed text in pieces of any size (CSV), or fed rows already split into cells (Excel, via row()).
+// funds = Set of fund codes to keep (null keeps every fund).
 export function createPedParser(funds) {
   const kept = new Map(); // fund -> Set('func|obj|prog|job')
   let tail = '',
@@ -31,35 +40,51 @@ export function createPedParser(funds) {
     rows = 0,
     chartName = '';
   const seen = new Set();
+  // One row of cells. The first row with the code columns is the header; rows before it are skipped (a title line, say).
+  const row = (f) => {
+    if (!col) {
+      const h = f.map(norm);
+      const at = (n) => h.indexOf(n);
+      const c = {
+        fund: at('fundcode'),
+        func: at('functioncode'),
+        obj: at('objectcode'),
+        prog: at('programcode'),
+        job: at('jobclasscode'),
+      };
+      if (Object.values(c).some((i) => i < 0)) return false;
+      col = { ...c, name: Math.max(0, at('chartofaccountsname')) };
+      return true;
+    }
+    if (f.every((v) => String(v ?? '').trim() === '')) return true;
+    rows++;
+    if (!chartName) chartName = String(f[col.name] ?? '');
+    const fund = codeCell(f[col.fund], 5);
+    seen.add(fund);
+    if (funds && !funds.has(fund)) return true;
+    if (!kept.has(fund)) kept.set(fund, new Set());
+    kept
+      .get(fund)
+      .add(
+        `${codeCell(f[col.func], 4)}|${codeCell(f[col.obj], 5)}|${codeCell(f[col.prog], 4)}|${codeCell(f[col.job], 4)}`,
+      );
+    return true;
+  };
+  const NOT_PED = 'This does not look like a PED Chart Line Listing: the code columns were not found.';
   const handle = (line) => {
     if (!line.trim()) return;
-    const f = splitLine(line.replace(/^﻿/, ''));
-    if (!col) {
-      const at = (n) => f.indexOf(n);
-      col = {
-        fund: at('FundCode'),
-        func: at('FunctionCode'),
-        obj: at('ObjectCode'),
-        prog: at('ProgramCode'),
-        job: at('JobClassCode'),
-      };
-      if (Object.values(col).some((i) => i < 0))
-        throw new Error('This does not look like a PED Chart Line Listing: the code columns were not found.');
-      return;
-    }
-    rows++;
-    if (!chartName) chartName = f[0] || '';
-    const fund = f[col.fund];
-    seen.add(fund);
-    if (funds && !funds.has(fund)) return;
-    if (!kept.has(fund)) kept.set(fund, new Set());
-    kept.get(fund).add(`${f[col.func]}|${f[col.obj]}|${f[col.prog]}|${f[col.job]}`);
+    if (!row(splitLine(line.replace(/^\uFEFF/, ''))) && rows === 0 && !col) throw new Error(NOT_PED);
   };
   return {
     push(text) {
       const parts = (tail + text).split(/\r?\n/);
       tail = parts.pop();
       for (const l of parts) handle(l);
+    },
+    // Excel rows (arrays of cells). Rows above the header are skipped; throws if no header is found.
+    rows(list) {
+      for (const f of list) row(f);
+      if (!col) throw new Error(NOT_PED);
     },
     finish() {
       if (tail) handle(tail);
