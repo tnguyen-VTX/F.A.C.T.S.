@@ -28,7 +28,7 @@ FACTS is static files in the browser with no server. A shared store needs someth
 2. Which dashboard field is the school id?
 3. Do the profile's contact names and bank codes belong in the shared copy, or only the layout and funds?
 4. Should a school that is not on the dashboard be allowed?
-5. Who are the admins, and how does the site know (role, group, or a list)?
+5. Admins: Andres is the only one today (12/22/2026). Whether the site already has an admin role or group is not known; if not, Andres adds one (even a short list of emails) so more admins can be added later.
 6. Does Andres want to build the API, or should FACTS use something he already has?
 
 Plan approved: no.
