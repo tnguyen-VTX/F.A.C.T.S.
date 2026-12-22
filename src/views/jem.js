@@ -4,7 +4,8 @@ import * as XLSX from 'xlsx';
 import { $, esc, fmtD, fmtM, missingMsg, num, r2 } from '../lib/format.js';
 import { D, FY, S, UI, profile, saveStore } from '../state.js';
 import { bankCode, barJE, checkJE, jeTotals } from '../lib/je.js';
-import { builtinPed, ensureChart, ensurePed, loadChartFile, loadPedFile, pedCheck, pedStatus, readRows } from './coaChecks.js';
+import { builtinPed, ensureChart, ensurePed, loadChartFile, loadPedFile, pedCheck, pedStatus, pedStringsFor, readRows } from './coaChecks.js';
+import { scanInvalid, suggestFixes } from '../lib/ucoaFix.js';
 import {
   DIMS,
   FILTER_KEYS,
@@ -22,6 +23,7 @@ import { JE_STATUSES, addJEStatus, isJEFrozen, reclassedMap, removeJE, saveJE } 
 
 const TABS = [
   ['reclass', 'Reclass actuals'],
+  ['fix', 'Fix invalid UCOA codes'],
   ['bar', 'Entry for an approved BAR'],
   ['saved', 'Saved entries'],
 ];
@@ -47,6 +49,7 @@ export function jem() {
     group: { first: 'code', second: 'date', sort: 'key' },
     open: null,
     msg: '',
+    fix: { fund: '', pick: {}, barCodes: [] },
   };
   return UI.jem;
 }
@@ -130,13 +133,14 @@ function chartPanel() {
   <p class="${c ? 'loaded' : 'muted'}">${c ? `<b>Chart loaded</b> · ${esc(c.school)} · FY${esc(String(c.fiscalYear))} · ${c.codes.size.toLocaleString()} account codes` : 'No chart loaded for this school and year.'}</p>
   <label class="btn">Load the chart of accounts…<input type="file" accept=".xlsx,.xls" data-in="jemChartFile" hidden></label> ${esc(jem().msg)}
   <p class="${D.pedData || builtinPed() ? 'loaded' : 'muted'}">${pedStatus()}</p>
-  <label class="btn">Load a newer PED Chart Line Listing (zip or CSVs)…<input type="file" accept=".zip,.csv" multiple data-in="jemPedFile" hidden></label> <span class="muted" id="jempedmsg">${esc(jem().pedMsg || '')}</span></section>`;
+  <label class="btn">Load a newer PED Chart Line Listing (CSV, Excel or zip)…<input type="file" accept=".csv,.xlsx,.xls,.zip" multiple data-in="jemPedFile" hidden></label> <span class="muted" id="jempedmsg">${esc(jem().pedMsg || '')}</span></section>`;
 }
 function body() {
   const el = $('#jembody'),
     j = jem();
   if (!el) return;
   if (j.tab === 'reclass') el.innerHTML = reclassHTML();
+  else if (j.tab === 'fix') el.innerHTML = fixHTML();
   else if (j.tab === 'bar') el.innerHTML = barHTML();
   else el.innerHTML = savedHTML();
 }
@@ -257,6 +261,101 @@ function madeHTML() {
   );
 }
 
+// ---- Fix invalid UCOA codes (one fund at a time) ----
+const fixState = () => (jem().fix ??= { fund: '', pick: {}, barCodes: [] });
+const fixFunds = () =>
+  [...new Set([...(D.asr?.funds.keys() || []), ...D.fa.map((r) => r.fund)])].filter(Boolean).sort();
+const fixFund = () => fixState().fund || fixFunds()[0] || '';
+// The invalid strings of the chosen fund with their suggested replacements, or { why } when it cannot be checked.
+function fixScan() {
+  const fund = fixFund(),
+    ped = pedCheck(),
+    valid = fund ? pedStringsFor(fund) : null;
+  if (!fund) return { why: 'There are no funds loaded yet.' };
+  if (!ped)
+    return { why: 'No PED UCOA is available. Load the Chart Line Listing for this fund (CSV, Excel or zip) in the box above.' };
+  if (!valid)
+    return {
+      why: `The PED UCOA has no strings for fund ${fund}. Load the Chart Line Listing Report for fund ${fund} (OBMS exports one fund at a time) in the box above.`,
+    };
+  const p = profile();
+  const r = scanInvalid({
+    fund,
+    profile: p,
+    asrFund: D.asr?.funds.get(fund),
+    fa: D.fa,
+    ped,
+    skip: new Set([bankCode(p, fund)]),
+  });
+  const reclassed = reclassedMap(jes());
+  r.rows.forEach((row) => {
+    row.sugg = suggestFixes(row.code, { profile: p, valid, used: r.used });
+    row.left = r2(
+      matchingCharges(D.fa, charFilterOf(row.code), reclassed, { maxCodes: 100000 })
+        .groups.filter((g) => g.code === row.code)
+        .flatMap((g) => g.charges)
+        .reduce((a, c) => a + c.remaining, 0),
+    );
+  });
+  return r;
+}
+// A filter that finds exactly one account code in the Fund Audit.
+function charFilterOf(code) {
+  const parts = code.split('-'),
+    f = {};
+  profile().segments.forEach((sg, i) => {
+    if (FILTER_KEYS.includes(sg.key)) f[sg.key] = parts[i];
+  });
+  return f;
+}
+function fixHTML() {
+  const fx = fixState(),
+    fund = fixFund();
+  const funds = fixFunds();
+  let h = `<section class="panel"><h2>Fix invalid UCOA codes</h2><p class="muted">Finds the account codes in one fund that the PED UCOA does not allow, suggests allowed codes, and makes the reclass entries. OBMS exports a Chart Line Listing Report one fund at a time, so this works one fund at a time too: pick a fund, and load that fund's listing in the box above if you have a newer one (the built-in chart is used otherwise).</p>
+  <div class="filters"><label>Fund<select data-in="jemFixFund">${funds.map((f) => `<option value="${esc(f)}"${f === fund ? ' selected' : ''}>${esc(f)}${D.fundNames?.[f] ? ' ' + esc(D.fundNames[f]) : ''}</option>`).join('')}</select></label></div></section>`;
+  const r = fixScan();
+  if (r.why) return h + `<section class="panel"><p class="muted">${esc(r.why)}</p></section>`;
+  if (!r.rows.length)
+    return (
+      h +
+      `<section class="panel"><p>No invalid account codes found in fund ${esc(fund)}: ${r.judged} expenditure codes checked.</p></section>`
+    );
+  const bar = new Set(fx.barCodes || []);
+  h += `<section class="panel"><h3>${r.rows.length} invalid account code${r.rows.length === 1 ? '' : 's'} in fund ${esc(fund)}</h3><p class="muted">${r.judged} expenditure codes checked. For each, pick the allowed code to move the actuals to. The suggestions keep the object and location, and change the program or job class first, then the function. A string the school already uses ranks first. Check each against the expense; only you know the right one.</p>
+  <div class="scroll"><table class="t"><thead><tr><th>Account code</th><th class="r">Budget</th><th class="r">Actuals left to reclass</th><th>Move to</th></tr></thead><tbody>${r.rows
+    .map((row) => {
+      const cur = fx.pick[row.code] ?? (row.left > 0 ? row.sugg[0]?.code || '' : '');
+      const opts = row.sugg
+        .map(
+          (s) =>
+            `<option value="${esc(s.code)}"${cur === s.code ? ' selected' : ''}>${esc(s.code)} · ${esc(s.why)}${s.used ? ' (already used)' : ''}</option>`,
+        )
+        .join('');
+      return `<tr><td><span class="code">${esc(row.code)}</span> ${esc(row.desc)}${bar.has(row.code) ? ' <span class="tag">on your BAR</span>' : ''}</td>
+      <td class="r num">${fmtM(row.budget)}</td><td class="r num">${fmtM(row.left)}</td>
+      <td>${
+        row.left > 0 && row.sugg.length
+          ? `<select data-in="jemFixPick" data-code="${esc(row.code)}"><option value="">Do not fix</option>${opts}</select>`
+          : row.left > 0
+            ? '<span class="muted">No close match. Use Reclass actuals and type the parts.</span>'
+            : '<span class="muted">No actuals to reclass. The budget on this line moves with a BAR.</span>'
+      }</td></tr>`;
+    })
+    .join('')}</tbody></table></div>
+  <div class="toolbar"><button class="btn primary" data-act="jemFixMake">Make the entries for the codes picked</button></div></section>
+  <div id="jemout">${madeHTML()}</div>`;
+  return h;
+}
+// Called by the BAR Builder: open this tab on that fund, marking the codes on the BAR.
+export function openFix(fund, codes) {
+  const j = jem();
+  j.tab = 'fix';
+  j.made = null;
+  j.msg = '';
+  j.fix = { fund, pick: {}, barCodes: codes || [] };
+}
+
 // ---- Approved BAR ----
 function barHTML() {
   const j = jem(),
@@ -365,6 +464,29 @@ export const JEM_ACT = {
     );
     if (el) el.value = jem().amounts[chargeKey(t.dataset.code, t.dataset.date)];
   },
+  jemFixMake: () => {
+    const j = jem(),
+      r = fixScan();
+    if (r.why) return;
+    const pick = fixState().pick,
+      reclassed = reclassedMap(jes());
+    const remaining = {},
+      choices = [];
+    for (const row of r.rows) {
+      const cur = pick[row.code] ?? (row.left > 0 ? row.sugg[0]?.code || '' : '');
+      const sg = row.sugg.find((x) => x.code === cur);
+      if (!sg) continue;
+      for (const g of matchingCharges(D.fa, charFilterOf(row.code), reclassed, { maxCodes: 100000 }).groups)
+        if (g.code === row.code)
+          for (const c of g.charges) {
+            remaining[chargeKey(g.code, c.date)] = c.remaining;
+            if (c.remaining > 0) choices.push({ code: g.code, date: c.date, amount: c.remaining, change: sg.changes });
+          }
+    }
+    j.made = buildReclassJEs(choices, { profile: profile(), desc: descOf, remaining });
+    if (!choices.length) j.made.errors.push('Pick a replacement for at least one code.');
+    viewJEMBody();
+  },
   jemMake: () => {
     const j = jem();
     const groups = matchingCharges(D.fa, j.filter, reclassedMap(jes()), { maxCodes: 100000 }).groups;
@@ -392,7 +514,7 @@ export const JEM_ACT = {
         : {
             kind: 'reclass',
             je,
-            vendor: filterText(j.filter),
+            vendor: j.tab === 'fix' ? `Fix invalid UCOA codes, fund ${fixFund()}` : filterText(j.filter),
             moves: je.moves || [],
           };
     const r = saveJE(jes(), src);
@@ -441,7 +563,21 @@ export const JEM_ACT = {
     body();
   },
 };
+const viewJEMBody = () => body();
 export const JEM_IN = {
+  jemFixFund: (t) => {
+    const j = jem();
+    j.fix = { fund: t.value, pick: {}, barCodes: [] };
+    j.made = null;
+    body();
+  },
+  jemFixPick: (t) => {
+    const j = jem();
+    fixState().pick[t.dataset.code] = t.value;
+    j.made = null;
+    const out = $('#jemout');
+    if (out) out.innerHTML = '';
+  },
   jemFilter: (t) => {
     const j = jem();
     j.filter[t.dataset.k] = t.value.trim();

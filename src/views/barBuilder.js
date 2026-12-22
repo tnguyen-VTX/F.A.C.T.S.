@@ -12,6 +12,7 @@ import {
   planRestore,
   saveBar,
 } from '../lib/barLog.js';
+import { pageScreens } from '../mode.js';
 import { coaContext, coaPanelHTML, coaPedSay, ensureChart, ensurePed, loadChartFile, loadPedFile } from './coaChecks.js';
 import { newProfile, SEGMENT_KEYS, SEGMENT_LABELS } from '../lib/profile.js';
 import { saveProfile } from '../lib/profileStore.js';
@@ -27,7 +28,7 @@ import {
 } from '../lib/bar.js';
 import { buildCombined, buildTransfer, findDeficits } from '../lib/barLogic.js';
 import { isSalaryObject, suggestFte } from '../lib/fte.js';
-import { $, esc, fmtM, missingMsg, num } from '../lib/format.js';
+import { $, esc, fmtM, missingMsg, num, r2 } from '../lib/format.js';
 import { suggestJustification } from '../lib/justify.js';
 import { awardPanelHTML } from './awardPanel.js';
 import { parseBarCsv } from '../lib/barImport.js';
@@ -484,7 +485,17 @@ export function bbSummary() {
       : '<p class="muted">No problems found.</p>'
   }
   <div class="toolbar"><button class="btn primary" data-act="bbDownload"${ok ? '' : ' disabled'}>Download the OBMS upload file</button><button class="btn" data-act="bbCopy"${ok ? '' : ' disabled'}>Copy the file text</button>
-  <span class="muted">${ok ? esc(file.name) : 'Fix the items marked Stop to make the file.'}</span></div>`;
+  <span class="muted">${ok ? esc(file.name) : 'The download stays off while any item above is marked Stop.'}</span></div>${
+    badCodes(bar).length && pageScreens().has('jem')
+      ? `<div class="toolbar"><button class="btn" data-act="bbToJem">Fix the invalid codes in the Journal Entry Maker</button><span class="muted">Reclass what was already spent at these codes to allowed ones.</span></div>`
+      : ''
+  }`;
+}
+// The BAR's lines the PED UCOA does not allow.
+export function badCodes(bar) {
+  const ped = coaContext().ped;
+  if (!ped || !bar) return [];
+  return [...new Set(bar.lines.filter((l) => r2(l.amount) !== 0 && ped(l.code) === false).map((l) => l.code))];
 }
 
 // ---- Saved BARs and their status log ----

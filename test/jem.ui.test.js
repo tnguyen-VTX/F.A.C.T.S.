@@ -71,9 +71,9 @@ describe('Journal Entry Maker screen', () => {
     ];
     click($('.nav button[data-v="jem"]'));
   });
-  it('shows the screen with its three tabs', () => {
+  it('shows the screen with its four tabs', () => {
     expect($('#main h1').textContent).toBe('Journal Entry Maker');
-    expect([...document.querySelectorAll('[data-act="jemTab"]')].length).toBe(3);
+    expect([...document.querySelectorAll('[data-act="jemTab"]')].length).toBe(4);
   });
   it('offers a name / vendor dropdown with totals and says expenditures, not charges', () => {
     const sel = $('select[data-in="jemFilter"][data-k="name"]');
@@ -215,5 +215,15 @@ describe('Journal Entry Maker screen', () => {
     click($('button[data-act="jemAll"]'));
     click($('button[data-act="jemMake"]'));
     expect($('#jemout').textContent).toContain('PED does not allow');
+  });
+  it('finds the invalid codes of a fund, suggests allowed ones and makes the entries', () => {
+    click($('[data-act="jemTab"][data-tab="fix"]'));
+    expect($('#jembody').textContent).toContain('1 invalid account code in fund 31400');
+    expect($('#jembody').textContent).toContain('31400-4000-56119-0000-001707-0000');
+    click($('button[data-act="jemFixMake"]'));
+    const out = $('#jemout').textContent;
+    expect(out).toContain('31400-4000-53414-0000-001707-0000');
+    expect(out).toContain('31400-4000-56119-0000-001707-0000');
+    expect(out).toContain('2,332.00');
   });
 });
