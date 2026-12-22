@@ -16,7 +16,7 @@ import {
   resultFromRecord,
 } from './lib/reportStore.js';
 import { deleteProfile, makeProfileId, saveProfile } from './lib/profileStore.js';
-import { parseFundLines, parseList } from './lib/profile.js';
+import { fundLines, parseFundLines, parseList } from './lib/profile.js';
 import {
   D,
   FY,
@@ -69,6 +69,7 @@ import { isSalaryObject } from './lib/fte.js';
 import { AWARD_ACT, AWARD_IN } from './views/awardPanel.js';
 import { suggestJustification } from './lib/justify.js';
 import { parseBenefitLines, splitWith } from './lib/profile.js';
+import { mergeFunds, readFundsFile } from './lib/fundsReport.js';
 import { codeLines, mergeCodes, parseCodeLines, readAllocationFile } from './lib/allocationReport.js';
 import { keepDetails, mergePositions, parsePositionLines, positionLines, readPositionFile } from './lib/positionReport.js';
 import { viewBudget } from './views/budget.js';
@@ -907,6 +908,23 @@ const IN = {
     UI.sc.fundsText = t.value;
     UI.sc.draft.funds = parseFundLines(t.value);
     $('#scerr').innerHTML = scErrors();
+  },
+  scFundFile: async (t) => {
+    const f = t.files?.[0];
+    if (!f || !UI.sc) return;
+    try {
+      const r = await readFundsFile(f, UI.sc.draft);
+      if (!r.funds.length) UI.sc.fundMsg = r.warnings.join(' ');
+      else {
+        const m = mergeFunds(UI.sc.draft.funds, r.funds);
+        UI.sc.draft.funds = m.funds;
+        UI.sc.fundsText = fundLines(m.funds);
+        UI.sc.fundMsg = `Read ${r.funds.length} fund(s) from ${f.name}${r.school ? ` (${r.school})` : ''}; ${m.added} new. Save the school to keep them.`;
+      }
+    } catch (e) {
+      UI.sc.fundMsg = `No funds could be read from ${f.name}: ${e.message || e}`;
+    }
+    scForm();
   },
   scBenefits: (t) => {
     UI.sc.benefitsText = t.value;

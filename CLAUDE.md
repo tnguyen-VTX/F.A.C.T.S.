@@ -43,7 +43,7 @@ The app reads only these five raw sheets. Every pivot, slicer, and formula in th
 
 ## Schools and profiles (added after v0.1)
 
-Everything that varies by school lives in a profile (`src/lib/profile.js`), edited on the Schools screen. The active
+Everything that varies by school lives in a profile (`src/lib/profile.js`), edited on the Schools screen. Under Funds, "Open an Account Summary Report (.xlsx)" adds the report's fund codes and names (`lib/fundsReport.js`; no amounts kept; funds already listed keep their F/R marks; a report that does not fit the school's code layout adds nothing). The active
 school is chosen in the sidebar. User entries (`S()`) are keyed `<school id>/<cycle>`; v0.1 data keyed by cycle alone is
 migrated to Gilbert on first read. The cached workbook is stored per school (`workbook:<id>` in IndexedDB), so switching
 schools never shows another school's file. Parsers take a profile; with none they use the Gilbert 6-segment default.
