@@ -13,8 +13,9 @@ FACTS is static files in the browser with no server. A shared store needs someth
 1. **Site side (Andres):** a small API, behind the existing sign-in: list schools, read a profile, save a profile (admins only; with who and when), list versions, restore a version. Keyed by the dashboard's school id.
 2. **FACTS side:** on start, load the shared profiles (cached for offline); Schools screen is editable only for admins and saves to the site (others see it read-only, with "Ask an admin to change this"); each profile shows its last editor and date, with History and Restore. A local copy stays as a fallback when the site is unreachable.
 3. **Tie to the dashboard:** a school on the dashboard gets its profile (or "no profile yet: set one up"). The dashboard could link to each tool with the school preselected.
-4. **Never shared:** reports, saved BARs, journal entries, payroll setup and anything about employees stay in the browser. Only the profile is shared.
-5. **Migration:** each user's existing browser profiles are offered once for upload; where a shared profile exists, they compare before anything is replaced.
+4. **School picker:** in every tool that uses a profile (BAR Builder, Journal Entry Maker, Prorated Salary Calculator, and the full app), the sidebar school dropdown lists the shared schools. A school an admin adds shows up for everyone on their next load, with no setup on each computer. Per-school work (reports, BARs, journal entries, payroll setup) is still kept in that person's browser under the shared school's id, so one school's data never mixes with another's. If the site cannot be reached, the dropdown shows the last shared list saved in the browser.
+5. **Never shared:** reports, saved BARs, journal entries, payroll setup and anything about employees stay in the browser. Only the profile is shared.
+6. **Migration:** each user's existing browser profiles are offered once for upload; where a shared profile exists, they compare before anything is replaced.
 
 ## Risks
 - Who is an admin: the site decides (a role or list on Andres's side); FACTS only asks the site "may this user save?" and hides the edit buttons otherwise. The site must also refuse a save from a non-admin, since hiding buttons is not security.
