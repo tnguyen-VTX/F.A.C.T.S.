@@ -2,10 +2,14 @@
 
 ## What changed
 
-- **BAR Builder:** combined maintenance BARs are grouped by function series, account lines are added one box per section, a paste box takes rows of `code<tab>amount`, Undo and Redo for adds, and every line is checked against the PED UCOA (a line not in it is a Stop, because OBMS rejects it as an "Invalid COA Line").
-- **Journal Entry Maker:** the same UCOA check, plus the same shared chart and PED listing loaders.
-- **NMPSIA Reconciliation:** restyled to the FACTS colors and fonts (look only; the logic is unchanged).
-- **Look:** all three can draw the site look themselves (top bar, blue title band, blue left sidebar). On your site they notice that your shell is already on the page (a `.portal-bar` or `.portal-hero` straight under `<body>`) and draw none of their own, so nothing is doubled.
+These files are from before any site name or logo change (the ABACUS rename is being considered). Once the name and logo are final, they will be updated and sent again.
+
+- **BAR Builder:** combined maintenance BARs are grouped by function series, account lines are added one box per section, a paste box takes rows of `code<tab>amount`, Undo and Redo for adds, and every line is checked against the PED UCOA (a line not in it is a Stop, because OBMS rejects it as an "Invalid COA Line"). A button on that Stop opens the Journal Entry Maker. The sideways scroll on Load reports is fixed.
+- **Journal Entry Maker:** the same UCOA check, plus a "Fix invalid UCOA codes" tab (one fund at a time: lists codes PED does not allow, suggests allowed ones, makes the reclass entries). The PED Chart Line Listing upload reads Excel as well as CSV and zip. Exported entries have the school name on row 1 and file names like `CCC - JE To reclass expenditures-11000 - 2026 10 31.xlsx`.
+- **Schools (all tools):** funds can be added from an Account Summary Report.
+- **Prorated Salary Calculator:** new page, not deployed yet (see the table).
+- **NMPSIA Reconciliation:** restyled to the FACTS colors and fonts (logic unchanged), light only, and it now has the current Ledger & Learning logo.
+- **Look:** all can draw the site look themselves (top bar, blue title band, blue left sidebar) with the current logo. On your site they notice that your shell is already on the page (a `.portal-bar` or `.portal-hero` straight under `<body>`) and draw none of their own, so nothing is doubled.
 
 ## Which files to use
 
@@ -13,6 +17,7 @@
 |---|---|---|
 | BAR Builder | `npm run build:bar` then upload `dist-bar-builder/` to `/bar-builder/` | `FACTS-BAR-Builder.html` |
 | Journal Entry Maker | `npm run build:jem` then upload `dist-jem/` to `/journal-entry-maker/` | `FACTS-Journal-Entry-Maker.html` |
+| Prorated Salary Calculator | `npm run build:prorate` then upload `dist-prorate/` to `/prorated-salary/` | `FACTS-Prorated-Salary-Calculator.html` |
 | NMPSIA Reconciliation | `standalone/NMPSIA-Reconciliation.html` (one file, no build; it is in the repo) | same file |
 
 Use the folder builds on the site, not the single files. Your page's Content-Security-Policy says `script-src 'self'`, and the single file carries its script inline.
