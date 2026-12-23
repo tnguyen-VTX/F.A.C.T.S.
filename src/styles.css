@@ -1477,3 +1477,7 @@ html.embedded .portal-hero {
 
 /* Journal Entry Maker: the replacement dropdown fills its column so the whole code shows */
 select.fixpick { width: 100%; min-width: 30em; max-width: 100%; }
+
+/* Journal Entry Maker, Fix invalid UCOA codes: the Move to column takes the room it needs to show the whole code */
+td.fixmove { min-width: 30em; }
+td.fixmove select, td.fixmove input { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
