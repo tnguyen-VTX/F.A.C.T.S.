@@ -6,6 +6,7 @@ import { D, FY, S, UI, profile, saveStore } from '../state.js';
 import { bankCode, barJE, checkJE, jeTotals } from '../lib/je.js';
 import { builtinPed, ensureChart, ensurePed, loadChartFile, loadPedFile, pedCheck, pedStatus, pedStringsFor, readRows } from './coaChecks.js';
 import { scanInvalid, suggestFixes } from '../lib/ucoaFix.js';
+import { splitWith } from '../lib/profile.js';
 import {
   DIMS,
   FILTER_KEYS,
@@ -323,29 +324,39 @@ function fixHTML() {
     );
   const bar = new Set(fx.barCodes || []);
   h += `<section class="panel"><h3>${r.rows.length} invalid account code${r.rows.length === 1 ? '' : 's'} in fund ${esc(fund)}</h3><p class="muted">${r.judged} expenditure codes checked. For each, pick the allowed code to move the actuals to. The suggestions keep the object and location, and change the program or job class first, then the function. A string the school already uses ranks first. Check each against the expense; only you know the right one.</p>
-  <div class="scroll"><table class="t"><thead><tr><th>Account code</th><th class="r">Budget</th><th class="r">Actuals left to reclass</th><th>Move to</th></tr></thead><tbody>${r.rows
+  <div class="scroll"><table class="t"><thead><tr><th>Account code</th><th class="r">Budget</th><th class="r">Actuals left to reclass</th><th style="width:48%">Move to</th></tr></thead><tbody>${r.rows
     .map((row) => {
       const cur = fx.pick[row.code] ?? (row.left > 0 ? row.sugg[0]?.code || '' : '');
+      const known = row.sugg.find((x) => x.code === cur);
       const opts = row.sugg
         .map(
-          (s) =>
-            `<option value="${esc(s.code)}"${cur === s.code ? ' selected' : ''}>${esc(s.code)} · ${esc(s.why)}${s.used ? ' (already used)' : ''}</option>`,
+          (x) =>
+            `<option value="${esc(x.code)}"${cur === x.code ? ' selected' : ''}>${esc(x.code)}${x.used ? ' (already used)' : ''}</option>`,
         )
         .join('');
       return `<tr><td><span class="code">${esc(row.code)}</span> ${esc(row.desc)}${bar.has(row.code) ? ' <span class="tag">on your BAR</span>' : ''}</td>
       <td class="r num">${fmtM(row.budget)}</td><td class="r num">${fmtM(row.left)}</td>
-      <td>${
-        row.left > 0 && row.sugg.length
-          ? `<select data-in="jemFixPick" data-code="${esc(row.code)}"><option value="">Do not fix</option>${opts}</select>`
-          : row.left > 0
-            ? '<span class="muted">No close match. Use Reclass actuals and type the parts.</span>'
-            : '<span class="muted">No actuals to reclass. The budget on this line moves with a BAR.</span>'
+      <td class="fixmove">${
+        row.left > 0
+          ? `<select data-in="jemFixPick" data-code="${esc(row.code)}"><option value="">Do not fix</option>${opts}<option value="__own"${cur && !known ? ' selected' : ''}>My own code (type it below)</option></select>
+          <input type="text" class="code" data-in="jemFixOwn" data-code="${esc(row.code)}" value="${esc(cur === '__own' ? '' : cur)}" placeholder="or type a full account code" spellcheck="false" aria-label="Account code to move ${esc(row.code)} to">
+          <div class="muted" data-why="${esc(row.code)}">${esc(known ? known.why : cur ? 'Your own code. It is checked against the PED UCOA when the entry is made.' : row.sugg.length ? '' : 'No close match. Type the code to use.')}</div>`
+          : '<span class="muted">No actuals to reclass. The budget on this line moves with a BAR.</span>'
       }</td></tr>`;
     })
     .join('')}</tbody></table></div>
   <div class="toolbar"><button class="btn primary" data-act="jemFixMake">Make the entries for the codes picked</button></div></section>
   <div id="jemout">${madeHTML()}</div>`;
   return h;
+}
+// The line under a row's Move to boxes: why the pick was suggested, or that it is the user's own.
+function fixWhy(code) {
+  const el = document.querySelector(`[data-why="${code}"]`);
+  if (!el) return;
+  const cur = fixState().pick[code];
+  const row = fixScan().rows?.find((x) => x.code === code);
+  const sg = row?.sugg.find((x) => x.code === cur);
+  el.textContent = sg ? sg.why : cur && cur !== '__own' ? 'Your own code. It is checked against the PED UCOA when the entry is made.' : '';
 }
 // Called by the BAR Builder: open this tab on that fund, marking the codes on the BAR.
 export function openFix(fund, codes) {
@@ -471,10 +482,24 @@ export const JEM_ACT = {
     const pick = fixState().pick,
       reclassed = reclassedMap(jes());
     const remaining = {},
-      choices = [];
+      choices = [],
+      errs = [];
     for (const row of r.rows) {
       const cur = pick[row.code] ?? (row.left > 0 ? row.sugg[0]?.code || '' : '');
-      const sg = row.sugg.find((x) => x.code === cur);
+      let sg = row.sugg.find((x) => x.code === cur);
+      if (!sg && cur && cur !== '__own') {
+        const parts = row.code.split('-'),
+          to = cur.split('-'),
+          changes = {};
+        if (to.length !== parts.length || !splitWith(profile(), cur)) {
+          errs.push(`${row.code}: ${cur} does not fit this school's account code layout.`);
+          continue;
+        }
+        profile().segments.forEach((sgm, i) => {
+          if (to[i] !== parts[i]) changes[sgm.key] = to[i];
+        });
+        sg = { code: cur, changes };
+      }
       if (!sg) continue;
       for (const g of matchingCharges(D.fa, charFilterOf(row.code), reclassed, { maxCodes: 100000 }).groups)
         if (g.code === row.code)
@@ -484,7 +509,8 @@ export const JEM_ACT = {
           }
     }
     j.made = buildReclassJEs(choices, { profile: profile(), desc: descOf, remaining });
-    if (!choices.length) j.made.errors.push('Pick a replacement for at least one code.');
+    j.made.errors.unshift(...errs);
+    if (!choices.length && !errs.length) j.made.errors.push('Pick a replacement for at least one code.');
     viewJEMBody();
   },
   jemMake: () => {
@@ -572,9 +598,29 @@ export const JEM_IN = {
     body();
   },
   jemFixPick: (t) => {
-    const j = jem();
-    fixState().pick[t.dataset.code] = t.value;
+    const j = jem(),
+      code = t.dataset.code;
+    const own = document.querySelector(`input[data-in="jemFixOwn"][data-code="${code}"]`);
+    if (t.value === '__own') {
+      fixState().pick[code] = own?.value.trim() || '__own';
+      own?.focus();
+    } else {
+      fixState().pick[code] = t.value;
+      if (own) own.value = t.value;
+    }
+    fixWhy(code);
     j.made = null;
+    const out = $('#jemout');
+    if (out) out.innerHTML = '';
+  },
+  jemFixOwn: (t) => {
+    const code = t.dataset.code,
+      v = t.value.trim();
+    fixState().pick[code] = v;
+    const sel = document.querySelector(`select[data-in="jemFixPick"][data-code="${code}"]`);
+    if (sel) sel.value = [...sel.options].some((o) => o.value === v && v) ? v : v ? '__own' : '';
+    fixWhy(code);
+    jem().made = null;
     const out = $('#jemout');
     if (out) out.innerHTML = '';
   },

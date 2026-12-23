@@ -226,4 +226,16 @@ describe('Journal Entry Maker screen', () => {
     expect(out).toContain('31400-4000-56119-0000-001707-0000');
     expect(out).toContain('2,332.00');
   });
+  it('takes a code typed by hand in the Move to box', () => {
+    click($('[data-act="jemTab"][data-tab="fix"]'));
+    const own = $('input[data-in="jemFixOwn"]');
+    expect(own.value).toContain('31400-4000-56119');
+    input(own, '31400-4000-56119-0000-001707-0000x');
+    click($('button[data-act="jemFixMake"]'));
+    expect($('#jemout').textContent).toContain('does not fit');
+    input($('input[data-in="jemFixOwn"]'), '31400-4000-56119-0000-001707-0000');
+    expect($('select[data-in="jemFixPick"]').value).not.toBe('');
+    click($('button[data-act="jemFixMake"]'));
+    expect($('#jemout').textContent).toContain('2,332.00');
+  });
 });
