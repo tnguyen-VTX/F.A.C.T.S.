@@ -4,6 +4,12 @@
 
 **Today.** Profiles are saved in each person's browser (`facts.profiles.v1`), seeded with Gilbert on first run. Nothing is shared. The backup file can carry them between computers by hand.
 
+**Answers from Andres (12/23/2026).**
+- Schools are stored in a database (Cloudflare D1). The dashboard loads and saves them through an API on the site, behind the sign-in.
+- The site has an admin role (Andres is the built-in admin and can add others on the Admin page). Dashboard admins can see and manage every school's dashboard, so he will add a separate **"can edit profiles"** permission for the planner's owner and the team leads. Admin is not the same as profile editor.
+- Andres will add the small service on the site: list schools, read a profile, save a profile, with the permission checked on every save. It keeps each version with who changed it and when, so a bad edit can be undone. Any signed-in Vertex user can read profiles, even without dashboard access.
+- The school id is the field `id`, a short text code like `cvc`. It does not change when the school's name changes. FACTS keys everything by this id, never by name.
+
 **What we know.** Only a few admins may change a shared profile (decided 12/22/2026, changed from "any Vertex user"). Every signed-in Vertex user can read and use the shared schools; changes still keep a history and a way to undo. The dashboard sits behind a sign-in; how it stores schools is not known yet.
 
 ## Why this needs the site, not just FACTS
@@ -25,12 +31,13 @@ FACTS is static files in the browser with no server. A shared store needs someth
 - Profiles hold bank account codes and contact names: the API must require sign-in, never be public.
 
 ## Open questions
-1. How does the dashboard store and load its schools today (database, API, file)?
-2. Which dashboard field is the school id?
+1. ~~How does the dashboard store its schools?~~ Answered: D1 database behind a site API.
+2. ~~Which field is the school id?~~ Answered: `id`.
 3. Do the profile's contact names and bank codes belong in the shared copy, or only the layout and funds?
 4. Should a school that is not on the dashboard be allowed?
 5. The multi-year financial planner: what it needs from a profile (funds, school size, other settings) is not known yet. Shared profiles should leave room for fields a later tool adds, so a new tool does not require a new site service.
-6. Admins: Andres is the only one today (12/22/2026). Whether the site already has an admin role or group is not known; if not, Andres adds one (even a short list of emails) so more admins can be added later.
-7. Does Andres want to build the API, or should FACTS use something he already has?
+6. ~~Admins~~ Answered: a separate "can edit profiles" permission, held by Andres, the team leads and the planner's owner. Who gets it is Andres's and the user's call.
+7. ~~Who builds the API~~ Answered: Andres adds it on the site. FACTS needs its exact shape (URLs, fields, errors, how the id and the current user come back) before any code is written.
+8. Existing profiles: a school's profile has no `id` on the dashboard until someone links it. How do today's browser-only schools (Gilbert, Cesar Chavez, RGS...) get matched to dashboard ids?
 
 Plan approved: no.
