@@ -139,3 +139,20 @@ export function checkJE(je) {
   if (!je.date) out.push({ level: 'stop', msg: 'The entry needs a transaction date.' });
   return out;
 }
+
+// The file name of an exported entry: "ABBR - JE description-fund - YYYY MM DD" (spaces, no underscores; the date is the
+// entry's date, the last day of the period). Fund: the funds on the entry's expense lines, "11000" or "11000 to 24101".
+export function jeFileName(je, abbr = '') {
+  const funds = [];
+  for (const l of je.lines || []) {
+    if (l.desc === 'Bank Accounts') continue;
+    const f = fundOf(l.code);
+    if (f && !funds.includes(f)) funds.push(f);
+  }
+  const what = String(je.comment || 'Journal entry')
+    .replace(/ (within|from) .*$/, '')
+    .replace(/ Fund \d+/, '');
+  const clean = (x) => String(x).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const date = String(je.date || '').slice(0, 10).replace(/-/g, ' ');
+  return `${[clean(abbr), `JE ${clean(what)}-${funds.join(' to ')}`, date].filter(Boolean).join(' - ')}.xlsx`;
+}

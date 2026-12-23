@@ -98,3 +98,21 @@ describe('scanInvalid', () => {
     expect(r.used.get('1000|52112|1010|1711')).toBe(1);
   });
 });
+
+import { jeFileName } from '../src/lib/je.js';
+describe('journal entry file names', () => {
+  it('uses ABBR - JE description-fund - date with spaces', () => {
+    const je = {
+      date: '2026-10-31',
+      comment: 'To reclass expenditures within 11000',
+      lines: [
+        { code: '11000-1000-51100-0000-512001-1711-00000', desc: 'x' },
+        { code: '11000-1000-51100-1010-512001-1711-00000', desc: 'x' },
+      ],
+    };
+    expect(jeFileName(je, 'CCC')).toBe('CCC - JE To reclass expenditures-11000 - 2026 10 31.xlsx');
+    const x = { ...je, comment: 'To reclass expenditures from 11000 to 24101', lines: [{ code: '11000-1', desc: 'a' }, { code: '24101-1', desc: 'a' }, { code: '11000-0-11011', desc: 'Bank Accounts' }] };
+    expect(jeFileName(x, 'GSC')).toBe('GSC - JE To reclass expenditures-11000 to 24101 - 2026 10 31.xlsx');
+    expect(jeFileName({ date: '2026-09-30', comment: 'BAR 123 Fund 11000 Transfer', lines: [{ code: '11000-1', desc: 'a' }] }, 'CCC')).toBe('CCC - JE BAR 123 Transfer-11000 - 2026 09 30.xlsx');
+  });
+});
