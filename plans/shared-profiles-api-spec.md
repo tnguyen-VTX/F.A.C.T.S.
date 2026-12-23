@@ -5,7 +5,7 @@ For Andres. Draft for discussion, 12/23/2026. Background and decisions are in `s
 ## What a profile is
 One JSON object per school, about 2 to 30 KB (see `shared-profiles-sample-profile.json`, which uses made-up funds). It holds the school's setup: account code layout, funds, the 3-digit OBMS upload location rule, bank account pattern, benefit rates, the positions it hires and the payroll account codes. It holds **no** reports, employee pay or dates, saved BARs or journal entries; those stay in each person's browser. The site should treat the profile body as opaque JSON (FACTS adds fields over time) and only look at `id`.
 
-`contacts` (names and titles typed for BAR contacts) is in the profile object today. Proposal: FACTS removes `contacts` before saving to the site, so people's names are not stored on the server. Tell me if you would rather store them.
+`contacts` (the names and titles typed for BAR contacts) is part of the profile and is **stored on the site**, like everything else in it (decided 12/23/2026). That is another reason the API stays behind the sign-in.
 
 ## Who can do what
 - **Read** (list and get): any signed-in Vertex user, even without dashboard access.
@@ -26,7 +26,7 @@ All JSON. Same site, so no cross-origin setup.
 | `GET /api/me` | Who is signed in and whether they can edit | `{ email, name, canEditProfiles }` |
 
 ## Rules
-- **id**: the dashboard school's `id` (e.g. `cvc`). FACTS keys everything by it and never by name. `PUT` for an id that is not on the dashboard: your call (reject, or allow and show as "no dashboard yet"). The profile body's own `id` field must equal the URL id.
+- **id**: the dashboard school's `id` (e.g. `cvc`). FACTS keys everything by it and never by name. A `PUT` for an id that is not on the dashboard is **allowed** (decided 12/23/2026): the school gets a profile with no dashboard yet, and the dashboard can list it as such. The id of a school never changes once created. The profile body's own `id` field must equal the URL id.
 - **Versions**: every save creates a new version number (1, 2, 3...). Old versions are never edited or deleted. A restore creates a new version that copies the old one.
 - **Two people saving at once**: the save sends `baseVersion`, the version the person started from. If it is not the current version, reject with `409` and return the current version, so FACTS can show what changed instead of overwriting it.
 - **Who and when**: stored by the server from the sign-in, never taken from the request body.
@@ -39,7 +39,7 @@ All JSON. Same site, so no cross-origin setup.
 2. How does a page get the signed-in user? Is `/api/me` (or something like it) available, and does it say whether the user has the "can edit profiles" permission?
 3. Does the sign-in work for the three tools' pages the same way it does for the dashboard (cookie on the same site), including the pages opened inside the site frame?
 4. Rate and size limits on the API, if any.
-5. Can an existing dashboard school be listed with no profile yet, so FACTS can show "no profile yet: set one up"? Which dashboard fields (name, abbreviation) should FACTS use to prefill a new profile?
+5. Can a dashboard school be listed with no profile yet, so FACTS can show "no profile yet: set one up"? And the reverse: a profile with no dashboard school is allowed, so how should the dashboard show it? Which dashboard fields (name, abbreviation) should FACTS use to prefill a new profile?
 6. Is there a test or staging copy of the site and the API where I can try it before it goes live?
 7. Who gets the "can edit profiles" permission at first?
 8. Are the existing browser-only profiles (Gilbert, Cesar Chavez, RGS and others) to be uploaded by the user who set them up, or would you load them directly? I need each one's dashboard `id` to match them.

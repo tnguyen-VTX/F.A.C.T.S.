@@ -33,8 +33,8 @@ FACTS is static files in the browser with no server. A shared store needs someth
 ## Open questions
 1. ~~How does the dashboard store its schools?~~ Answered: D1 database behind a site API.
 2. ~~Which field is the school id?~~ Answered: `id`.
-3. Do the profile's contact names and bank codes belong in the shared copy, or only the layout and funds?
-4. Should a school that is not on the dashboard be allowed?
+3. ~~Contacts and bank codes in the shared copy?~~ Decided 12/23/2026: yes, the whole profile is shared, including BAR contact names (name and title) and bank account codes. Contacts are stored on the site, so the API must stay behind the sign-in.
+4. ~~A school not on the dashboard?~~ Decided 12/23/2026: yes, allowed. A profile can be saved for an id the dashboard does not have; the dashboard shows it as "profile, no dashboard yet". An editor chooses a new short id when creating it, and it cannot change afterwards.
 5. The multi-year financial planner: what it needs from a profile (funds, school size, other settings) is not known yet. Shared profiles should leave room for fields a later tool adds, so a new tool does not require a new site service.
 6. ~~Admins~~ Answered: a separate "can edit profiles" permission, held by Andres, the team leads and the planner's owner. Who gets it is Andres's and the user's call.
 7. ~~Who builds the API~~ Answered: Andres adds it on the site. FACTS needs its exact shape (URLs, fields, errors, how the id and the current user come back) before any code is written.
