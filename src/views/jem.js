@@ -3,10 +3,10 @@
 import * as XLSX from 'xlsx';
 import { $, esc, fmtD, fmtM, missingMsg, num, r2 } from '../lib/format.js';
 import { D, FY, S, UI, profile, saveStore } from '../state.js';
-import { bankCode, barJE, checkJE, jeTotals } from '../lib/je.js';
+import { bankCode, barJE, checkJE, jeFileName, jeTotals } from '../lib/je.js';
 import { builtinPed, ensureChart, ensurePed, loadChartFile, loadPedFile, pedCheck, pedStatus, pedStringsFor, readRows } from './coaChecks.js';
 import { scanInvalid, suggestFixes } from '../lib/ucoaFix.js';
-import { splitWith } from '../lib/profile.js';
+import { abbrevOf, splitWith } from '../lib/profile.js';
 import {
   DIMS,
   FILTER_KEYS,
@@ -437,6 +437,7 @@ function lineText(je) {
 function workbookFor(je) {
   const t = jeTotals(je);
   const rows = [
+    [profile().name || ''],
     ['Type', je.type],
     ['Transaction date', je.date],
     ['Comment', je.comment],
@@ -449,7 +450,7 @@ function workbookFor(je) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Journal Entry');
   return wb;
 }
-const fileName = (je) => `JE_${je.date}_${je.comment.replace(/[^A-Za-z0-9]+/g, '_').slice(0, 60)}.xlsx`;
+const fileName = (je) => jeFileName(je, abbrevOf(profile()));
 function download(je) {
   const bytes = XLSX.write(workbookFor(je), { type: 'array', bookType: 'xlsx' });
   const a = document.createElement('a');
