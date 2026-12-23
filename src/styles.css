@@ -677,6 +677,7 @@ tr.over > td {
   margin: 8px 0 28px;
 }
 .drop {
+  position: relative;
   display: block;
   border: 2px dashed var(--line);
   border-radius: 12px;
@@ -696,6 +697,10 @@ tr.over > td {
 }
 .drop input {
   position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
   opacity: 0;
   pointer-events: none;
 }
