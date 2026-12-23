@@ -1,0 +1,119 @@
+{
+  "id": "example",
+  "name": "Gilbert L. Sena Charter High School",
+  "entityName": "Gilbert L Sena Charter Hs",
+  "reportNames": [
+    "Gilbert L. Sena High School"
+  ],
+  "districtCode": "001",
+  "abbrev": "GSC",
+  "locationIds": [
+    "707"
+  ],
+  "accountingSystem": "aptafund",
+  "segments": [
+    {
+      "key": "fund",
+      "len": 5,
+      "label": "Fund"
+    },
+    {
+      "key": "func",
+      "len": 4,
+      "label": "Function"
+    },
+    {
+      "key": "obj",
+      "len": 5,
+      "label": "Object"
+    },
+    {
+      "key": "prog",
+      "len": 4,
+      "label": "Program"
+    },
+    {
+      "key": "loc",
+      "len": 6,
+      "label": "Location"
+    },
+    {
+      "key": "job",
+      "len": 4,
+      "label": "Job class"
+    }
+  ],
+  "locationRule": {
+    "type": "lastN",
+    "n": 3,
+    "confirmed": false
+  },
+  "funds": [
+    {
+      "code": "11000",
+      "name": "Operational",
+      "flowthrough": false,
+      "reimbursable": false
+    },
+    {
+      "code": "24101",
+      "name": "Title I Part A",
+      "flowthrough": true,
+      "reimbursable": false
+    }
+  ],
+  "donorPriority": [],
+  "bankAccount": {
+    "pattern": "{fund}-0000-11011-0000-000000-0000",
+    "byFund": {}
+  },
+  "awardRevenue": {},
+  "salaryBenefits": {
+    "51100": [
+      {
+        "obj": "52111",
+        "pct": 0.1815
+      },
+      {
+        "obj": "52112",
+        "pct": 0.02
+      },
+      {
+        "obj": "52210",
+        "pct": 0.062
+      },
+      {
+        "obj": "52220",
+        "pct": 0.0145
+      }
+    ],
+    "51300": [
+      {
+        "obj": "52111",
+        "pct": 0.1815
+      },
+      {
+        "obj": "52112",
+        "pct": 0.02
+      },
+      {
+        "obj": "52210",
+        "pct": 0.062
+      },
+      {
+        "obj": "52220",
+        "pct": 0.0145
+      }
+    ]
+  },
+  "fteObjects": [
+    "511"
+  ],
+  "defaultCushion": {
+    "type": "amount",
+    "value": 0
+  },
+  "accountCodes": [],
+  "positions": [],
+  "contacts": []
+}
