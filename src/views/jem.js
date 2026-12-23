@@ -323,7 +323,7 @@ function fixHTML() {
     );
   const bar = new Set(fx.barCodes || []);
   h += `<section class="panel"><h3>${r.rows.length} invalid account code${r.rows.length === 1 ? '' : 's'} in fund ${esc(fund)}</h3><p class="muted">${r.judged} expenditure codes checked. For each, pick the allowed code to move the actuals to. The suggestions keep the object and location, and change the program or job class first, then the function. A string the school already uses ranks first. Check each against the expense; only you know the right one.</p>
-  <div class="scroll"><table class="t"><thead><tr><th>Account code</th><th class="r">Budget</th><th class="r">Actuals left to reclass</th><th>Move to</th></tr></thead><tbody>${r.rows
+  <div class="scroll"><table class="t"><thead><tr><th>Account code</th><th class="r">Budget</th><th class="r">Actuals left to reclass</th><th style="width:48%">Move to</th></tr></thead><tbody>${r.rows
     .map((row) => {
       const cur = fx.pick[row.code] ?? (row.left > 0 ? row.sugg[0]?.code || '' : '');
       const opts = row.sugg
@@ -336,7 +336,7 @@ function fixHTML() {
       <td class="r num">${fmtM(row.budget)}</td><td class="r num">${fmtM(row.left)}</td>
       <td>${
         row.left > 0 && row.sugg.length
-          ? `<select data-in="jemFixPick" data-code="${esc(row.code)}"><option value="">Do not fix</option>${opts}</select>`
+          ? `<select class="fixpick" data-in="jemFixPick" data-code="${esc(row.code)}"><option value="">Do not fix</option>${opts}</select>`
           : row.left > 0
             ? '<span class="muted">No close match. Use Reclass actuals and type the parts.</span>'
             : '<span class="muted">No actuals to reclass. The budget on this line moves with a BAR.</span>'
